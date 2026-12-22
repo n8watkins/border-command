@@ -149,10 +149,3 @@ def squelch(sec):
 b = np.sin(2 * np.pi * 1250 * np.arange(int(S * 0.07)) / S) * 0.5
 save("radio_on", np.r_[squelch(0.12), b, np.zeros(400)], 0.5)
 save("radio_off", np.r_[b[:1500] * 0.5, squelch(0.22), np.zeros(400)], 0.5)
-# a garbled voice through a radio; the words are in the subtitles
-syl = np.concatenate([np.ones(int(S * R.uniform(0.07, 0.2))) * R.choice([0, 1, 1, 1, 0.7]) for _ in range(46)])
-m = len(syl)
-knots = np.arange(0, m, S // 9)
-v = np.cumsum(np.interp(np.arange(m), knots, 190 + 45 * R.normal(size=len(knots)))) / S % 1 - 0.5
-v = bp(v, 420, 2600) * gf(syl, 500) + 0.02 * R.normal(size=m)
-save("radio_talk", bp(np.tanh(v * 7), 500, 2800), 0.32)

@@ -1,0 +1,10 @@
+{
+  "open_1": {"who": "vega", "text": "Seven, this is Vega. Something tripped a sensor on your stretch of fence."},
+  "open_2": {"who": "vega", "text": "Walk it for me. Look for tracks and tell me where they go."},
+  "tracks_note": {"who": "seven", "text": "One person, walking. The edges are still sharp, so these are fresh."},
+  "tracks_radio": {"who": "vega", "text": "Copy, Seven. Follow them north along the fence."},
+  "heavy_note": {"who": "seven", "text": "Same boots. Deeper at the heel. They were carrying something heavy."},
+  "heavy_radio": {"who": "vega", "text": "There's a wash up ahead. If I wanted to cross, that's where I'd do it."},
+  "wash_note": {"who": "seven", "text": "Two bars sawn through. A pack and two water jugs left behind. Nobody here."},
+  "wash_radio": {"who": "vega", "text": "Good find, Seven. I'm sending a repair crew. Marking it on the map now."}
+}

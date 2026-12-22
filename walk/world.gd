@@ -180,6 +180,7 @@ func _ground() -> void:
 				am.surface_set_material(0, mat)
 				var mi := MeshInstance3D.new()
 				mi.mesh = am
+				mi.set_meta("ground", true)
 				add_child(mi)
 
 
