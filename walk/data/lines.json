@@ -6,5 +6,32 @@
   "heavy_note": {"who": "seven", "text": "Same boots. Deeper at the heel. They were carrying something heavy."},
   "heavy_radio": {"who": "vega", "text": "There's a wash up ahead. If I wanted to cross, that's where I'd do it."},
   "wash_note": {"who": "seven", "text": "Two bars sawn through. A pack and two water jugs left behind. Nobody here."},
-  "wash_radio": {"who": "vega", "text": "Good find, Seven. I'm sending a repair crew. Marking it on the map now."}
+  "wash_radio": {"who": "vega", "text": "Good find, Seven. I'm sending a repair crew. Marking it on the map now."},
+
+  "order_follow": {"who": "seven", "text": "On me."},
+  "order_hold": {"who": "seven", "text": "Hold here."},
+  "order_search": {"who": "seven", "text": "Search over there."},
+  "order_guard": {"who": "seven", "text": "Cover that spot."},
+  "order_truck": {"who": "seven", "text": "Back to the truck."},
+
+  "ortiz_ok_1": {"who": "ortiz", "text": "Copy that."},
+  "ortiz_ok_2": {"who": "ortiz", "text": "On it."},
+  "ortiz_ok_3": {"who": "ortiz", "text": "Moving."},
+  "bell_ok_1": {"who": "bell", "text": "Got it, Seven."},
+  "bell_ok_2": {"who": "bell", "text": "You got it."},
+  "bell_ok_3": {"who": "bell", "text": "Going now."},
+
+  "ortiz_tracks": {"who": "ortiz", "text": "Boot print here, Seven. The edges are still sharp."},
+  "ortiz_pack": {"who": "ortiz", "text": "Pack and two water jugs. Whoever left these was in a hurry."},
+  "ortiz_none": {"who": "ortiz", "text": "Nothing here. Just dirt."},
+  "bell_tracks": {"who": "bell", "text": "I've got tracks. One person, heading north."},
+  "bell_pack": {"who": "bell", "text": "Bars are cut clean through. Somebody brought a saw."},
+  "bell_none": {"who": "bell", "text": "It's clear over here."},
+
+  "ortiz_chat_1": {"who": "ortiz", "text": "Eleven years out here. The fence never stopped anybody. It just gives us time to talk to them."},
+  "ortiz_chat_2": {"who": "ortiz", "text": "My grandmother crossed about forty miles east of here. I think about that some nights."},
+  "ortiz_chat_3": {"who": "ortiz", "text": "Tell me the rule and I'll follow it. Just make it one I can explain to a kid."},
+  "bell_chat_1": {"who": "bell", "text": "Washington changes the policy every few months. The people walking up don't get the memo."},
+  "bell_chat_2": {"who": "bell", "text": "If the news shows up tonight, you do the talking."},
+  "bell_chat_3": {"who": "bell", "text": "I carry extra water. It's the one thing everybody agrees on."}
 }

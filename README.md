@@ -16,6 +16,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 |---|---|
 | `world.py` | Ground heights, plant positions, fence line, boot prints |
 | `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds |
+| `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
+| `card_shot.sh` | Pictures and tests on the Windows graphics card |
 | `voices.py` | The spoken lines, from `walk/data/lines.json`, with Kokoro |
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
@@ -28,6 +30,12 @@ Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; n
 Checks: `godot --headless --path walk -- --selftest` plays the whole walk and checks the rules.
 `BorderCommandWalk.exe -- --bench` prints the frame rate at three places.
 
+## Controls of the walk
+
+WASD walks, Shift jogs, the mouse looks, E inspects or talks, Esc pauses.
+Hold Q for the order wheel, move the mouse to a slice and let go.
+Look at one agent first to order only that one.
+
 ## License
 
 The code is under the MIT License (see `LICENSE`).
@@ -38,5 +46,6 @@ The font and the scans keep their own licenses, listed below.
 
 Ground, rust, rock and plant scans and the sky are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
+The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 Everything else was made for this project.
