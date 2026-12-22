@@ -27,6 +27,12 @@ Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; n
 Checks: `godot --headless --path walk -- --selftest` plays the whole walk and checks the rules.
 `BorderCommandWalk.exe -- --bench` prints the frame rate at three places.
 
+## License
+
+The code is under the MIT License (see `LICENSE`).
+The concept art is not: `preview/map.jpg`, the portraits `preview/vega.jpg`, `preview/dalton.jpg`, `preview/reyes.jpg` and `preview/hayes.jpg`, and `walk/tex/vega.jpg` are all rights reserved.
+The font and the scans keep their own licenses, listed below.
+
 ## Credits
 
 Ground, rust, rock and plant scans and the sky are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
