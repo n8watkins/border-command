@@ -1,0 +1,34 @@
+# Border Command
+
+Two tests of the game described in the Border Command PRD.
+
+- `preview/`: the ten-minute browser version of the command game (plain files, no build step).
+- `walk/`: a first-person bodycam walk along the fence, in Godot 4.8.
+
+## The walk
+
+Controls: WASD to walk, Shift to jog, mouse to look, E to inspect, Esc for the menu (sway, camera effects, picture quality), F11 for full screen.
+
+The scene is generated.
+The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `walk/tex` and `walk/audio`:
+
+| Script | Makes |
+|---|---|
+| `world.py` | Ground heights, plant positions, fence line, boot prints |
+| `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds |
+| `pack_textures.py` | Game-size copies of the scanned textures |
+| `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
+| `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
+| `get_template.py` | The Windows part of Godot's export kit |
+| `shots.sh` | Screenshots without a graphics card or a window |
+
+Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; neither is in git.
+
+Checks: `godot --headless --path walk -- --selftest` plays the whole walk and checks the rules.
+`BorderCommandWalk.exe -- --bench` prints the frame rate at three places.
+
+## Credits
+
+Ground, rust, rock and plant scans and the sky are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
+The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
+Everything else was made for this project.
