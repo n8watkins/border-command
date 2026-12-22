@@ -80,6 +80,9 @@ func _ready() -> void:
 	if not auto:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
+		get_window().unfocusable = true
+		if args.has("bench"):
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		_run_auto()
 
 
@@ -392,8 +395,8 @@ func _run_auto() -> void:
 			if q.size() > 5:
 				spot_i = int(q[5])
 				use()
-				await _frames(50)
-				inspect_left = 2
+				for i in 40:
+					_process(0.05)  # crouch down without drawing it
 			await _frames(warm)
 			get_viewport().get_texture().get_image().save_png(args.get("out", "user://") + q[0] + ".png")
 			print("SHOT ", q[0])
