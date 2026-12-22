@@ -1,6 +1,6 @@
 extends Node3D
 ## First-person bodycam walk along the fence.
-## Extra arguments after "--": --shot=name,ahead,side,yaw,pitch[,inspect]  --demo  --selftest  --bench
+## Extra arguments after "--": --shot=name,ahead,side,yaw,pitch[,spot]  --demo[=road|wash]  --selftest  --bench  --profile
 
 const EYE := 1.42  # chest-mounted camera
 const WALK := 1.55
@@ -9,6 +9,7 @@ const JOG := 3.7
 var world: World
 var cam: Camera3D
 var post: ShaderMaterial
+var post_rect: ColorRect
 var hud: Hud
 var officer: Node3D
 var limbs: Array[Node3D] = []
@@ -76,12 +77,12 @@ func _ready() -> void:
 	_audio()
 	_spots()
 	restart()
-	auto = args.has("shot") or args.has("demo") or args.has("selftest") or args.has("bench")
+	auto = args.has("shot") or args.has("demo") or args.has("selftest") or args.has("bench") or args.has("profile")
 	if not auto:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		get_window().unfocusable = true
-		if args.has("bench"):
+		if args.has("bench") or args.has("profile"):
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		_run_auto()
 
@@ -157,6 +158,7 @@ func _post() -> void:
 	post = ShaderMaterial.new()
 	post.shader = load("res://shaders/bodycam.gdshader")
 	r.material = post
+	post_rect = r
 	layer.add_child(r)
 
 
@@ -404,6 +406,9 @@ func _run_auto() -> void:
 	elif args.has("demo"):
 		await _demo()
 		get_tree().quit()
+	elif args.has("profile"):
+		await _profile()
+		get_tree().quit()
 	elif args.has("bench"):
 		await _bench()
 		get_tree().quit()
@@ -467,6 +472,48 @@ func _demo_wash() -> void:
 	use()
 	await _wait(5.4)
 	await _go(5.0, -62, 6, Vector2.ZERO)
+
+
+## Turns one feature off at a time and prints what the graphics card spends on a frame without it.
+func _profile() -> void:
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var e := world.env
+	var kinds := {}
+	for n in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var k: String = n.get_meta("kind", "other")
+		if not k in kinds:
+			kinds[k] = []
+		kinds[k].append(n)
+	var decals := world.find_children("*", "Decal", true, false)
+	var show := func(list: Array, on: bool) -> void:
+		for n in list:
+			n.visible = on
+	var tests := [["everything", func(_on: bool) -> void: pass],
+		["volumetric fog", func(on: bool) -> void: e.volumetric_fog_enabled = on],
+		["ssao", func(on: bool) -> void: e.ssao_enabled = on],
+		["glow", func(on: bool) -> void: e.glow_enabled = on],
+		["taa", func(on: bool) -> void: get_viewport().use_taa = on],
+		["sun shadows", func(on: bool) -> void: world.sun.shadow_enabled = on],
+		["boot prints", func(on: bool) -> void: show.call(decals, on)],
+		["lens effect", func(on: bool) -> void: post_rect.visible = on]]
+	for k in kinds:
+		tests.append([k, func(on: bool) -> void: show.call(kinds[k], on)])
+	fade = 1
+	_jump(60, 1, 10, -4)
+	await _frames(90)
+	for t in tests:
+		t[1].call(false)
+		await _frames(12)
+		var gpu := 0.0
+		var cpu := 0.0
+		for i in 30:
+			await get_tree().process_frame
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 30.0
+			cpu += (RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()) / 30.0
+		print("PROFILE without %-16s gpu %.1f ms  cpu %.1f ms" % [t[0], gpu, cpu])
+		t[1].call(true)
+		await _frames(4)
 
 
 func _bench() -> void:
