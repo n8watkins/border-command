@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Border Command preview</title>
+<meta name="claude:search" content="A playable 3D browser preview of a border logistics strategy game. Run Southern California, El Paso and Miami at once for ten minutes: place towers, open gate lanes, send a reserve squad and answer radio calls, then drop to street level and walk through what you built. Low-poly tower and queue management in navy, gold and teal, a bit like a city builder you can walk around.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="title">
+<canvas id="view" aria-label="3D view of the selected region" tabindex="-1"></canvas>
+
+<header id="top" class="hud">
+  <div class="stat clock"><b id="turnName">Opening</b><span id="clock">2:00</span></div>
+  <div class="stat"><b>Budget</b><span id="cash">$1.50M</span></div>
+  <div class="stat" id="confBox"><b>Confidence</b><span id="conf">75</span></div>
+  <div class="stat"><b>Research</b><span id="research">1</span></div>
+  <div class="speeds" role="group" aria-label="Game speed">
+    <button data-speed="0" aria-label="Pause"><i class="pause"></i></button><button data-speed="1">1x</button><button data-speed="2">2x</button><button data-speed="4">4x</button>
+  </div>
+  <button id="callsBtn">Calls</button>
+  <button id="mapBtn">Map</button>
+</header>
+
+<nav id="tabs" class="hud" aria-label="Regions"></nav>
+
+<details id="goals" class="hud"><summary id="goalsHead">Goals</summary><ul id="goalList"></ul><button id="skip">Skip to turn 1</button></details>
+
+<div id="marks" aria-label="Places in this region"></div>
+
+<section id="radio" class="hud" aria-live="polite" hidden>
+  <img id="rImg" alt="" width="64" height="64">
+  <div><p><b id="rWho"></b> <span id="rWhere"></span></p><p id="rText"></p><div id="rActs"></div></div>
+  <button id="rClose" aria-label="Dismiss call">&times;</button>
+</section>
+
+<section id="deck" class="hud">
+  <div id="deckHead"><p id="regionLine"></p><button id="walkBtn">Walk here</button></div>
+  <div id="cards"></div>
+</section>
+
+<section id="foot" class="hud">
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <p id="near" hidden></p>
+  <div id="footBtns"><button id="useBtn" hidden></button><button id="backBtn">Back to overhead</button></div>
+</section>
+
+<p id="toast" role="status" hidden></p>
+
+<main id="titleScreen">
+  <div class="words"><h1>U.S. Border Command</h1><p>Run three regions for ten minutes. Build from above, walk through it at street level, and stay in office past the election.</p></div>
+  <div class="mapArt"><img src="map.jpg" alt="Map of the United States with three regions marked"><div class="pins"></div></div>
+  <div class="start">
+    <div class="modes" role="radiogroup" aria-label="Balance">
+      <label><input type="radio" name="mode" id="m1" value="tight" checked><span><b>Tighter rules</b>Queues of 6 or less, 60 confidence to win, smaller grants</span></label>
+      <label><input type="radio" name="mode" id="m2" value="prd"><span><b>PRD v2 numbers</b>Queues of 12 or less, anything above zero wins</span></label>
+    </div>
+    <button id="go" disabled>Building the regions...</button>
+  </div>
+</main>
+
+<div id="sheet" hidden><div role="dialog" aria-modal="true" aria-labelledby="sheetTitle" id="sheetBox"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="sim.js"></script>
+<script src="world.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
