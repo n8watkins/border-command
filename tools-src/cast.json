@@ -1,0 +1,41 @@
+{
+  "people": {
+    "ortiz":    {"model": "Police_Male_01", "uniform": true},
+    "bell":     {"model": "Security_Female_01", "uniform": true},
+    "mother":   {"model": "Female_Adult_14"},
+    "child":    {"model": "Male_Child_01"},
+    "worker":   {"model": "Wood_Male_01"},
+    "youth":    {"model": "Male_Adult_18"},
+    "elder":    {"model": "Male_Adult_05"},
+    "reporter": {"model": "Business_Female_01"},
+    "camera":   {"model": "Male_Adult_09"}
+  },
+  "moves": {
+    "idle": "m_idle_neutral_01",
+    "idle_f": "f_idle_neutral_01",
+    "look": "m_idle_look_around_01",
+    "nervous": "m_idle_nervous_01",
+    "nervous_f": "f_idle_nervous_03",
+    "walk": "m_walk_neutral",
+    "walk_f": "f_walk_neutral",
+    "jog": "m_run_slow_01",
+    "jog_f": "f_run_slow_01",
+    "talk": "m_gestic_talk_neutral_01",
+    "talk_f": "f_gestic_talk_neutral_01",
+    "plead": "f_gestic_talk_nervous_01",
+    "plead_m": "m_gestic_talk_nervous_01",
+    "sad": "f_gestic_talk_sad_01",
+    "angry": "f_gestic_talk_angry_01",
+    "listen": "m_gestic_listen_neutral_01",
+    "listen_f": "f_gestic_listen_neutral_01",
+    "nod": "m_gestic_listen_accept_01",
+    "check": "m_documents_check",
+    "radio": "m_cell_phone_talk_01",
+    "point": "m_gestic_presentation_right_01",
+    "wave": "m_wave_01",
+    "crouch_in": "m_crouch_in",
+    "crouch": "m_crouch_idle",
+    "crouch_out": "m_crouch_out",
+    "report": "f_moderate_01"
+  }
+}

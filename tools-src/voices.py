@@ -11,7 +11,7 @@ from kokoro_onnx import Kokoro
 from scipy.signal import butter, sosfilt
 
 # who -> voice, speed, heard over the radio
-CAST = {"vega": ("af_sarah", 1.04, True), "seven": ("am_michael", 0.98, False)}
+CAST = {"vega": ("af_sarah", 1.04, True), "seven": ("am_michael", 0.98, False), "ortiz": ("am_onyx", 1.0, False), "bell": ("af_nova", 1.02, False)}
 model, dest, *rest = sys.argv[1:]
 kokoro = Kokoro(f"{model}/kokoro-v1.0.onnx", f"{model}/voices-v1.0.bin")
 

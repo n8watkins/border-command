@@ -1,5 +1,6 @@
 extends Node3D
 ## First-person bodycam walk along the fence.
+## With --shot, --do=halt|point|beckon|palm|touch|wheel|talk|walk poses the arms or opens the wheel first.
 ## Extra arguments after "--": --shot=name,ahead,side,yaw,pitch[,spot]  --demo[=road|wash]  --selftest  --bench  --profile
 
 const EYE := 1.42  # chest-mounted camera
@@ -11,8 +12,13 @@ var cam: Camera3D
 var post: ShaderMaterial
 var post_rect: ColorRect
 var hud: Hud
-var officer: Node3D
-var limbs: Array[Node3D] = []
+var you: You
+var crew: Crew
+var wheel := false
+var wheel_known := false  # hides the hint once you have used it
+var wheel_pick := Vector2.ZERO
+var wheel_who: Person
+var wheel_at := Vector3.ZERO
 var motes: GPUParticles3D
 
 var pos := Vector3.ZERO  # feet
@@ -70,7 +76,12 @@ func _ready() -> void:
 	cam.near = 0.06
 	cam.far = 6000
 	add_child(cam)
-	_officer()
+	you = You.new()
+	add_child(you)
+	you.build(self)
+	crew = Crew.new()
+	add_child(crew)
+	crew.build(self)
 	_post()
 	hud = Hud.new()
 	add_child(hud)
@@ -103,6 +114,8 @@ func restart() -> void:
 	clock = 0
 	fade = 0
 	hud.reset()
+	crew.reset()
+	wheel = false
 	if voice:
 		voice.stop()
 	hud.say(2.2, "open_1")
@@ -126,27 +139,6 @@ func _spots() -> void:
 	]
 	for s in spots:
 		s.at.y = world.ground(s.at.x, s.at.z)
-
-
-func _officer() -> void:
-	# never seen, but casts your shadow
-	officer = Node3D.new()
-	add_child(officer)
-	var m := world.model("officer")
-	var add := func(n: String, p: Vector3) -> void:
-		var pivot := Node3D.new()
-		pivot.position = p
-		var mi := MeshInstance3D.new()
-		mi.mesh = m[n]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		pivot.add_child(mi)
-		officer.add_child(pivot)
-		limbs.append(pivot)
-	add.call("torso", Vector3.ZERO)
-	add.call("arm", Vector3(0.27, 1.44, 0))
-	add.call("arm", Vector3(-0.29, 1.44, 0))
-	add.call("leg", Vector3(0.11, 0.92, 0))
-	add.call("leg", Vector3(-0.11, 0.92, 0))
 
 
 func _post() -> void:
@@ -190,7 +182,67 @@ func speak(key: String) -> float:
 	return voice.stream.get_length()
 
 
+## You say something short without stopping: an order, a greeting.
+func shout(key: String) -> float:
+	hud.caption(key)
+	return speak(key)
+
+
+## Someone in the world says a line. Returns how long it takes.
+func speak_as(p: Person, key: String, move := "") -> float:
+	hud.caption(key)
+	return p.say(lines[key].stream, move)
+
+
+func mouth_busy() -> bool:
+	return voice.playing and not voice.stream_paused and hud.talk_left <= 0
+
+
+## Where the middle of the picture meets the ground on this side of the fence, up to 45 m away.
+func aim() -> Vector3:
+	var p := cam.position
+	var d := -cam.basis.z
+	for i in 150:
+		p += d * 0.3
+		var l := world.line(-p.z)
+		if p.x > l.y - 0.7 or p.y < world.ground(p.x, p.z):
+			break
+	p.y = world.ground(p.x, p.z)
+	return p
+
+
+func open_wheel() -> void:
+	if hud.menu_open or inspecting or hud.finished():
+		return
+	wheel = true
+	wheel_known = true
+	wheel_pick = Vector2.ZERO
+	wheel_who = crew.aimed()
+	wheel_at = aim()
+
+
+func close_wheel() -> void:
+	if not wheel:
+		return
+	wheel = false
+	var i := wheel_choice()
+	if i < 0:
+		return
+	var what: String = Crew.ORDERS[i]
+	you.do("right", {"follow": "beckon", "hold": "halt"}.get(what, "point"), 1.7)
+	crew.order(what, wheel_who, wheel_at)
+
+
+## Which slice the mouse is in: 0 is the top one, then clockwise. -1 is the middle.
+func wheel_choice() -> int:
+	if wheel_pick.length() < 40:
+		return -1
+	return posmod(roundi(atan2(wheel_pick.x, -wheel_pick.y) / TAU * 5.0), 5)
+
+
 func hush(on: bool) -> void:
+	for p in crew.agents:
+		p.mouth.stream_paused = on
 	voice.stream_paused = on
 	for k in sounds:
 		sounds[k].stream_paused = on
@@ -205,7 +257,14 @@ func play(n: String, db := 0.0, pitch_ := 1.0) -> void:
 func _input(e: InputEvent) -> void:
 	if auto:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not inspecting:
+	if wheel and e is InputEventMouseMotion:
+		wheel_pick = (wheel_pick + e.relative).limit_length(130)
+	elif e is InputEventKey and e.physical_keycode == KEY_Q and not e.echo:
+		if e.pressed:
+			open_wheel()
+		else:
+			close_wheel()
+	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not inspecting:
 		yaw -= e.relative.x * 0.0021 * mouse
 		pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
 	elif e is InputEventKey and e.pressed and not e.echo:
@@ -227,11 +286,18 @@ func near_spot() -> bool:
 
 
 func use() -> void:
-	if hud.menu_open or not near_spot():
+	if hud.menu_open or wheel:
+		return
+	if not near_spot():
+		var p := crew.aimed(3.2)
+		if p and not inspecting and not p.mouth.playing:
+			you.do("right", "palm", 1.6)
+			crew.talk(p)
 		return
 	var s := spots[spot_i]
 	inspecting = true
 	inspect_at = s.at
+	you.do("right", "touch", 4.5)
 	inspect_left = 1.3 + hud.note(s.note)
 	hud.say(inspect_left + 0.2, s.radio)
 	play("gear%d" % (randi() % 3), -14)
@@ -249,7 +315,8 @@ func _process(dt: float) -> void:
 	fade = move_toward(fade, 1.0, dt / 1.6)
 	_move(dt)
 	_camera(dt)
-	_shadow_body()
+	you.tick(dt, inspect)
+	crew.tick(dt)
 	world.animate(clock)
 	motes.position = cam.position
 	hud.tick(dt)
@@ -379,16 +446,6 @@ func _sun_seen() -> float:
 	return 0.45 + 0.35 * smoothstep(0.35, 0.8, f)
 
 
-func _shadow_body() -> void:
-	officer.position = pos
-	officer.rotation.y = look.x
-	var a := sin(stride * PI) * clampf(vel.length() / WALK, 0.0, 1.5) * 0.42
-	limbs[1].rotation.x = -a * 0.8
-	limbs[2].rotation.x = a * 0.8
-	limbs[3].rotation.x = a
-	limbs[4].rotation.x = -a
-
-
 # ---------------------------------------------------------------- automatic runs
 func _frames(n: int) -> void:
 	for i in n:
@@ -418,6 +475,22 @@ func _run_auto() -> void:
 				use()
 				for i in 40:
 					_process(0.05)  # crouch down without drawing it
+			crew.reset()
+			var what: String = args.get("do", "")
+			if what == "walk":
+				auto_move = Vector2(0, 1)
+			for i in 30:
+				_process(0.03)
+			if what == "wheel":
+				open_wheel()
+				wheel_pick = Vector2(95, -30)
+			elif what == "talk":
+				crew.agents[0].position = pos + Vector3(-sin(yaw), 0, -cos(yaw)) * 1.7
+				crew.job["ortiz"] = "hold"
+				crew.spot["ortiz"] = crew.agents[0].position
+				crew.talk(crew.agents[0])
+			elif what and what != "walk":
+				you.do("right", what, 99)
 			await _frames(warm)
 			get_viewport().get_texture().get_image().save_png(args.get("out", "user://") + q[0] + ".png")
 			print("SHOT ", q[0])
@@ -624,6 +697,44 @@ func _selftest() -> void:
 	check.call(hud.finished(), "the closing card shows")
 	restart()
 	check.call(spot_i == 0 and not done and not hud.finished(), "restart clears everything")
+	# the two agents
+	var run := func(n: int) -> void:
+		for i in n:
+			_process(0.05)
+	var far := func(p: Person, at: Vector3) -> float:
+		return Vector2(p.position.x - at.x, p.position.z - at.z).length()
+	yaw = -0.1
+	auto_move = Vector2(0, 1)
+	run.call(300)
+	auto_move = Vector2.ZERO
+	run.call(120)
+	for p in crew.agents:
+		check.call(far.call(p, pos) < 5.0, "%s keeps up (%.1f m away)" % [p.who, far.call(p, pos)])
+	check.call(far.call(crew.agents[0], crew.agents[1].position) > 0.5, "they do not stand inside each other")
+	wheel_who = crew.agents[1]
+	wheel_at = pos + Vector3(-5, 0, -7)
+	wheel = true
+	wheel_pick = Vector2.from_angle(TAU / 5 - PI / 2) * 100
+	close_wheel()
+	run.call(260)
+	check.call(crew.job["bell"] == "search" and crew.told["bell"] and far.call(crew.agents[1], wheel_at) < 1.3, "Bell searches where you point and reports")
+	check.call(crew.job["ortiz"] == "follow", "an order to Bell leaves Ortiz with you")
+	crew.order("hold", null, Vector3.ZERO)
+	run.call(60)
+	var stood: Vector3 = crew.agents[0].position
+	auto_move = Vector2(0, 1)
+	run.call(300)
+	auto_move = Vector2.ZERO
+	check.call(far.call(crew.agents[0], stood) < 1.0 and far.call(crew.agents[0], pos) > 12.0, "they wait when told to")
+	crew.order("follow", null, Vector3.ZERO)
+	run.call(400)
+	for p in crew.agents:
+		check.call(far.call(p, pos) < 5.0, "%s comes back (%.1f m away)" % [p.who, far.call(p, pos)])
+	crew.order("truck", null, Vector3.ZERO)
+	run.call(900)
+	for p in crew.agents:
+		check.call(far.call(p, Vector3(world.data.suv[0], 0, world.data.suv[2])) < 4.0, "%s gets back to the truck" % p.who)
+	restart()
 	auto_move = Vector2.ZERO
 	hud.menu(true)
 	var c := clock

@@ -19,6 +19,7 @@ var prompt: Control
 var prompt_text: Label
 var marker: Control
 var goal: Label
+var hint: Label
 var card: Control
 var pause: Control
 var queue: Array[Dictionary] = []
@@ -27,6 +28,7 @@ var note_left := 0.0
 var finish_in := -1.0
 var t := 0.0
 var level := 0.0
+var wheel: Control
 
 
 func _label(size: int, col := PAPER) -> Label:
@@ -84,6 +86,10 @@ func build() -> void:
 	goal = _label(17, AMBER)
 	goal.position = Vector2(0, 32)
 	rec.add_child(goal)
+	hint = _label(17)
+	hint.text = "Hold Q to give orders"
+	hint.position = Vector2(0, 58)
+	rec.add_child(hint)
 
 	# radio card
 	radio = _panel()
@@ -170,6 +176,13 @@ func build() -> void:
 	prompt.add_child(key)
 	prompt_text = _label(20)
 	prompt.add_child(prompt_text)
+
+	wheel = Control.new()
+	wheel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wheel.visible = false
+	root.add_child(wheel)
+	wheel.draw.connect(_draw_wheel)
 
 	card = _card()
 	root.add_child(card)
@@ -298,11 +311,46 @@ func reset() -> void:
 	card.visible = false
 	pause.visible = false
 	menu_open = false
+	wheel.visible = false
 
 
 ## Queue a radio line. Lines with the same start time play one after the other.
 func say(after: float, key: String) -> void:
 	queue.append({"in": after, "key": key})
+
+
+## Show the words of a line someone nearby is saying.
+func caption(key: String) -> void:
+	var l: Dictionary = game.lines[key]
+	note_text.text = l.text if l.who == "seven" else "%s: %s" % [String(l.who).to_upper(), l.text]
+	note_box.reset_size()
+	note_left = l.stream.get_length() + 0.7
+
+
+func _draw_wheel() -> void:
+	var c := wheel.size / 2
+	var pick: int = game.wheel_choice()
+	wheel.draw_circle(c, 210, Color(0.03, 0.035, 0.035, 0.62), true, -1, true)
+	for i in 5:
+		var a := TAU * i / 5.0 - PI / 2
+		var on := i == pick
+		if on:
+			var pts := PackedVector2Array()
+			for k in 25:
+				pts.append(c + Vector2.from_angle(a - PI / 5 + TAU / 5 * k / 24.0) * 208)
+			for k in 25:
+				pts.append(c + Vector2.from_angle(a + PI / 5 - TAU / 5 * k / 24.0) * 74)
+			wheel.draw_colored_polygon(pts, Color(AMBER, 0.92))
+		wheel.draw_line(c + Vector2.from_angle(a + PI / 5) * 74, c + Vector2.from_angle(a + PI / 5) * 208, Color(PAPER, 0.25), 1.5, true)
+		var words: PackedStringArray = String(Crew.NAMES[Crew.ORDERS[i]]).split(" ")
+		var rows: Array = [" ".join(words.slice(0, words.size() - 1)), words[words.size() - 1]]
+		for r in 2:
+			var w := font.get_string_size(rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			wheel.draw_string(font, c + Vector2.from_angle(a) * 143 + Vector2(-w / 2, -3 + r * 22), rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.05, 0.05, 0.05) if on else PAPER)
+	wheel.draw_circle(c, 72, Color(0.03, 0.035, 0.035, 0.8), true, -1, true)
+	var who: String = game.wheel_who.who.capitalize() if game.wheel_who else "Both"
+	var ww := font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	wheel.draw_string(font, c + Vector2(-ww / 2, 8), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, AMBER)
 
 
 ## Say a field note out loud; returns how long it takes.
@@ -356,6 +404,10 @@ func tick(dt: float) -> void:
 			card.visible = true
 			if not game.auto:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	wheel.visible = game.wheel
+	hint.visible = not game.wheel_known
+	if game.wheel:
+		wheel.queue_redraw()
 	_marks()
 
 
@@ -363,16 +415,25 @@ func _marks() -> void:
 	marker.visible = false
 	prompt.visible = false
 	goal.text = "Repair crew called" if game.done else game.spots[game.spot_i].goal
-	if game.done or game.inspecting:
+	if game.inspecting or game.wheel:
+		return
+	var size: Vector2 = marker.get_viewport_rect().size
+	if not game.near_spot():
+		var p: Person = game.crew.aimed(3.2)
+		if p and not p.mouth.playing:
+			prompt.visible = true
+			prompt_text.text = "Talk to " + p.who.capitalize()
+			prompt.reset_size()
+			prompt.position = Vector2(size.x / 2 - prompt.size.x / 2, size.y * 0.62)
+	if game.done:
 		return
 	var at: Vector3 = game.spots[game.spot_i].at
 	var d := Vector2(at.x - game.pos.x, at.z - game.pos.z).length()
 	var near: bool = game.near_spot()
 	var p := at + Vector3(0, 0.12 if near else 1.1, 0)
-	if game.cam.is_position_behind(p):
+	if game.cam.is_position_behind(p) or prompt.visible:
 		return
 	# the lens bends the picture, so bend the marker with it
-	var size: Vector2 = marker.get_viewport_rect().size
 	var c: Vector2 = game.cam.unproject_position(p) / size - Vector2(0.5, 0.5)
 	var k: float = 0.34 * game.effects
 	var q := c
