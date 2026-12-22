@@ -16,6 +16,7 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 |---|---|
 | `world.py` | Ground heights, plant positions, fence line, boot prints |
 | `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds |
+| `voices.py` | The spoken lines, from `walk/data/lines.json`, with Kokoro |
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
@@ -37,4 +38,5 @@ The font and the scans keep their own licenses, listed below.
 
 Ground, rust, rock and plant scans and the sky are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
+The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 Everything else was made for this project.

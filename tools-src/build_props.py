@@ -2,12 +2,16 @@
 Run: blender -b --factory-startup -P build_props.py -- <walk/models> [name filter]
 Blender is z-up; +y here becomes -z (ahead) in Godot."""
 import math
+import os
 import random
 import sys
 
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pack_prop import backpack  # noqa: E402
 
 OUT, *ONLY = sys.argv[sys.argv.index("--") + 1 :]
 rnd = random.Random(5)
@@ -548,33 +552,12 @@ def pear():
 
 # ------------------------------------------------------------------ the find: backpack and water jugs
 def finds():
-    cloth = mat("burlap", (0.045, 0.036, 0.026), 0.97)
+    cloth = mat("burlap", (0.060, 0.048, 0.032), 0.97)
     strap = mat("strap", (0.035, 0.032, 0.03), 0.85)
     jug = mat("jug", (0.02, 0.022, 0.024), 0.42)
     cap = mat("cap", (0.05, 0.12, 0.3), 0.5)
     b = Build("backpack")
-    t = bmesh.new()
-    bmesh.ops.create_cube(t, size=1)
-    bmesh.ops.subdivide_edges(t, edges=t.edges[:], cuts=9, use_grid_fill=True)
-    for v in t.verts:
-        p = v.co * 2
-        q = p.normalized() * p.length ** 0.0
-        r = Vector((p.x, p.y, p.z)).lerp(q * 1.12, 0.30)
-        wob = 0.05 * math.sin(p.x * 7 + p.z * 5) + 0.04 * math.sin(p.y * 9 + p.x * 4 + 1) + 0.03 * math.sin(p.z * 13)
-        r *= 1 + wob * 1.5
-        r.z -= 0.22 * max(0, r.z) * (0.5 + 0.5 * math.sin(p.x * 2.4 + 0.6))  # slumped, half empty
-        v.co = Vector((r.x * 0.25, r.y * 0.17, r.z * 0.30 + 0.27))
-    b._add(t, Matrix(), cloth, True)
-    for z in (0.18, 0.38):
-        for k in range(24):
-            a, c = k / 24 * 2 * math.pi, (k + 1) / 24 * 2 * math.pi
-            P = lambda q: (0.272 * math.copysign(abs(math.cos(q)) ** 0.7, math.cos(q)), 0.192 * math.copysign(abs(math.sin(q)) ** 0.7, math.sin(q)), z + 0.008 * math.sin(3 * q))
-            b.tube(P(a), P(c), 0.011, strap, 6)
-    for s in (-1, 1):
-        pts = [Vector((s * 0.10, -0.15, 0.50)), Vector((s * 0.12, -0.27, 0.42)), Vector((s * 0.15, -0.31, 0.27)), Vector((s * 0.15, -0.26, 0.12)), Vector((s * 0.13, -0.16, 0.06))]
-        for p, q in zip(pts, pts[1:]):
-            b.tube(p, q, 0.017, strap, 8)
-    b.ball((0, 0, 0.58), (0.16, 0.13, 0.08), cloth, 12)
+    backpack(b, cloth, mat("pocket", (0.032, 0.030, 0.024), 0.95), strap)
     j = Build("jug")
     pr = [(0, 0), (0.078, 0), (0.086, 0.02), (0.086, 0.15), (0.074, 0.19), (0.035, 0.235), (0.022, 0.245), (0.022, 0.265), (0, 0.265)]
     n = 24

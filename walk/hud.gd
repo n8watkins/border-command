@@ -281,6 +281,7 @@ func quality(i: int) -> void:
 func menu(open: bool) -> void:
 	menu_open = open
 	pause.visible = open
+	game.hush(open)
 	if not game.auto:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open or card.visible else Input.MOUSE_MODE_CAPTURED
 
@@ -299,17 +300,22 @@ func reset() -> void:
 	menu_open = false
 
 
-func say(after: float, text: String, sec: float) -> void:
-	queue.append({"in": after, "text": text, "sec": sec})
+## Queue a radio line. Lines with the same start time play one after the other.
+func say(after: float, key: String) -> void:
+	queue.append({"in": after, "key": key})
 
 
-func note(text: String, sec: float) -> void:
-	note_text.text = text
-	note_left = sec
+## Say a field note out loud; returns how long it takes.
+func note(key: String) -> float:
+	note_text.text = game.lines[key].text
+	note_box.reset_size()
 	# a new find cuts off whatever was still waiting to be said
 	queue.clear()
 	if talk_left > 0:
-		talk_left = 0.01
+		talk_left = 0
+		radio.visible = false
+	note_left = game.speak(key) + 0.9
+	return note_left
 
 
 func finish(after: float) -> void:
@@ -329,20 +335,18 @@ func tick(dt: float) -> void:
 		q["in"] -= dt
 	if not queue.is_empty() and queue[0]["in"] <= 0 and talk_left <= 0:
 		var q: Dictionary = queue.pop_front()
-		radio_text.text = q.text
+		radio_text.text = game.lines[q.key].text
 		radio.reset_size()
-		talk_left = q.sec
+		talk_left = game.speak(q.key) + 0.45
 		radio.visible = true
 		game.glitch = 0.5
 		game.play("radio_on", -13)
-		game.play("radio_talk", -17, randf_range(0.95, 1.08))
 	if talk_left > 0:
 		talk_left -= dt
-		level = lerpf(level, 1.0 if talk_left > 0.9 else 0.0, dt * 12)
+		level = lerpf(level, 1.0 if talk_left > 0.5 else 0.0, dt * 12)
 		wave.queue_redraw()
 		if talk_left <= 0:
 			radio.visible = false
-			game.sounds["radio_talk"].stop()
 			game.play("radio_off", -16)
 	note_left -= dt
 	note_box.visible = note_left > 0

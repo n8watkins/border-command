@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://ctxt6wc8y8jx5"
-path="res://.godot/imported/radio_talk.wav-8a7312151234aed35397d855480c467b.sample"
+uid="uid://dre6qwujibm1e"
+path="res://.godot/imported/open_2.wav-f4543c0e5513078d65c1781ad3bfe406.sample"
 
 [deps]
 
-source_file="res://audio/radio_talk.wav"
-dest_files=["res://.godot/imported/radio_talk.wav-8a7312151234aed35397d855480c467b.sample"]
+source_file="res://audio/voice/open_2.wav"
+dest_files=["res://.godot/imported/open_2.wav-f4543c0e5513078d65c1781ad3bfe406.sample"]
 
 [params]
 

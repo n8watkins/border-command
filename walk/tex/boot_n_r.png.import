@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://35vroykb55d7"
-path="res://.godot/imported/boot_n_r.png-cec0e7e5dc3d02df1540ecb51d04bb51.ctex"
+path.s3tc="res://.godot/imported/boot_n_r.png-cec0e7e5dc3d02df1540ecb51d04bb51.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://tex/boot_n_r.png"
-dest_files=["res://.godot/imported/boot_n_r.png-cec0e7e5dc3d02df1540ecb51d04bb51.ctex"]
+dest_files=["res://.godot/imported/boot_n_r.png-cec0e7e5dc3d02df1540ecb51d04bb51.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -24,7 +25,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

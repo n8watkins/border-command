@@ -20,6 +20,7 @@ var beacons: Array[OmniLight3D] = []
 var find_pos: Vector3
 var sun_dir: Vector3
 var _models := {}
+var _kind := ""
 
 const SOLID := {"boulder_2": 1.1, "boulder_3": 1.3, "boulder_5": 0.55, "boulder_6": 0.55, "saguaro_a": 0.35, "saguaro_b": 0.4, "saguaro_c": 0.3,
 	"cholla_a": 0.45, "cholla_b": 0.35, "pear_a": 0.6, "pear_b": 0.5, "burchellii_medium": 0.9, "burchellii_small": 0.6}
@@ -179,6 +180,7 @@ func _ground() -> void:
 				am.surface_set_material(0, mat)
 				var mi := MeshInstance3D.new()
 				mi.mesh = am
+				mi.set_meta("ground", true)
 				add_child(mi)
 
 
@@ -342,6 +344,7 @@ func _multi(mesh: Mesh, xf: Array, from: float, to: float, shadow: bool, origin:
 		mm.set_instance_transform(i, t)
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
+	n.set_meta("kind", _kind)
 	n.position = origin
 	n.visibility_range_begin = from
 	n.visibility_range_end = to
@@ -367,6 +370,7 @@ func _scatter() -> void:
 			solids[c].append(Vector3(p[1], p[3], SOLID[p[0]] * p[5]))
 	for key in cells:
 		var r: Array = RANGE[key[0].get_slice("_", 0)]
+		_kind = key[0].get_slice("_", 0)
 		var m := model(key[0])
 		var size: float = key[3]
 		var xf: Array = cells[key]
@@ -379,6 +383,7 @@ func _scatter() -> void:
 
 
 func _fence() -> void:
+	_kind = "fence"
 	var m := model("fence")
 	var cut_at := Vector2(data.find[0], data.find[2])
 	var best := 0

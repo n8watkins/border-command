@@ -1,6 +1,6 @@
 extends Node3D
 ## First-person bodycam walk along the fence.
-## Extra arguments after "--": --shot=name,ahead,side,yaw,pitch[,inspect]  --demo  --selftest  --bench
+## Extra arguments after "--": --shot=name,ahead,side,yaw,pitch[,spot]  --demo[=road|wash]  --selftest  --bench  --profile
 
 const EYE := 1.42  # chest-mounted camera
 const WALK := 1.55
@@ -9,6 +9,7 @@ const JOG := 3.7
 var world: World
 var cam: Camera3D
 var post: ShaderMaterial
+var post_rect: ColorRect
 var hud: Hud
 var officer: Node3D
 var limbs: Array[Node3D] = []
@@ -52,6 +53,8 @@ var spots: Array[Dictionary] = []
 var spot_i := 0
 var done := false
 var sounds := {}
+var lines := {}
+var voice: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -76,12 +79,12 @@ func _ready() -> void:
 	_audio()
 	_spots()
 	restart()
-	auto = args.has("shot") or args.has("demo") or args.has("selftest") or args.has("bench")
+	auto = args.has("shot") or args.has("demo") or args.has("selftest") or args.has("bench") or args.has("profile")
 	if not auto:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		get_window().unfocusable = true
-		if args.has("bench"):
+		if args.has("bench") or args.has("profile"):
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		_run_auto()
 
@@ -100,8 +103,10 @@ func restart() -> void:
 	clock = 0
 	fade = 0
 	hud.reset()
-	hud.say(2.2, "Seven, this is Vega. Something tripped a sensor on your stretch of fence.", 4.6)
-	hud.say(7.4, "Walk it for me. Look for tracks and tell me where they go.", 4.6)
+	if voice:
+		voice.stop()
+	hud.say(2.2, "open_1")
+	hud.say(2.2, "open_2")
 
 
 func _spots() -> void:
@@ -113,14 +118,11 @@ func _spots() -> void:
 	var f := world.find_pos
 	spots = [
 		{"at": Vector3(st[5][0], 0, st[5][1]), "prompt": "Inspect tracks", "goal": "Find the tracks",
-			"note": "One person, walking. The edges are still sharp, so these are fresh.",
-			"radio": "Copy, Seven. Follow them north along the fence."},
+			"note": "tracks_note", "radio": "tracks_radio"},
 		{"at": Vector3(st[mid][0], 0, st[mid][1]), "prompt": "Inspect tracks", "goal": "Follow the tracks",
-			"note": "Same boots. Deeper at the heel. They were carrying something heavy.",
-			"radio": "There's a wash up ahead. If I wanted to cross, that's where I'd do it."},
+			"note": "heavy_note", "radio": "heavy_radio"},
 		{"at": Vector3(f.x - 0.45, 0, f.z + 0.2), "prompt": "Inspect the pack", "goal": "Check the wash",
-			"note": "Two bars sawn through. A pack and two water jugs left behind. Nobody here.",
-			"radio": "Good find, Seven. I'm sending a repair crew. Marking it on the map now."},
+			"note": "wash_note", "radio": "wash_radio"},
 	]
 	for s in spots:
 		s.at.y = world.ground(s.at.x, s.at.z)
@@ -157,11 +159,12 @@ func _post() -> void:
 	post = ShaderMaterial.new()
 	post.shader = load("res://shaders/bodycam.gdshader")
 	r.material = post
+	post_rect = r
 	layer.add_child(r)
 
 
 func _audio() -> void:
-	for n in ["wind", "mic", "breath", "radio_on", "radio_off", "radio_talk", "step0", "step1", "step2", "step3", "step4", "step5", "gear0", "gear1", "gear2"]:
+	for n in ["wind", "mic", "breath", "radio_on", "radio_off", "step0", "step1", "step2", "step3", "step4", "step5", "gear0", "gear1", "gear2"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://audio/%s.wav" % n)
 		if n in ["wind", "mic", "breath"]:
@@ -172,6 +175,25 @@ func _audio() -> void:
 	for k in {"wind": -11, "mic": -16, "breath": -44}:
 		sounds[k].volume_db = {"wind": -11, "mic": -16, "breath": -44}[k]
 		sounds[k].play()
+	lines = JSON.parse_string(FileAccess.get_file_as_string("res://data/lines.json"))
+	for k in lines:
+		lines[k].stream = load("res://audio/voice/%s.wav" % k)
+	voice = AudioStreamPlayer.new()
+	add_child(voice)
+
+
+## Says a line out loud and returns how long it takes.
+func speak(key: String) -> float:
+	voice.stream = lines[key].stream
+	voice.volume_db = -1.0 if lines[key].who == "seven" else -7.0
+	voice.play()
+	return voice.stream.get_length()
+
+
+func hush(on: bool) -> void:
+	voice.stream_paused = on
+	for k in sounds:
+		sounds[k].stream_paused = on
 
 
 func play(n: String, db := 0.0, pitch_ := 1.0) -> void:
@@ -209,15 +231,14 @@ func use() -> void:
 		return
 	var s := spots[spot_i]
 	inspecting = true
-	inspect_left = 5.2
 	inspect_at = s.at
-	hud.note(s.note, 5.2)
-	hud.say(5.6, s.radio, 4.8)
+	inspect_left = 1.3 + hud.note(s.note)
+	hud.say(inspect_left + 0.2, s.radio)
 	play("gear%d" % (randi() % 3), -14)
 	spot_i += 1
 	if spot_i == spots.size():
 		done = true
-		hud.finish(12.5)
+		hud.finish(inspect_left + lines[s.radio].stream.get_length() + 2.5)
 
 
 func _process(dt: float) -> void:
@@ -404,6 +425,9 @@ func _run_auto() -> void:
 	elif args.has("demo"):
 		await _demo()
 		get_tree().quit()
+	elif args.has("profile"):
+		await _profile()
+		get_tree().quit()
 	elif args.has("bench"):
 		await _bench()
 		get_tree().quit()
@@ -440,15 +464,15 @@ func _demo() -> void:
 
 func _demo_road() -> void:
 	hud.reset()
-	hud.say(0.8, "Seven, this is Vega. Something tripped a sensor on your stretch of fence.", 4.0)
-	hud.say(5.0, "Walk it for me. Look for tracks and tell me where they go.", 3.6)
+	hud.say(0.8, "open_1")
+	hud.say(0.8, "open_2")
 	await _go(3.0, -8, -4, Vector2(0, 1))
 	await _go(2.2, 26, -3, Vector2(0, 0.8))
 	await _go(2.6, -30, -24, Vector2(0, 0.7))
 	pos = Vector3(spots[0].at.x - 0.5, pos.y, spots[0].at.z + 1.4)
 	auto_move = Vector2.ZERO
 	use()
-	await _wait(5.4)
+	await _wait(inspect_left + 0.2)
 	await _go(3.4, -10, -5, Vector2(0, 1))
 	await _go(3.0, -66, 3, Vector2(0.75, 0.6))
 	await _go(2.4, -12, -6, Vector2(0, 1))
@@ -465,8 +489,73 @@ func _demo_wash() -> void:
 	pos = Vector3(f.x - 1.3, pos.y, f.z + 1.5)
 	auto_move = Vector2.ZERO
 	use()
-	await _wait(5.4)
-	await _go(5.0, -62, 6, Vector2.ZERO)
+	await _wait(inspect_left + 0.2)
+	await _go(5.6, -62, 6, Vector2.ZERO)
+
+
+## Turns one feature off at a time and prints what the graphics card spends on a frame without it.
+func _profile() -> void:
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var e := world.env
+	var kinds := {}
+	for n in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var k: String = n.get_meta("kind", "other")
+		if not k in kinds:
+			kinds[k] = []
+		kinds[k].append(n)
+	var decals := world.find_children("*", "Decal", true, false)
+	var show := func(list: Array, on: bool) -> void:
+		for n in list:
+			n.visible = on
+	var tests := [["everything", func(_on: bool) -> void: pass],
+		["volumetric fog", func(on: bool) -> void: e.volumetric_fog_enabled = on],
+		["ssao", func(on: bool) -> void: e.ssao_enabled = on],
+		["glow", func(on: bool) -> void: e.glow_enabled = on],
+		["taa", func(on: bool) -> void: get_viewport().use_taa = on],
+		["sun shadows", func(on: bool) -> void: world.sun.shadow_enabled = on],
+		["boot prints", func(on: bool) -> void: show.call(decals, on)],
+		["lens effect", func(on: bool) -> void: post_rect.visible = on]]
+	for k in kinds:
+		tests.append([k, func(on: bool) -> void: show.call(kinds[k], on)])
+	if args.profile == "2":  # what is left once the soft shading is off, and cheaper kinds of soft shading
+		var ground := world.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.has_meta("ground"))
+		var plain := StandardMaterial3D.new()
+		plain.albedo_color = Color(0.5, 0.36, 0.25)
+		var ssao := func(q: int, half: bool, on: bool) -> void:
+			e.ssao_enabled = not on
+			RenderingServer.environment_set_ssao_quality(q, half, 0.5, 2, 50, 300)
+		tests = [["shading", func(_on: bool) -> void: pass],
+			["shading + ground", func(on: bool) -> void: show.call(ground, on)],
+			["shading + ground detail", func(on: bool) -> void:
+				for n in ground:
+					n.material_override = null if on else plain],
+			["shading + haze", func(on: bool) -> void: e.volumetric_fog_enabled = on],
+			["shading + sky", func(on: bool) -> void: e.background_mode = Environment.BG_SKY if on else Environment.BG_COLOR],
+			["shading + soft shadows", func(on: bool) -> void: RenderingServer.directional_soft_shadow_filter_set_quality(3 if on else 0)],
+			["shading + auto exposure", func(on: bool) -> void: world.cam_attr.auto_exposure_enabled = on],
+			["shading + half the pixels", func(on: bool) -> void: get_viewport().scaling_3d_scale = 1.0 if on else 0.7],
+			["(low half-size)", func(on: bool) -> void: ssao.call(1, true, on)],
+			["(very low half-size)", func(on: bool) -> void: ssao.call(0, true, on)],
+			["(medium half-size)", func(on: bool) -> void: ssao.call(2, true, on)],
+			["(medium full-size)", func(on: bool) -> void: ssao.call(2, false, on)]]
+		e.ssao_enabled = false
+	print("PROFILE at ", get_viewport().get_visible_rect().size, " window ", get_window().size, " screen scale ", DisplayServer.screen_get_scale())
+	fade = 1
+	_jump(60, 1, 10, -4)
+	await _frames(90)
+	for t in tests:
+		t[1].call(false)
+		await _frames(12)
+		var gpu := 0.0
+		var cpu := 0.0
+		for i in 30:
+			await get_tree().process_frame
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 30.0
+			cpu += (RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()) / 30.0
+		print("PROFILE without %-26s gpu %.1f ms  cpu %.1f ms" % [t[0], gpu, cpu])
+		t[1].call(true)
+		await _frames(4)
 
 
 func _bench() -> void:
@@ -525,11 +614,11 @@ func _selftest() -> void:
 		use()
 		check.call(inspecting, "inspecting marker %d" % (k + 1))
 		auto_move = Vector2.ZERO
-		for i in 160:
+		for i in 190:
 			_process(0.05)
 		check.call(not inspecting and Vector2(at.x - pos.x, at.z - pos.z).length() < 4.0, "back in control after marker %d" % (k + 1))
 	check.call(done, "the walk finishes")
-	for i in 200:
+	for i in 260:
 		auto_move = Vector2.ZERO
 		_process(0.05)
 	check.call(hud.finished(), "the closing card shows")
