@@ -97,7 +97,11 @@ func sync(dt: float) -> void:
 				stand = q[3]
 				if i == 0:
 					game.scenes.bend(p, game.scenes.act_of(game.sim.trouble.of(g), g), p.fresh)
+			if g.state == "custody" and i == 0 and g.pos.x > Jail.FRONT + 0.3:
+				game.scenes.bend(p, "cuffed", p.fresh)
 			match g.state:
+				"custody":
+					stand = "nervous" if g.pos.x < Jail.FRONT and g.id % 2 == 0 else ""
 				"down":
 					stand = "crouch"
 				"check":

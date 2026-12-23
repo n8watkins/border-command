@@ -600,7 +600,7 @@ func ground_at(m: Vector2) -> Vector3:
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
 	var step_in := scenes.prompt()
-	if step_in or scenes.menu:
+	if step_in or scenes.menu or scenes.cells.menu:
 		return step_in
 	var p := folk.aimed(3.4)
 	if not p or p.mouth.playing:
@@ -764,7 +764,7 @@ func _key(k: int, down: bool) -> void:
 	if k == KEY_ESCAPE and down:
 		if talk_with and not hud.menu_open:
 			end_talk()
-		elif scenes.menu and not hud.menu_open:
+		elif (scenes.menu or scenes.cells.menu) and not hud.menu_open:
 			scenes.shut()
 		elif desk.placing:
 			desk.placing = false
@@ -813,6 +813,8 @@ func _key(k: int, down: bool) -> void:
 				pace = 1.0 if pace == 0 else 0.0
 		KEY_T:
 			scenes.visit()
+		KEY_J:
+			scenes.cells.open = mode == "area" and not scenes.cells.open
 		KEY_6:
 			if mode == "ground":
 				choose(n)
@@ -1174,11 +1176,15 @@ func _shot(q: PackedStringArray) -> void:
 		desk.rules_box.visible = what == "rules"
 		if what.begins_with("trouble"):
 			await scenes.stage(what, Vector2.ZERO, 0, 0)
+		elif what.begins_with("jail"):
+			await scenes.cells.stage(what, Vector2.ZERO, 0, 0)
 	else:
 		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
 		if what.begins_with("trouble"):  # where you stand is then measured from the scene
 			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
+		elif what.begins_with("jail"):
+			await scenes.cells.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		match what:
 			"note":  # something arrives while you are standing there
 				sim.stakes.ask(sim, "hospital", here)

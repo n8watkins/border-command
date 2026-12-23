@@ -36,6 +36,12 @@ There are no guns, and no force can be used on a child, by you or by an agent.
 Everything is on camera: too much force costs public trust and brings the news, and calling a real fight fine costs you too.
 When you are not there the agents deal with it by the rule you set for them: words only, words first, or force first.
 
+Someone you have stopped can be put in handcuffs, and a free agent walks them to the area's jail.
+It has four cells, each costs $1k an hour while someone is in it, and after six hours people are released or handed over.
+After an hour the case has been looked into: holding someone for nothing costs you trust and shows in the day's report.
+You can let people out from above or by standing in front of the cells.
+Children are never handcuffed, detained or jailed; when a parent is, a care worker stays with the child until the two are back together.
+
 You can lose.
 Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
 You spend the money on your agents' pay, on shelter and medical help, and on hospitals and towns in each state.
@@ -53,12 +59,13 @@ Each day ends with a report on what happened in every area and what your decisio
 | Where | Controls |
 |---|---|
 | Map | Click an area or scroll in on it, click Washington DC for orders and money |
-| Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, T goes to the trouble, Space pauses |
+| Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, T goes to the trouble, J shows the jail, Space pauses |
 | On the ground | WASD walks, Shift jogs, mouse looks, E talks or steps in, 1-6 choose what to say or do, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), scroll out or Tab to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
+`jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.

@@ -30,6 +30,7 @@ var side_title: Label
 var crew_rows: VBoxContainer
 var order_rows: VBoxContainer
 var gate_button: Button
+var jail_button: Button
 var rules_box: PanelContainer
 var rule_buttons := {}
 var care_buttons: Array[Button] = []
@@ -282,6 +283,8 @@ func _side() -> void:
 	v.add_child(_title("Gate"))
 	gate_button = _button("", func() -> void: game.sim.set_open(game.here, not game.sim.areas[game.here].open))
 	v.add_child(gate_button)
+	jail_button = _button("", func() -> void: game.scenes.cells.open = not game.scenes.cells.open)
+	v.add_child(jail_button)
 	# the two areas you are not looking at
 	var o := HBoxContainer.new()
 	o.name = "others"
@@ -550,6 +553,8 @@ func _draw_tags() -> void:
 			c = RED
 		elif g.state == "asking":
 			s = "News"
+		elif g.state == "custody" and g.pos.x > Jail.FRONT:
+			s = "Detained"
 		elif g.state == "line" and g.thirst > 0.6:
 			s = "Thirsty"
 		if not s:
@@ -712,3 +717,5 @@ func _area(a: Border.Area) -> void:
 		_style(order_rows.get_child(i), (placing and i == 4) or (not placing and same and Border.ORDERS[i] == now))
 	gate_button.text = "G  Close the gate" if a.open else "G  Open the gate"
 	_style(gate_button, not a.open, RED)
+	jail_button.text = "J  Jail: %d of %d" % [game.sim.trouble.jail.of_area(game.here).size(), Jail.PLACES]
+	_style(jail_button, game.scenes.cells.open)
