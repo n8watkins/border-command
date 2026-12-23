@@ -14,8 +14,8 @@ const VERDICT_NAMES := {"in": "Let in", "process": "Send to processing", "back":
 const ORDERS := ["auto", "gate", "fence", "help", "spot", "follow"]
 const ORDER_NAMES := {"auto": "Use your judgment", "gate": "Work the gate", "fence": "Watch the fence", "help": "Help people", "spot": "Go there", "follow": "Follow me"}
 
-const LANES := [Vector2(-2.6, -1.7), Vector2(-2.6, 1.7)]  # where a group stands to be checked
-const DESKS := [Vector2(-4.0, -1.0), Vector2(-4.0, 1.0)]  # where the agent checking them stands
+const LANES := [Vector2(-2.6, -1.7), Vector2(-2.6, 1.7), Vector2(-2.6, 4.05)]  # where a group stands to be checked; the third has to be bought
+const DESKS := [Vector2(-4.0, -1.0), Vector2(-4.0, 1.0), Vector2(-4.0, 3.35)]  # where the agent checking them stands
 const TENT := Vector2(-15.5, 13.0)
 const WATER := Vector2(-3.6, 6.4)
 const PRESS := Vector2(-6.4, -7.0)
@@ -27,7 +27,11 @@ const COME := {"ca": Vector2(52, -4), "tx": Vector2(52, 4), "fl": Vector2(37, 0)
 const STEP := 0.1
 const WALK := 1.3
 const RUN := 2.5
-const HOUR := 30.0  # seconds at normal speed
+## how far an agent notices someone going around the gate: out along the fence, and while busy with something else
+const SIGHT := 14.0
+const BUSY_SIGHT := 8.0
+const SLIP := Vector2(0.3, 0.6)  # what each person who gets past the fence costs with the public and with Washington, on top of the rest
+const HOUR := 30.0 # seconds at normal speed
 const DAY := 24 * HOUR
 const DAWN := 7.0  # when a day's shift starts, and the last one ends
 
@@ -72,6 +76,7 @@ class Agent:
 	var beat := 1.0  # which way along the fence
 	var busy := ""  # what the body is doing while standing: check, help, look, or what trouble.gd says
 	var floored := 0.0  # seconds until they are back on their feet
+	var hired := false  # you pay them on top of the regular crew
 
 
 class Group:
@@ -96,6 +101,7 @@ class Group:
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
 	var wet: Sea.Wet  # set when they came by sea
+	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
 
 
@@ -145,6 +151,7 @@ var _id := 0
 var stakes: Stakes
 var sea: Sea
 var trouble: Trouble
+var works: Works
 var weather: Weather
 var _said := {}  # area -> the weather last told
 var checks: Papers
@@ -177,6 +184,8 @@ func _init(seed_ := 0) -> void:
 	sea = Sea.new(seed_)
 	stakes = Stakes.new(seed_)
 	trouble = Trouble.new(seed_)
+	works = Works.new()
+	stakes.works = works
 	checks = Papers.new(seed_)
 	stakes.day_start(self)
 
@@ -220,6 +229,7 @@ func _day_over() -> void:
 	_mark()
 	_note("", "Day %d starts. %s" % [day, weather.forecast(day)], 0)
 	stakes.day_start(self)
+	works.day_start()
 
 
 func tick(dt: float) -> void:
@@ -409,6 +419,7 @@ func _step(dt: float) -> void:
 		for g in a.agents:
 			_agent(a, g, dt)
 	stakes.step(self, dt)
+	works.step(self, dt)
 	trouble.step(self, dt)
 
 
@@ -458,7 +469,9 @@ func _arrive(a: Area) -> void:
 func _line_up(a: Area) -> void:
 	var l := a.line()
 	l.sort_custom(func(x: Group, y: Group) -> bool: return x.place < y.place)
-	var lanes := [true, true]
+	var lanes := []
+	for i in works.lanes(a.key):
+		lanes.append(true)
 	for g in a.groups:
 		if g.lane >= 0 and g.state in ["check", "caught"]:
 			lanes[g.lane] = false
@@ -467,7 +480,7 @@ func _line_up(a: Area) -> void:
 	for g in l:
 		if g.state == "line" and a.open and not g.talking and first and g.speed < 0.05:
 			var free := -1
-			for i in 2:
+			for i in lanes.size():
 				if lanes[i] and _staff(a, i):
 					free = i
 			if free >= 0:
@@ -553,6 +566,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				a.count.slipped += 1
 				stakes.slipped(a.key)
 				_feel(-0.5, -4)
+				_mood(-SLIP.x, -SLIP.y)
 				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
 				happened.emit(a.key, "slipped", g)
 				_call_press(a, "slipped")
@@ -640,13 +654,13 @@ func _assign(a: Area) -> void:
 		g.task = task
 		g.target = target
 		g.lane = lane
-	var pick := func(kind: String, task: String, target: Group) -> void:
+	var pick := func(kind: String, task: String, target: Group, to := Vector2.INF) -> void:
 		var list: Array = can.call(kind)
 		for g: Agent in list:  # whoever is already on it stays on it
 			if g.task == task and g.target == target and not g in taken:
 				give.call(g, task, target, -1)
 				return
-		var g: Agent = nearest.call(list, target.pos)
+		var g: Agent = nearest.call(list, target.pos if to == Vector2.INF else to)
 		if g:
 			give.call(g, task, target, -1)
 	for g in a.groups:
@@ -656,9 +670,9 @@ func _assign(a: Area) -> void:
 	trouble.staff(self, a, taken, give)
 	for g in a.groups:
 		if g.state == "runner" and _seen(a, g):
-			pick.call("fence", "chase", g)
-	var want := 1 if a.waiting() < 3 else 2
-	for i in 2:
+			pick.call("fence", "chase", g, _cut_off(g))
+	var want := 1 if a.waiting() < 3 else (2 if a.waiting() < 5 else 3)
+	for i in works.lanes(a.key):
 		var checking := a.groups.any(func(g: Group) -> bool: return g.state == "check" and g.lane == i)
 		if i >= want and not checking and not a.agents.any(func(g: Agent) -> bool: return g.order == "gate" and not g in taken):
 			continue
@@ -683,9 +697,25 @@ func _assign(a: Area) -> void:
 		give.call(g, {"gate": "gate", "help": "wait"}.get(g.order, "patrol"), null, -1)
 
 
-## A runner is only noticed when someone is out along the fence, or close by.
+## A runner is only noticed when someone is out along the fence, or close by, or when a camera or a light gives them away.
 func _seen(a: Area, r: Group) -> bool:
-	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you", "shore"] else 13.0) * (0.7 if dark() else 1.0) * weather.sight(a.key))
+	if r.spotted:
+		return true
+	var clear := weather.sight(a.key)
+	if dark() and works.lit(a.key, r.pos) and a.agents.any(func(g: Agent) -> bool: return g.pos.distance_to(r.pos) < Works.LIT * clear):
+		return true
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (SIGHT if g.task in ["patrol", "you", "shore"] else BUSY_SIGHT) * (0.7 if dark() else 1.0) * clear)
+
+
+## Where to stop a runner. With a camera on them you know where they are heading, and can be there first.
+func _cut_off(r: Group) -> Vector2:
+	if r.pos.x < -0.8:
+		return r.pos
+	if r.spotted and r.pos.y < 60:  # there is no fence on the beach
+		for p in r.path:
+			if p.x < 1.0:
+				return Vector2(-1.4, p.y)
+	return Vector2(-1.4, r.pos.y)
 
 
 func _agent(a: Area, g: Agent, dt: float) -> void:
@@ -720,7 +750,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 				g.task = ""
 			else:
 				fast = true
-				to = r.pos if r.pos.x < -0.8 or r.wet and g.pos.x > 0.8 else Vector2(-1.4, r.pos.y)
+				to = r.pos if r.pos.x < -0.8 or r.wet and g.pos.x > 0.8 else _cut_off(r)
 				if g.pos.distance_to(r.pos) < 2.6:
 					catch_(a, r, g)
 					g.task = ""

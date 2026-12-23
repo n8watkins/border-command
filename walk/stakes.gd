@@ -7,6 +7,7 @@ const TERM := 7  # days
 const STRAINED := 60.0
 const OVERWHELMED := 75.0
 const STRAIN_DAYS := 3  # mornings in a row a state's towns can be overwhelmed before it ends
+const BUDGET := 105.0  # thousands of dollars Washington pays a day before its trust in you is added
 ## what each level costs a day, in thousands of dollars
 const PAY_COST := [30, 50, 70]
 const CARE_COST := [0, 25, 50]
@@ -53,6 +54,7 @@ var _last := {}  # card kind + area -> when it was last asked
 var _quiet_until := 60.0  # no new card before this
 var _police_at := 0.0
 var _was_broke := false
+var works: Works  # what you bought and who you hired, for what they cost a day
 
 
 func _init(seed_ := 0) -> void:
@@ -65,13 +67,13 @@ func _init(seed_ := 0) -> void:
 
 
 # ---------------------------------------------------------------- money
-## What Washington pays each morning.
+## What Washington pays each morning. It depends on their trust only, never on how many people are caught or turned back.
 func income(b: Border) -> int:
-	return roundi(85.0 + b.washington)
+	return roundi(BUDGET + b.washington)
 
 
 func daily_cost() -> int:
-	var n: int = PAY_COST[pay] + CARE_COST[care]
+	var n: int = PAY_COST[pay] + CARE_COST[care] + works.upkeep()
 	for k in support:
 		n += TOWN_COST[support[k]]
 	return n
@@ -507,6 +509,7 @@ func day_end(b: Border) -> Dictionary:
 			lost = k
 	out.reports = reports.duplicate()
 	out.money = roundi(money)
+	out.built = roundi(today.get("built", 0.0))
 	history.append({"day": b.day, "public": roundi(b.public), "washington": roundi(b.washington), "kept": did, "towns": out.towns.duplicate(), "count": {}})
 	_trust_gone(b)
 	if lost:

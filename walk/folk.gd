@@ -64,7 +64,7 @@ func sync(dt: float) -> void:
 	var a: Border.Area = game.sim.areas[game.here]
 	var seen := {}
 	var you: Vector3 = game.cam.position if game.mode == "ground" else Vector3.INF
-	for g in a.agents:
+	for g: Border.Agent in a.agents + game.sim.works.going[a.key]:
 		if g == game.sim.driven:
 			continue  # that is you
 		var key := "a%d" % g.id
