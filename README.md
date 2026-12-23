@@ -20,6 +20,7 @@ It opens Texas first and loads the other areas when you go there.
 The start screen is part of the web page (`tools-src/menu/`), so it is there before the game is.
 Everything on it works while the game downloads: start, how to play and settings.
 Press start early and the first day begins by itself once everything is there.
+The film and the music wait until the whole game is downloaded, unless the line proves fast in the first second, so they never hold it up; until then there is a still.
 The game stands by without drawing until then, and once it shows, the whole start screen is taken off the page.
 `walk/front.gd` is the game's side of it, and the list at the top of `menu.js` says what the two tell each other.
 A phone gets the title and a line saying that the game needs a computer, and downloads nothing big.

@@ -39,6 +39,10 @@
     tune();
   };
 
+  // The film and the music never hold up the game: they wait until all of it is here, or until the line proves fast.
+  let clear;
+  const room = new Promise((r) => (clear = r));
+
   // ---- sound: nothing before the first click, as browsers want it
   const Sound = window.AudioContext, all = [];
   if (Sound) window.AudioContext = class extends Sound {  // the game's own one starts asleep if it is made before you click
@@ -63,7 +67,7 @@
     if (loud) band.ctx.resume().catch(() => {});
     else nap = setTimeout(() => band.ctx.suspend().catch(() => {}), 3000);
   };
-  const bed = () => (got ??= fetch("menu/bed.ogg", { priority: "low" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no music")))));
+  const bed = () => (got ??= room.then(() => fetch("menu/bed.ogg", { priority: "low" })).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no music")))));
   const play = async () => {
     const ctx = new Sound({ latencyHint: "playback" }), gain = ctx.createGain();
     gain.gain.value = 0;
@@ -156,9 +160,14 @@
   $(".tips").innerHTML = HOWTO.tips.map((t) => `<li>${t}</li>`).join("");
 
   // ---- the film
+  const fill = () => {
+    if (calm || gone || film.src || navigator.connection?.saveData) return;
+    film.preload = "auto";
+    film.src = "menu/film.mp4";
+  };
   const roll = () => {
-    if (calm || gone || navigator.connection?.saveData) return;
-    if (!film.src) film.src = "menu/film.mp4";
+    fill();
+    if (!film.src || gone) return;
     film.play().catch(() => {});  // the still stays, which is fine
   };
   film.addEventListener("playing", () => film.classList.add("on"));
@@ -181,7 +190,8 @@
   // ---- the download: the bytes that really came, then what the game says it is doing
   const sizes = GODOT_CONFIG.fileSizes, names = Object.keys(sizes);
   const total = PARTS ? PARTS.size : names.reduce((sum, n) => sum + sizes[n], 0);
-  let came = 0, done = false, line = 0, drawn = 0;
+  const FAST = 12e6;  // bytes a second: there the film and the music together cost the game under 0.3 seconds
+  let came = 0, since = 0, judged = false, done = false, line = 0, drawn = 0;
   $(".size").textContent = Math.round(total / 1e6);
   const to = (part, text) => {
     line = Math.min(1, Math.max(line, part));  // never back
@@ -190,12 +200,25 @@
     if (say.textContent !== text) say.textContent = text;
   };
   const count = (n) => {
+    since ||= performance.now();
     came += n;
+    const ms = performance.now() - since;
+    if (!judged && !done && ms > 1000) {
+      judged = true;
+      if (came / ms * 1000 > FAST) {
+        clear();
+        if (!test) roll();
+      }
+    }
     if (came >= total && !done) {
       done = true;
       to(0.7, "Getting the border ready");
-      if (!test) hold(true);
-      if (!test) bed().catch(() => {});
+      clear();
+      if (!test) {
+        hold(true);
+        if (!wanted) fill();  // whoever has pressed start does not see it any more
+        bed().catch(() => {});
+      }
     } else if (!done && performance.now() - drawn > 100) {
       drawn = performance.now();
       to((came / total) * 0.7, `Loading, ${Math.floor(came / 1e6)} of ${Math.round(total / 1e6)} MB`);
@@ -274,7 +297,6 @@
   };
   const load = () => {
     start();
-    if (!test) roll();
     const js = document.createElement("script");
     js.src = GODOT_CONFIG.executable + ".js";
     js.onerror = () => failed(new Error("no engine"));

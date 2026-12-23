@@ -9,7 +9,7 @@ import build
 
 HEAD = """<style>#canvas { width: 100vw; height: 100vh; background: #14100e url(map.jpg) center / cover; }</style>
 <script>
-// pretends: 60 MB in six seconds, then a game that needs two to start
+// pretends: 60 MB in four seconds, a fast line, then a game that needs four to start
 const real = window.fetch.bind(window), size = 59871745;
 window.fetch = (what, how) => {
   if (what !== "pretend.pck") return real(what, how);
@@ -17,7 +17,7 @@ window.fetch = (what, how) => {
   return Promise.resolve(new Response(new ReadableStream({
     async pull(c) {
       if (!left) return c.close();
-      await new Promise((r) => setTimeout(r, 60));
+      await new Promise((r) => setTimeout(r, 40));
       const n = Math.min(left, Math.ceil(size / 100));
       left -= n;
       c.enqueue(new Uint8Array(n));
@@ -36,7 +36,7 @@ GAME = """window.Engine = class {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await (await fetch("pretend.pck")).arrayBuffer();
     for (let i = 1; i <= 10; i++) {
-      await wait(200);
+      await wait(400);
       window.borderMenu.step(`Pretending, ${i} of 10`);
     }
     window.borderMenu.ready(async () => {
