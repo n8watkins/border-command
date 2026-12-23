@@ -224,7 +224,6 @@ func _rehearse() -> void:
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	scenes.warm = true
-	skies.rehearse = true
 	sheet.rehearse()
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
@@ -234,7 +233,9 @@ func _rehearse() -> void:
 			folk.people[k].position = pos + Vector3(2.0 + i / 7 * 0.9, 0, -2.4 + i % 7 * 0.8)
 			i += 1
 	await _frames(3)
+	skies.rehearse = true  # after a clear day: storms turn the lamps on
 	skies.tick(0.02, true)
+	world.set_hour(12.0)
 	await _frames(2)
 	world.set_hour(21.0)  # lamps on is another shader for each of them
 	torch.visible = true

@@ -17,7 +17,10 @@ const AIR := {
 const FLASH_GAP := [7.0, 16.0]  # seconds between two glows in the clouds: never a flicker
 
 var game: Node3D
-var rehearse := false  # draws everything once, while the browser prepares
+var rehearse := false:  # draws everything once, while the browser prepares
+	set(on):
+		rehearse = on
+		_at = ""  # nothing of it stays for the first real visit
 var flash := 0.0
 var held := false  # for pictures: the lightning at its brightest, straight ahead
 var drops: MeshInstance3D
@@ -117,6 +120,7 @@ func tick(dt: float, on: bool) -> void:
 		drops.visible = false
 		air.visible = false
 		_sound(dt, {}, 0.0)
+		_at = ""  # come back to the weather as it is then
 		return
 	if _world != game.world:
 		_meet(game.world)
