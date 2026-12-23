@@ -1,24 +1,39 @@
 class_name Quality
 extends RefCounted
-## Placeholder with the names of the speed lane's quality.gd (branch speed): when that one is on main, take it and drop this.
-## One function sets how good the picture is; options.gd calls it.
+## How good the picture is: one row for each level, and the only place that sets it. options.gd calls apply().
+##
+## scale: the size the 3D picture is drawn at, 1 as large as the window. Words and menus are always drawn at full size.
+## smooth: how edges are smoothed. shadow: the width of the shadow picture.
+## look: what main.gd leaves out, 0 and 1 nothing, 2 lit dust in the air and dark corners (which only the PC has).
 
 const LEVELS := ["auto", "low", "normal", "high"]
+const BROWSER := {
+	"low": {"scale": 0.7, "smooth": Viewport.MSAA_DISABLED, "shadow": 2048, "look": 2},
+	"normal": {"scale": 1.0, "smooth": Viewport.MSAA_2X, "shadow": 4096, "look": 1},
+	"high": {"scale": 1.0, "smooth": Viewport.MSAA_4X, "shadow": 4096, "look": 0},
+}
+const PC := {  # "low" and "normal" are drawn smaller and sharpened, which needs no other smoothing
+	"low": {"scale": 0.59, "shadow": 2048, "look": 2},
+	"normal": {"scale": 0.77, "shadow": 4096, "look": 1},
+	"high": {"scale": 1.0, "shadow": 8192, "look": 0},
+}
+
+
+## "auto" is normal in a browser and high on the PC.
+static func row(level: String) -> Dictionary:
+	return BROWSER.get(level, BROWSER.normal) if World.simple() else PC.get(level, PC.high)
 
 
 static func apply(game: Node3D, level: String) -> void:
-	var i: int = {"low": 2, "normal": 1}.get(level, 0)
+	var r := row(level)
 	var vp := game.get_viewport()
+	vp.scaling_3d_scale = r.scale
 	if World.simple():  # what the browser can change while it runs
-		i = {"low": 2, "high": 0}.get(level, 1)
-		vp.scaling_3d_scale = [1.0, 1.0, 0.7][i]
-		vp.msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED][i]
-		RenderingServer.directional_shadow_atlas_set_size([4096, 4096, 2048][i], false)
+		vp.msaa_3d = r.smooth
 	else:
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if i == 0 else Viewport.SCALING_3D_MODE_FSR2
-		vp.scaling_3d_scale = [1.0, 0.77, 0.59][i]
-		vp.use_taa = i == 0
-		RenderingServer.directional_shadow_atlas_set_size([8192, 4096, 2048][i], false)
-	game.quality = i
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if r.scale == 1.0 else Viewport.SCALING_3D_MODE_FSR2
+		vp.use_taa = r.scale == 1.0
+	RenderingServer.directional_shadow_atlas_set_size(r.shadow, false)
+	game.quality = r.look
 	if game.world:
 		game.set_look()

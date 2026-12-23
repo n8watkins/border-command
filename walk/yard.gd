@@ -57,9 +57,28 @@ func heard(area: String, what: String, who: RefCounted) -> void:
 
 # ---------------------------------------------------------------- shapes. Places are (toward the fence, up, back along it)
 static func _box(list: Array, at: Vector3, size: Vector3, c: Color, turn := Basis()) -> void:
-	var b := BoxMesh.new()
-	b.size = size
-	list.append([b, Transform3D(turn, at), c])
+	list.append([_shape("box"), Transform3D(turn, at) * Transform3D(Basis.from_scale(size), Vector3.ZERO), c, turn])
+
+
+## One box and one tube of size one, stretched to whatever is needed: a new one for each bar of a tower took a quarter of a second.
+static func _shape(what: String) -> Array:
+	if not what in _shapes:
+		var m: PrimitiveMesh
+		if what == "box":
+			m = BoxMesh.new()
+		else:
+			var t := CylinderMesh.new()
+			t.top_radius = 1.0
+			t.bottom_radius = 1.0
+			t.height = 1.0
+			t.radial_segments = 14
+			t.rings = 1
+			m = t
+		_shapes[what] = m.get_mesh_arrays()
+	return _shapes[what]
+
+
+static var _shapes := {}
 
 
 ## Turned so that up points from one place to another.
@@ -74,47 +93,82 @@ static func _bar(list: Array, a: Vector3, b: Vector3, thick: float, c: Color) ->
 
 
 static func _tube(list: Array, a: Vector3, b: Vector3, r: float, c: Color) -> void:
-	var t := CylinderMesh.new()
-	t.top_radius = r
-	t.bottom_radius = r
-	t.height = (b - a).length()
-	t.radial_segments = 14
-	t.rings = 1
-	list.append([t, Transform3D(_along(a, b), (a + b) / 2.0), c])
+	var turn := _along(a, b)
+	list.append([_shape("tube"), Transform3D(turn, (a + b) / 2.0) * Transform3D(Basis.from_scale(Vector3(r, (b - a).length(), r)), Vector3.ZERO), c, turn])
 
 
-## Everything in the list as one mesh. bright: it shines by itself.
+## Everything in the list as one mesh. bright: it shines by itself. Whole arrays at a time, because corner by corner stopped the game for a third of a second.
 static func _mesh(list: Array, bright := false) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var order := PackedInt32Array()
 	for q: Array in list:
-		var shape: Mesh = q[0]
-		var at: Transform3D = q[1]
-		for s in shape.get_surface_count():
-			var c: Color = q[2]
-			if q.size() > 3:  # a model keeps its own colors, and its lamps go into the bright mesh
-				var skin := shape.surface_get_material(s) as BaseMaterial3D
-				c = skin.albedo_color
-				if (skin.resource_name == "lamp") != bright:
-					continue
-			var from := shape.surface_get_arrays(s)
-			st.set_color(c)
-			var ix: Variant = from[Mesh.ARRAY_INDEX]
-			for i: int in ix if ix else range(from[Mesh.ARRAY_VERTEX].size()):
-				st.set_normal((at.basis * from[Mesh.ARRAY_NORMAL][i]).normalized())
-				st.add_vertex(at * from[Mesh.ARRAY_VERTEX][i])
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.roughness = 0.8
-	if bright:
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	st.set_material(m)
+		if q[0] is Array:
+			_add(points, normals, colors, order, q[0], q[1], q[3], q[2])
+			continue
+		var model: Mesh = q[0]  # a model keeps its own colors, and its lamps go into the bright mesh
+		for i in model.get_surface_count():
+			var skin := model.surface_get_material(i) as BaseMaterial3D
+			if (skin.resource_name == "lamp") == bright:
+				_add(points, normals, colors, order, model.surface_get_arrays(i), q[1], q[1].basis, skin.albedo_color)
+	var all := []
+	all.resize(Mesh.ARRAY_MAX)
+	all[Mesh.ARRAY_VERTEX] = points
+	all[Mesh.ARRAY_NORMAL] = normals
+	all[Mesh.ARRAY_COLOR] = colors
+	all[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+	mesh.surface_set_material(0, _paint(bright))
+	return _stand(mesh, bright)
+
+
+static func _add(points: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, order: PackedInt32Array, from: Array, at: Transform3D, turn: Basis, c: Color) -> void:
+	var first := points.size()
+	var some: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
+	var tone := PackedColorArray()
+	tone.resize(some.size())
+	tone.fill(c)
+	points.append_array(at * some)
+	normals.append_array(Transform3D(turn) * (from[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+	colors.append_array(tone)
+	var ix: Variant = from[Mesh.ARRAY_INDEX]
+	for i: int in ix if ix else range(some.size()):
+		order.append(first + i)
+
+
+static func _stand(mesh: Mesh, bright := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = mesh
 	mi.visibility_range_end = 420.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if bright else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return mi
+
+
+static var _paints := {}  # bright or not -> the one material for all of it
+static var _kept := {}  # what it is -> its mesh, so a second tower costs nothing
+
+
+static func _paint(bright: bool) -> StandardMaterial3D:
+	if not bright in _paints:
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.8
+		if bright:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_paints[bright] = m
+	return _paints[bright]
+
+
+## The same thing again without making it again.
+static func _again(what: String, make: Callable, bright := false) -> MeshInstance3D:
+	if not what in _kept:
+		var one: MeshInstance3D = make.call()
+		_kept[what] = one.mesh
+		return one
+	return _stand(_kept[what], bright)
 
 
 ## The corners of a square, one after the other.
@@ -166,16 +220,18 @@ static func camera(level: int) -> MeshInstance3D:
 	if level >= 3:  # a second eye for the heat of a body, between two infrared lamps
 		_box(b, Vector3(0.05, -0.42, 0), Vector3(0.7, 0.34, 0.95), DARK)
 		_tube(b, Vector3(0.38, -0.42, 0), Vector3(0.50, -0.42, 0), 0.15, Color(0.45, 0.12, 0.42))
-	var body := _mesh(b)
-	if level >= 3:
-		var red := []
-		for z: float in [-0.33, 0.33]:
-			_tube(red, Vector3(0.38, -0.42, z), Vector3(0.44, -0.42, z), 0.12, Color(1.0, 0.16, 0.12))
-		_box(red, Vector3(-0.1, 0.42, 0), Vector3(0.20, 0.30, 0.20), Color(1.0, 0.16, 0.12))  # and a red lamp you see from every side
-		for z: float in [-0.48, 0.48]:
-			_box(red, Vector3(0.05, -0.42, z), Vector3(0.55, 0.08, 0.02), Color(1.0, 0.16, 0.12))
-		body.add_child(_mesh(red, true))
-	return body
+	return _mesh(b)
+
+
+## The lamps of the best camera, which shine.
+static func eyes() -> MeshInstance3D:
+	var red := []
+	for z: float in [-0.33, 0.33]:
+		_tube(red, Vector3(0.38, -0.42, z), Vector3(0.44, -0.42, z), 0.12, Color(1.0, 0.16, 0.12))
+	_box(red, Vector3(-0.1, 0.42, 0), Vector3(0.20, 0.30, 0.20), Color(1.0, 0.16, 0.12))  # and a red lamp you see from every side
+	for z: float in [-0.48, 0.48]:
+		_box(red, Vector3(0.05, -0.42, z), Vector3(0.55, 0.08, 0.02), Color(1.0, 0.16, 0.12))
+	return _mesh(red, true)
 
 
 ## Orange net around the work, open in the middle of the side toward the road.
@@ -214,6 +270,11 @@ static func scaffold(w: float) -> MeshInstance3D:
 			_box(b, a.lerp(c, 0.5) + Vector3(0, y, 0), Vector3(absf(a.x - c.x) + 0.07, 0.008, absf(a.z - c.z) + 0.07), YELLOW)
 	_box(b, Vector3(0, 0.985, 0), Vector3(w * 2, 0.006, w * 2), WOOD)
 	return _mesh(b)
+
+
+static func mast(w: World, bright: bool) -> MeshInstance3D:
+	var model: Mesh = w.model("camp")["mast"]
+	return _mesh([[model, Transform3D()], [model, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)]], bright)
 
 
 ## The third desk, like the two that were always there.
@@ -275,17 +336,17 @@ func _raise(q: Works.Thing) -> void:
 		"tower":
 			d.solid = 1.5
 			if q.level:
-				n.add_child(tower(q.level))
-				d.head = camera(q.level)
+				n.add_child(_again("tower%d" % q.level, tower.bind(q.level)))
+				d.head = _again("camera%d" % q.level, camera.bind(q.level))
 				d.head.position.y = TALL[q.level] + 1.5
+				if q.level >= 3:
+					d.head.add_child(_again("eyes", eyes, true))
 				n.add_child(d.head)
 		"mast":
 			d.solid = 0.5
 			if q.level:
-				var model: Mesh = w.model("camp")["mast"]
-				var both := [[model, Transform3D(), WHITE, true], [model, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), WHITE, true]]
-				n.add_child(_mesh(both))
-				n.add_child(_mesh(both, true))
+				n.add_child(_again("mast", mast.bind(w, false)))
+				n.add_child(_again("lamps", mast.bind(w, true), true))
 				d.pool = _pool(w, at, Works.level_of(q.item, q.level).range)
 				n.add_child(d.pool)
 		"lane":
@@ -293,7 +354,7 @@ func _raise(q: Works.Thing) -> void:
 			if Cars.has(game.here):  # the booth is there, see World._crossing; only the board in front of it goes
 				d.solid = 0.0
 			elif q.level:
-				n.add_child(lane())
+				n.add_child(_again("lane", lane))
 				var s := Label3D.new()
 				s.text = "3"
 				s.font = game.hud.font
@@ -308,12 +369,13 @@ func _raise(q: Works.Thing) -> void:
 		var wide := 1.0 if q.item == "lane" else 2.3
 		if q.item == "lane" and Cars.has(game.here):
 			wide = 1.55
-		n.add_child(fence_off(wide))
+		n.add_child(_again("fence%s" % wide, fence_off.bind(wide)))
 		if q.item != "lane":
-			var s := supplies()
+			var s := _again("supplies", supplies)
 			s.position = Vector3(-3.4, 0, 0)
 			n.add_child(s)
-		d.poles = scaffold(wide - 0.05 if q.item == "lane" and Cars.has(game.here) else 0.8 if q.item == "lane" else 1.5)
+		var broad := 1.5 if q.item != "lane" else 0.8 if not Cars.has(game.here) else wide - 0.05
+		d.poles = _again("poles%s" % broad, scaffold.bind(broad))
 		n.add_child(d.poles)
 		d.solid = wide
 	w._solid(at.x, at.y, d.solid)
@@ -413,13 +475,26 @@ func _light(w: World, now: Array) -> void:
 			have[i].light_energy = 10.0 * w.dark
 
 
-## Behind the loading screen: draw the one new kind of surface once, so the first mast does not stop the game.
+## Behind the loading screen: draw the new kinds of surface once, so the first mast or tower does not stop the game.
 func _rehearse(w: World) -> void:
 	if game.scenes.warm and not _warm:
 		_warm = _pool(w, Vector2(-7, 0.5), 4.0)
 		w.add_child(_warm)
 		_warm.position = w.at(-7, 0.5)
 		_warm.visible = true
+		_paints["pool"] = _warm.mesh.surface_get_material(0)  # kept: the shader is thrown away with the last material that uses it
+		_warm.add_child(_again("mast", mast.bind(w, false)))
+		_warm.add_child(_again("lamps", mast.bind(w, true), true))
+		for i in [1, 2, 3]:  # and every shape there is, since the first of each took up to a fifth of a second
+			_warm.add_child(_again("tower%d" % i, tower.bind(i)))
+			_warm.add_child(_again("camera%d" % i, camera.bind(i)))
+		_warm.add_child(_again("eyes", eyes, true))
+		_warm.add_child(_again("lane", lane))
+		_warm.add_child(_again("supplies", supplies))
+		for wide: float in [1.0, 2.3]:
+			_warm.add_child(_again("fence%s" % wide, fence_off.bind(wide)))
+		for broad: float in [0.8, 1.5]:
+			_warm.add_child(_again("poles%s" % broad, scaffold.bind(broad)))
 	elif _warm and not game.scenes.warm:
 		_warm.queue_free()
 		_warm = null

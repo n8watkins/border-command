@@ -24,6 +24,8 @@
       [["1-6"], "Choose what to say or do"],
       [["Q"], "Hold for the circle of orders"],
       [["F"], "Flashlight, at night"],
+      [["E"], "At the door of the patrol car in Texas: get in, and out again"],
+      [["W", "A", "S", "D"], "At the wheel: drive. Space brakes, V changes the view, F the lights"],
       [["Tab"], "Back up"]
     ]}
   ],
