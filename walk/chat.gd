@@ -36,6 +36,11 @@ func say(g: Border.Group, i: int, text: String) -> float:
 	return sec
 
 
+## How you greet someone at that hour.
+static func hello(hour: float) -> String:
+	return "you_morning" if hour >= 4.0 and hour < 12.0 else ("you_afternoon" if hour >= 12.0 and hour < 18.0 else "you_evening")
+
+
 ## You say something.
 func you(text: String) -> float:
 	var sec := 0.5 + text.length() * 0.045
@@ -61,7 +66,7 @@ func start(p: Person) -> void:
 		pass
 	else:
 		game.sheet.prepare(g)
-		game.after(game.shout("you_hello") + 0.15, func() -> void:
+		game.after(game.shout(hello(game.sim.hour())) + 0.15, func() -> void:
 			if game.talk_with == g and game.talk_who == i and not game.sheet.answering() and not asking:
 				_opening(g, i))
 	show()

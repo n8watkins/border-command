@@ -50,6 +50,7 @@ func hits(b: Border, tag: RefCounted, i: int, how: String) -> bool:
 
 
 func _company() -> void:
+	check([4.0, 8.0, 11.9, 12.0, 17.9, 18.0, 23.0, 2.0].map(Chat.hello) == ["you_morning", "you_morning", "you_morning", "you_afternoon", "you_afternoon", "you_evening", "you_evening", "you_evening"], "you greet people the way the hour asks for")
 	var n := 0
 	var with := 0
 	for s in range(1, 9):
