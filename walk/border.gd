@@ -55,7 +55,7 @@ class Agent:
 	var speed := 0.0
 	var order := "auto"
 	var spot := Vector2.ZERO
-	var task := "patrol"  # gate, patrol, chase, help, spot, follow
+	var task := "patrol"  # gate, patrol, chase, help, spot, follow, you
 	var lane := -1
 	var target: Group
 	var beat := 1.0  # which way along the fence
@@ -117,6 +117,8 @@ var clock := 0.0
 var log: Array[Dictionary] = []  # newest first: {t, area, text, tone}
 var player_area := ""  # set while you are on the ground
 var player := Vector2.ZERO
+var player_face := Vector2(1, 0)
+var driven: Agent  # the agent you are being, if any
 var _left := 0.0
 var _id := 0
 
@@ -154,13 +156,41 @@ func tick(dt: float) -> void:
 # ---------------------------------------------------------------- what you can do
 func order(area: String, who: Agent, what: String, at := Vector2.ZERO) -> void:
 	for g: Agent in areas[area].agents:
-		if who and g != who:
+		if who and g != who or g == driven:
 			continue
 		g.order = what
 		g.spot = at + (Vector2.ZERO if who else Vector2((g.id % 2) * 1.6, (g.id / 2) * 1.6))
 		_drop(g)
 	_assign(areas[area])
 	_note(area, "%s: %s." % [who.name if who else "Everyone", ORDER_NAMES[what].to_lower()], 0)
+
+
+## You become one of the agents. The others share out the work without them.
+func drive(area: String, who: Agent) -> void:
+	undrive()
+	driven = who
+	_drop(who)
+	who.order = "you"
+	who.task = "you"
+	player_area = area
+	player = who.pos
+	_assign(areas[area])
+
+
+func undrive() -> void:
+	if not driven:
+		return
+	_drop(driven)
+	driven.order = "auto"
+	driven = null
+
+
+## Whoever goes around the fence is brought to the gate.
+func catch_(a: Area, r: Group, by: Agent) -> void:
+	r.state = "caught"
+	_send(r, [Vector2(3, 4)] if r.pos.x > 0 else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
+	_note(a.key, "%s stopped someone at the fence and is bringing them to the gate." % by.name, 1)
+	happened.emit(a.key, "caught", by)
 
 
 func set_open(area: String, on: bool) -> void:
@@ -445,7 +475,7 @@ func _drop(g: Agent) -> void:
 ## Shares out the work. Someone with an order only takes that kind of work; the rest go where they are needed.
 func _assign(a: Area) -> void:
 	for g in a.agents:
-		if g.order in ["spot", "follow"]:
+		if g.order in ["spot", "follow", "you"]:
 			g.task = g.order
 	var can := func(kind: String) -> Array:
 		return a.agents.filter(func(g: Agent) -> bool: return g.order == "auto" or g.order == kind)
@@ -499,17 +529,22 @@ func _assign(a: Area) -> void:
 			continue
 		pick.call("help", "help", g)
 	for g in a.agents:
-		if g in taken or g.order in ["spot", "follow"]:
+		if g in taken or g.order in ["spot", "follow", "you"]:
 			continue
 		give.call(g, {"gate": "gate", "help": "wait"}.get(g.order, "patrol"), null, -1)
 
 
 ## A runner is only noticed when someone is out along the fence, or close by.
 func _seen(a: Area, r: Group) -> bool:
-	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task == "patrol" else 13.0))
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you"] else 13.0))
 
 
 func _agent(a: Area, g: Agent, dt: float) -> void:
+	if g == driven:
+		g.speed = g.pos.distance_to(player) / dt
+		g.pos = player
+		g.heading = player_face
+		return
 	var to := g.pos
 	var fast := false
 	var face := Vector2(1, 0)
@@ -534,11 +569,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 				fast = true
 				to = r.pos if r.pos.x < -0.8 else Vector2(-1.4, r.pos.y)
 				if g.pos.distance_to(r.pos) < 2.6:
-					r.state = "caught"
-					var out := r.pos.x > 0
-					_send(r, [Vector2(3, 4)] if out else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
-					_note(a.key, "%s stopped someone at the fence and is bringing them to the gate." % g.name, 1)
-					happened.emit(a.key, "caught", g)
+					catch_(a, r, g)
 					g.task = ""
 		"help":
 			var q := g.target

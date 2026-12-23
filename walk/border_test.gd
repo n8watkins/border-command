@@ -95,6 +95,16 @@ func _rules() -> void:
 	o.player_area = ""
 	run(o, 5)
 	check(bell.order == "auto", "they go back to work when you leave")
+	# being an agent
+	o.drive("tx", bell)
+	o.player = Vector2(-15, 12)
+	run(o, 5)
+	o.order("tx", null, "gate")
+	run(o, 30)
+	check(bell.task == "you" and bell.pos == o.player, "the agent you are follows you, not orders to everyone")
+	o.undrive()
+	run(o, 5)
+	check(bell.order == "auto" and bell.task != "you", "and goes back to work after")
 	# you decide by hand
 	var h := Border.new(7)
 	run(h, 25)
