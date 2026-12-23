@@ -26,6 +26,9 @@ var mode := "map"
 var here := "tx"
 var ready_ := false
 var pace := 1.0
+var report: Report
+var torch: SpotLight3D
+var torch_on := true
 var quality := 0
 var zooming := false
 var map_zoom := 0.0
@@ -102,6 +105,18 @@ func _ready() -> void:
 	desk.hud = hud
 	add_child(desk)
 	desk.build()
+	report = Report.new()
+	add_child(report)
+	report.build(self)
+	torch = SpotLight3D.new()  # on your vest, for the dark
+	torch.light_color = Color(1.0, 0.95, 0.86)
+	torch.light_energy = 9.0
+	torch.spot_range = 34
+	torch.spot_angle = 26
+	torch.spot_attenuation = 0.8
+	torch.position = Vector3(0.12, -0.08, 0)
+	torch.visible = false
+	cam.add_child(torch)
 	# a browser has less memory and one thread, so there the other areas wait until you open them
 	for k: String in (["tx"] if World.simple() else Border.AREAS):
 		await _build(k)
@@ -167,8 +182,12 @@ func _warm(w: World) -> void:
 		n.visibility_range_begin = 0
 		n.visibility_range_end = 0
 		n.extra_cull_margin = 16000
-		await get_tree().process_frame
-		await get_tree().process_frame
+		for night in [true, false]:  # lamps on and lamps off are two different shaders
+			for l in w.lamps:
+				l[0].visible = night
+			torch.visible = night
+			await get_tree().process_frame
+			await get_tree().process_frame
 		n.visible = false
 		n.extra_cull_margin = 0
 	for n: GeometryInstance3D in all:
@@ -186,6 +205,9 @@ func _rehearse() -> void:
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	await _frames(4)
+	sim.clock = 15 * Border.HOUR  # and once more in the dark, with your flashlight on
+	await _frames(4)
+	torch.visible = false
 	ready_ = false
 	folk.clear()
 	go_map()
@@ -310,9 +332,14 @@ func _heard(area: String, what: String, _who: RefCounted) -> void:
 
 
 # ---------------------------------------------------------------- moving between the views
+## The border waits while the menu or the day's report is open.
+func halted() -> bool:
+	return hud.menu_open or report.visible
+
+
 func set_mouse() -> void:
 	if not auto:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not hud.menu_open else Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() else Input.MOUSE_MODE_VISIBLE
 
 
 ## Fog and soft shading are for eye level; from above you want to see clearly.
@@ -481,7 +508,7 @@ func gate(on: bool) -> void:
 
 
 func open_wheel() -> void:
-	if hud.menu_open or talk_with:
+	if halted() or talk_with:
 		return
 	wheel = true
 	wheel_pick = Vector2.ZERO
@@ -549,7 +576,7 @@ func can_use() -> String:
 
 
 func use() -> void:
-	if hud.menu_open or wheel or talk_with or can_use() == "":
+	if halted() or wheel or talk_with or can_use() == "":
 		return
 	var p := folk.aimed(3.4)
 	if p.tag is Border.Agent:
@@ -668,7 +695,7 @@ func end_talk() -> void:
 func _input(e: InputEvent) -> void:
 	if auto or not ready_:
 		return
-	if mode == "ground" and not hud.menu_open:
+	if mode == "ground" and not halted():
 		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
 		if OS.has_feature("web") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.is_pressed() and (e is InputEventKey and e.physical_keycode != KEY_ESCAPE or e is InputEventMouseButton and e.button_index <= MOUSE_BUTTON_MIDDLE):
 			set_mouse()
@@ -685,6 +712,10 @@ func _input(e: InputEvent) -> void:
 
 
 func _key(k: int, down: bool) -> void:
+	if report.visible:
+		if down and k in [KEY_ENTER, KEY_SPACE, KEY_E, KEY_ESCAPE]:
+			report.close()
+		return
 	if k == KEY_ESCAPE and down:
 		if talk_with and not hud.menu_open:
 			end_talk()
@@ -710,6 +741,8 @@ func _key(k: int, down: bool) -> void:
 	match k:
 		KEY_M:
 			go_map()
+		KEY_F:
+			torch_on = not torch_on
 		KEY_TAB:
 			if mode == "ground":
 				rise()
@@ -737,7 +770,7 @@ func _key(k: int, down: bool) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if auto or not ready_ or hud.menu_open or mode == "ground":
+	if auto or not ready_ or halted() or mode == "ground":
 		return
 	if e is InputEventMouseMotion and mode == "area" and e.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
 		turn_ -= e.relative.x * 0.004
@@ -783,10 +816,13 @@ func _process(dt: float) -> void:
 	if not ready_:
 		return
 	dt = minf(dt, 0.05)
-	if hud.menu_open:
+	if halted():
 		return
 	clock += dt
 	sim.tick(dt * (1.0 if mode == "ground" else pace))
+	if sim.report and not talk_with and not wheel and (not auto or args.has("report")):
+		report.open(sim.report)
+		return
 	for q in later.duplicate():
 		q["in"] -= dt
 		if q["in"] <= 0:
@@ -819,6 +855,8 @@ func _process(dt: float) -> void:
 			you.visible = mode == "ground" and fly > 0.93
 			post_rect.visible = mode == "ground" and fly > 0.5
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		world.set_hour(sim.hour())
+		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
 	for k in {"wind": -13.0, "mic": -18.0}:
@@ -949,7 +987,7 @@ func _camera(dt: float) -> void:
 	var want := 0.0
 	if facing > 0.1:
 		post.set_shader_parameter("sun_uv", cam.unproject_position(cam.position + world.sun_dir * 100.0) / get_viewport().get_visible_rect().size)
-		want = smoothstep(0.35, 0.95, facing) * _sun_seen()
+		want = smoothstep(0.35, 0.95, facing) * _sun_seen() * world.glare
 	flare = lerpf(flare, want, 1.0 - exp(-dt * 9.0))
 	glitch = maxf(0.0, glitch - dt * 3.0)
 	post.set_shader_parameter("flare", flare)
@@ -988,6 +1026,8 @@ func _run_auto() -> void:
 		await _selftest()
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if args.has("hour"):  # start at another time of day
+		sim.clock = fposmod(float(args.hour) - Border.DAWN, 24.0) * Border.HOUR
 	for i in int(args.get("run", "45")) * 10:
 		sim.tick(0.1)
 	if args.has("tour"):
@@ -1023,6 +1063,11 @@ func _shot(q: PackedStringArray) -> void:
 		sim._call_press(sim.areas[q[1]], "turned")
 		for i in 450:
 			sim.tick(0.1)
+	if what.begins_with("h"):  # at this hour
+		sim.clock = fposmod(float(what.substr(1)) - Border.DAWN, 24.0) * Border.HOUR
+	if what == "report":
+		sim._day_over()
+		report.open(sim.report)
 	if what == "radio":
 		hud.say(0, "vega_slipped")
 	if q[2] == "map":
@@ -1324,6 +1369,23 @@ func _selftest() -> void:
 	run.call(5)
 	check.call(sim.clock == c, "the menu pauses everything")
 	hud.menu(false)
+	# the end of a day
+	sim.clock = Border.DAY * sim.day - 1.0
+	run.call(40)
+	check.call(not sim.report.is_empty(), "a day ends with a report")
+	report.open(sim.report)
+	c = sim.clock
+	run.call(5)
+	check.call(sim.clock == c and halted(), "the border waits while you read it")
+	_key(KEY_E, true)
+	run.call(5)
+	check.call(sim.clock > c and sim.report.is_empty(), "then the next day starts")
+	sim.clock += Border.HOUR * 16
+	await enter("tx")
+	run.call(30)
+	land(Vector2(-8, 4))
+	run.call(30)
+	check.call(world.dark > 0.9 and torch.visible, "at night your flashlight comes on")
 	restart()
 	run.call(30)
 	check.call(mode == "map" and sim.clock < 5, "a new shift starts over")

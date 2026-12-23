@@ -29,11 +29,16 @@ You can also be one of the agents: the others carry on without them, and you can
 When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
 Public trust and Washington's trust move with what happens.
 
+A day lasts twelve minutes at normal speed and starts at seven in the morning.
+Around noon the heat makes people in line thirsty faster.
+At night fewer people come to the gate, more of them try the fence, and agents see less far.
+Each day ends with a report on what happened in every area and what your decisions led to.
+
 | Where | Controls |
 |---|---|
 | Map | Click an area or scroll in on it |
 | Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
-| On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, scroll out or Tab to go back up |
+| On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), scroll out or Tab to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the whole simulation and knows nothing about the screen.

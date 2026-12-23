@@ -469,8 +469,8 @@ func tick(dt: float) -> void:
 		return
 	_slow = 0.15
 	var sim: Border = game.sim
-	var secs := 17 * 3600 + 42 * 60 + int(sim.clock)
-	clock.text = "%02d:%02d:%02d" % [secs / 3600, secs / 60 % 60, secs % 60]
+	var h: float = sim.hour()
+	clock.text = "Day %d  %02d:%02d" % [1 + int(sim.clock / Border.DAY), int(h), int(h * 60) % 60]
 	for i in 3:
 		_style(speed_buttons[i], game.pace == [0.0, 1.0, 3.0][i])
 	for k: String in Border.KINDS:

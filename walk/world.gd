@@ -36,6 +36,13 @@ var rotor: Node3D
 var heli: Node3D
 var beacons: Array[OmniLight3D] = []
 var sun_dir: Vector3
+var glare := 1.0  # how much the sun can blind the camera
+var dark := 0.0  # 1 at night
+var lamps: Array = []  # [light, how strong at night]
+var city: ShaderMaterial
+var _sky: ShaderMaterial
+var _sky_at := -1.0
+var _base := {}
 var _models := {}
 var _kind := ""
 
@@ -130,10 +137,10 @@ func _light() -> void:
 
 	env = Environment.new()
 	var sky := Sky.new()
-	var pano := PanoramaSkyMaterial.new()
-	pano.panorama = load("res://tex/%s.hdr" % lk.sky)
-	pano.energy_multiplier = 0.95
-	sky.sky_material = pano
+	_sky = ShaderMaterial.new()
+	_sky.shader = load("res://shaders/sky.gdshader")
+	_sky.set_shader_parameter("photo", load("res://tex/%s.hdr" % lk.sky))
+	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -177,10 +184,57 @@ func _light() -> void:
 	cam_attr.auto_exposure_max_sensitivity = 420.0
 	if simple():
 		_simple_light()
+	_base = {"ambient": env.ambient_light_energy, "fog": env.fog_light_energy, "exposure": env.tonemap_exposure}
+	env.ambient_light_color = Color(0.22, 0.27, 0.38)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.camera_attributes = cam_attr
 	add_child(we)
+
+
+## Puts sun, moon, sky, haze and lamps where they are at this time of day.
+func set_hour(h: float) -> void:
+	var lk: Dictionary = LOOK[area]
+	var up := h > 6.0 and h < 18.5
+	var el := 52.0 * sin(PI * (h - 6.0) / 12.5) if up else -40.0 * sin(PI * fposmod(h - 18.5, 24.0) / 11.5)
+	# the sun ends the day where the photo of the evening sky has it
+	var az := deg_to_rad(float(lk.sun[0]) + (17.5 - clampf(h, 5.0, 19.5)) * 13.0 * (1.0 if lk.sun[0] > 0 else -1.0))
+	var e := deg_to_rad(el)
+	sun_dir = Vector3(sin(az) * cos(e), sin(e), -cos(az) * cos(e))
+	var moon := Vector3(-sin(az + 0.6) * 0.72, 0.69, cos(az + 0.6) * 0.72).normalized()
+	var high := smoothstep(16.0, 32.0, el)
+	dark = 1.0 - smoothstep(-9.0, 3.0, el)
+	glare = smoothstep(-1.0, 8.0, el) * (1.0 - 0.6 * high)
+	if el > -3.0:
+		sun.transform = Transform3D().looking_at(-sun_dir)
+		sun.light_color = (lk.color as Color).lerp(Color(1.0, 0.95, 0.88), high)
+		sun.light_energy = lk.power * smoothstep(-1.5, 9.0, el) * (1.0 + 0.15 * high)
+	else:
+		sun.transform = Transform3D().looking_at(-moon)
+		sun.light_color = Color(0.58, 0.70, 1.0)
+		sun.light_energy = (0.34 if simple() else 0.22) * (1.0 - smoothstep(-10.0, -4.0, el))
+	sun.visible = sun.light_energy > 0.005
+	env.ambient_light_energy = _base.ambient * lerpf(1.0, 1.2, high)
+	env.ambient_light_sky_contribution = 1.0 - 0.75 * dark
+	env.fog_light_color = (lk.haze as Color).lerp(Color(0.62, 0.70, 0.80), high * 0.6).lerp(Color(0.055, 0.075, 0.13), dark)
+	env.fog_light_energy = _base.fog * (1.0 - 0.45 * dark)
+	env.adjustment_saturation = lk.warm * (1.0 - 0.35 * dark)  # eyes and cameras lose color in the dark
+	env.tonemap_exposure = _base.exposure * (1.0 - 0.18 * high + 0.25 * dark)
+	env.volumetric_fog_density = lk.fog * (1.0 - 0.65 * high) * (1.0 - 0.5 * dark)
+	var lit := 1.0 - smoothstep(1.0, 12.0, el)
+	for l in lamps:
+		l[0].light_energy = l[1] * lit
+		l[0].visible = lit > 0.02
+	if city:
+		city.set_shader_parameter("lit", 0.12 + 0.9 * dark)
+	if absf(h - _sky_at) > 0.06:  # a new sky is costly, so it moves in small steps
+		_sky_at = h
+		env.sky_rotation = Vector3(0, -(az - deg_to_rad(float(lk.sky_sun))), 0)
+		var to := Basis.from_euler(env.sky_rotation).inverse()
+		_sky.set_shader_parameter("sun", to * sun_dir)
+		_sky.set_shader_parameter("moon", to * moon)
+		_sky.set_shader_parameter("day", high)
+		_sky.set_shader_parameter("night", dark)
 
 
 ## The browser's stand-in for lit air and automatic exposure: brighter shade, warmer haze, and half the shadow work.
@@ -679,7 +733,8 @@ func _site() -> void:
 		var l := SpotLight3D.new()
 		l.light_color = Color(1.0, 0.86, 0.66)
 		l.light_energy = 5.0
-		l.spot_range = 24
+		l.spot_range = 30
+		lamps.append([l, 16.0])
 		l.spot_angle = 52
 		var from := at(p.x, p.y) + Vector3(0, 8.6, 0)
 		l.transform = Transform3D(Basis(), from).looking_at(at(-3.0 if p.x < 0 else p.x - 3.0, p.y * 0.3))
@@ -840,6 +895,7 @@ func _harbor() -> void:
 	var b := BoxMesh.new()
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/city.gdshader")
+	city = sm
 	b.material = sm
 	mm.mesh = b
 	mm.instance_count = 150

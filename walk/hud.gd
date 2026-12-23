@@ -357,8 +357,8 @@ func _draw_wheel() -> void:
 
 func tick(dt: float) -> void:
 	t += dt
-	var secs := 17 * 3600 + 42 * 60 + int(game.sim.clock)
-	stamp.text = "BORDER COMMAND  %s\n2026-12-22  %02d:%02d:%02d" % ["AGENT " + game.sim.driven.name.to_upper() if game.sim.driven else "UNIT 01", secs / 3600, secs / 60 % 60, secs % 60]
+	var h: float = game.sim.hour()
+	stamp.text = "BORDER COMMAND  %s\n%s  %02d:%02d" % ["AGENT " + game.sim.driven.name.to_upper() if game.sim.driven else "UNIT 01", Time.get_date_string_from_unix_time(1797897600 + int((Border.DAWN + game.sim.clock / Border.HOUR) / 24.0) * 86400), int(h), int(h * 60) % 60]
 	rec.queue_redraw()
 	ground.visible = game.mode == "ground"
 	place.text = "%s  %s" % [Border.NAMES[game.here], Border.TOWNS[game.here]] if game.here else ""
