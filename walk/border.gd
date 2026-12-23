@@ -477,7 +477,7 @@ func _arrive(a: Area, plan := {}) -> Group:
 	g.by = plan.get("by", "foot")
 	g.kind = plan.kind if plan else KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
-	stories.company(g)
+	stories.company(g, plan)
 	g.tale = a.rng.randi() % 2
 	g.skin = a.skins.get(g.looks[0], 0)
 	a.skins[g.looks[0]] = g.skin + 1

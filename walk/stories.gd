@@ -50,9 +50,12 @@ func _rng(g: Border.Group, more := 0) -> RandomNumberGenerator:
 	return r
 
 
-## Some families have their father with them. Called for everyone who arrives, before anyone sees them.
-func company(g: Border.Group) -> void:
-	if g.kind == "family" and _rng(g, 1).randf() < 0.3:
+const FATHERS := 0.3  # how many families
+
+
+## Some families have their father with them. Called for everyone who arrives, before anyone sees them. In a wave it was planned.
+func company(g: Border.Group, plan := {}) -> void:
+	if g.kind == "family" and (plan.father if plan.has("father") else _rng(g, 1).randf() < FATHERS):
 		g.looks.append("worker")
 
 

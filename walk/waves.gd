@@ -43,7 +43,7 @@ class Wave:
 	var area := ""
 	var type := ""
 	var at := 0.0  # hours after seven in the morning when the first of them arrive
-	var who: Array[Dictionary] = []  # {"kind", "around", "v", "by"}: one for each group, in the order they come; "by" is how they arrive, so far always on foot
+	var who: Array[Dictionary] = []  # {"kind", "around", "v", "by", "father"}: one for each group, in the order they come; "by" is how they arrive, so far always on foot
 	var long_way := true  # which way those take who go around
 	var stage := "planned"  # planned, called, coming, here (all have arrived), done
 	var came := 0
@@ -56,13 +56,13 @@ class Wave:
 	func people() -> int:
 		var n := 0
 		for q in who:
-			n += Waves.heads(q.kind)
+			n += Waves.heads(q)
 		return n
 
 	func around() -> int:
 		var n := 0
 		for q in who:
-			n += Waves.heads(q.kind) if q.around else 0
+			n += Waves.heads(q) if q.around else 0
 		return n
 
 
@@ -70,6 +70,7 @@ var level: Dictionary  # how hard the game is, see mode.gd
 var today: Array[Wave] = []
 var tomorrow: Array[Wave] = []
 var rng := RandomNumberGenerator.new()  # its own, so nothing you do changes who sets out
+var _kin := RandomNumberGenerator.new()  # who has their father with them
 var watched := {}  # area -> true while a camera tower stands there
 var _id := 0
 
@@ -78,15 +79,17 @@ func _init(seed_ := 0, level_ := Mode.of(Mode.FIRST)) -> void:
 	level = level_
 	if seed_:
 		rng.seed = seed_ * 131 + 9
+		_kin.seed = seed_ * 577 + 3
 	else:
 		rng.randomize()
+		_kin.randomize()
 	today = _plan(1)
 	tomorrow = _plan(2)
 
 
-## A parent brings a child; everyone else comes alone.
-static func heads(kind: String) -> int:
-	return 2 if kind == "family" else 1
+## A parent brings a child, sometimes both parents do; everyone else comes alone.
+static func heads(q: Dictionary) -> int:
+	return 1 if q.kind != "family" else (3 if q.father else 2)
 
 
 # ---------------------------------------------------------------- the plan
@@ -158,6 +161,8 @@ func _wave(day: int, type: String, at: float) -> Wave:
 	_shuffle(order)
 	for i in roundi(n * row.around[1 if at >= NIGHT else 0]):
 		w.who[order[i]].around = true
+	for q in w.who:
+		q.father = q.kind == "family" and _kin.randf() < Stories.FATHERS
 	return w
 
 
