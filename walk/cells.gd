@@ -26,6 +26,11 @@ func reset() -> void:
 	_rows = []
 
 
+## Nobody lands inside the walls.
+static func beside(p: Vector2) -> Vector2:
+	return Vector2(Jail.FRONT + 1.3, p.y) if Rect2(BACK - 0.8, -7.2, 4.8, 8.0).has_point(p) else p
+
+
 func jail() -> Jail:
 	return game.sim.trouble.jail
 
@@ -149,7 +154,7 @@ func _list() -> Array[Jail.Held]:
 
 
 func line(h: Jail.Held) -> String:
-	var how := "on the way" if h.stage != "in" else "%d h" % floori(h.t / Border.HOUR)
+	var how := "on the way" if h.stage != "in" else ("%d h" % floori(h.t / Border.HOUR) if h.t >= Border.HOUR else "less than an hour")
 	if h.told:
 		how += ", " + ("the case holds up" if h.good else "nothing against them")
 	return "%s, %s: %s" % [PEOPLE.get(h.g.looks[0], "Someone"), Jail.WHY[h.why], how]
@@ -234,6 +239,8 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 	var k: String = game.here
 	var a: Border.Area = b.areas[k]
 	b.trouble.on = false
+	for h in _list():
+		jail().let_go(b, h)
 	var got: Array[Jail.Held] = []
 	var want := {"in": [false, false, true]}.get(q[1], [q[1] == "care"]) as Array
 	for kid: bool in want:

@@ -72,7 +72,7 @@ func open(who: Border.Group) -> void:
 	at = ""
 	t = 0.0
 	_heard = game.hud.note_text.text
-	_says(f.words.age)
+	_says(f.words.age.replace("Here.", "Here, %s." % ("officer" if game.sim.driven else "Chief")))
 	photo(body())
 	game.hud.visible = false
 	game.you.visible = false

@@ -65,8 +65,8 @@ const WHO := {"mother": "WOMAN", "elder": "OLDER MAN", "youth": "YOUNG MAN", "wo
 const YOU := {"ask": "What is going on here?", "leave": "It's fine. Carry on.", "talk": ["Easy. Look at me. Let's sort this out.", "Everybody take a step back. Talk to me."],
 	"run": "Stop! Stay where you are!", "child": "Hey there. Are you looking for someone?", "grab": "That's enough. Hands behind your back.", "spray": "Back off! Pepper spray!", "taser": "Taser! Taser!",
 	"line": "All right. Back to your place in line.", "process": "Go to the tent past the gate. They'll hear you there.", "back": "You are done here today. Turn around.", "jail": "You're being detained. Hands behind your back, please."}
-const PRESS := {"ask_force": "We have the bodycam pictures. Why did that take so much force?", "ask_unsafe": "Someone got hurt while your agents stood by. Why did nobody step in?",
-	"ask_jail": "You kept someone in a cell for nothing. How did that happen?"}
+const PRESS := {"ask_force": "Chief, we have the bodycam pictures. Why did that take so much force?", "ask_unsafe": "Chief, someone got hurt while your agents stood by. Why did nobody step in?",
+	"ask_jail": "Chief, you kept someone in a cell for nothing. How did that happen?"}
 const CLOUD := 26
 
 var game: Node3D
