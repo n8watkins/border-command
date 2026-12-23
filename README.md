@@ -103,9 +103,13 @@ Each day ends with a report on what happened in every area and what your decisio
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
+| Driving (Texas) | E at the door of the patrol SUV gets in, W and S drive and back up, A and D steer, Space brakes, mouse looks, V switches between the driver's seat and the view from behind, F lights, E gets out once it stands still |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
+`cars.gd` holds the rules for people who come by car (lanes, booths, secondary inspection, who waits for whom), and `traffic.gd` draws the cars.
+`patrol.gd` holds the rules for the agency's own car, whoever drives it, and `drive.gd` puts you at the wheel.
+`Cars.AT` lists the places that have car lanes; so far that is only Texas.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
 `newsroom.gd` decides when the news comes and keeps your promises, and `flags.gd` shows what waits for you.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
@@ -116,6 +120,10 @@ Each day ends with a report on what happened in every area and what your decisio
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.
 `weather.gd` decides the weather and what it does, with dice of its own, and `skies.gd` draws it and plays its sounds.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
+
+In Texas about eight in ten groups come by car.
+They line up in two lanes, stop at a booth, hand their papers out of the window and drive on, park in secondary inspection or turn around.
+Beside the lanes is a small line for people on foot, and some still walk through the desert, away from the gate.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
 There is a second way down farther along the bluff.
@@ -138,6 +146,7 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
+| `build_cars.py` (Blender) | The cars, near, middle and far, with their cabins, doors, license plates and reflection |
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
 | `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
 | `online.py` | The public site from the browser version: big files compressed and in pieces, for `wrangler deploy` (see `wrangler.jsonc`) |
@@ -169,5 +178,7 @@ The font and the scans keep their own licenses, listed below.
 Ground, rust, rock and plant scans and the skies are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
 The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
+The cars are based on "[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5)" by [Comrade1280](https://sketchfab.com/comrade1280), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) (license checked 2026-12-23, file from the public Objaverse dataset).
+Changes made: paint of any color with new materials and reflections, a driver's door that opens, a new cabin with seats, dashboard and steering wheel, new lamps, made-up license plates, cargo, dust and wear, and simpler versions for farther away.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 Everything else was made for this project, the sounds of rain, wind and thunder too: they are made with code.

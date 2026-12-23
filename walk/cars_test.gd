@@ -15,6 +15,7 @@ func _init() -> void:
 			_verdicts()
 			_doors()
 			_people_first()
+			_on_foot()
 	if not done:
 		check(false, "the tests ran to the end")
 	print("BORDER ", "OK" if bad == 0 else "FAILED %d" % bad)
@@ -379,6 +380,15 @@ func _driving() -> void:
 			check(until(b, 90, func() -> bool: return ride.idle() and absf(ride.car.mid().y - ride.home.y) < 1.5 and ride.car.speed == 0.0), "and somebody brings the car back")
 	done = true
 	check(took[1] <= took[0] + 0.5, "and is there no later than on foot (%.0f s against %.0f)" % [took[1], took[0]])
+
+
+## Somebody who left their car behind is somebody on foot in everything.
+func _on_foot() -> void:
+	var b := empty()
+	var g := drive_up(b)
+	until(b, 60, func() -> bool: return g.state == "check")
+	b.cars.abandon(g)
+	check(g.car == null and not g.seated and g.lane == -1, "without the car there is no lane either")
 
 
 ## Whole days with everything that can happen, by day and by night.

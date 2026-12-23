@@ -1611,6 +1611,52 @@ func _bench() -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
 
 
+## Into the patrol car with E, along the fence, another view, and out again.
+func _drive_test(check: Callable, run: Callable) -> void:
+	if here != "tx" or mode != "ground":
+		await enter("tx")
+		run.call(40)
+		land(Vector2(-14, 20))
+		run.call(30)
+	for q in sim.areas.tx.agents:  # nobody else takes it
+		q.order = "gate"
+	sim.patrol = Patrol.new()
+	var c := sim.patrol.of("tx").car
+	var at := c.door()
+	pos = world.at(at.x - 0.2, at.y)
+	var to := world.at(c.mid().x, c.mid().y) - pos
+	yaw = atan2(-to.x, -to.z)
+	pitch = 0.0
+	look = Vector2(yaw, pitch)
+	run.call(2)
+	check.call(can_use() == "Drive", "at the door of the patrol car you can drive it (%s)" % can_use())
+	_key(KEY_E, true)
+	run.call(20)
+	check.call(drive.on and not you.visible and sim.player.distance_to(c.seat()) < 0.1, "E puts you at the wheel")
+	auto_move = Vector2(0, 1)
+	run.call(60)
+	auto_move = Vector2.ZERO
+	check.call(c.speed > 5.0 and c.mid().y > 18.0, "W drives it (%.0f km/h)" % (c.speed * 3.6))
+	check.call(can_use() == "", "nobody gets out while it moves")
+	_key(KEY_V, true)
+	run.call(20)
+	check.call(cam.position.distance_to(world.at(c.mid().x, c.mid().y)) > 4.0, "V shows it from behind")
+	_key(KEY_V, true)
+	drive.brake = true
+	run.call(80)
+	drive.brake = false
+	check.call(c.speed == 0.0 and can_use() == "Get out", "the brake stops it")
+	_key(KEY_E, true)
+	run.call(5)
+	check.call(not drive.on and you.visible and world.uv(pos).distance_to(c.mid()) < 2.6 and world.uv(pos).distance_to(c.mid()) > 1.2, "and E lets you out beside it")
+	# going up to the view from above leaves the car where it is
+	pos = world.at(c.door().x, c.door().y)
+	drive.use() if drive.can_use() else null
+	rise()
+	run.call(30)
+	check.call(mode == "area" and not drive.on and sim.patrol.of("tx").idle(), "and nobody is left at the wheel when you go up")
+
+
 ## From the gate down the patrol road to the ocean, and everything that should stop you there.
 func _beach_test(check: Callable, run: Callable) -> void:
 	var sea := world.water
@@ -1676,7 +1722,7 @@ func _selftest() -> void:
 		var now: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
 		check.call(now > before, "%s: the other two kept working (%d more people)" % [k, now - before])
 		# walk into the fence
-		pos = world.at(-3, -14)
+		pos = world.at(-3, -45 if Cars.has(k) else -14)
 		yaw = -PI / 2
 		auto_move = Vector2(0, 1)
 		run.call(140)
@@ -1724,6 +1770,7 @@ func _selftest() -> void:
 	check.call(bell.pos.distance_to(Vector2(-6, -30)) < 1.0 and bell.task == "you", "the agent goes where you go")
 	check.call(sim.areas.tx.agents.any(func(q: Border.Agent) -> bool: return q != bell and q.task == "gate"), "the others keep the gate going without them")
 	var r: Border.Group = sim.areas.tx.groups[0]
+	sim.cars.abandon(r)
 	r.state = "runner"
 	r.path = [Vector2(-7, -10)] as Array[Vector2]
 	r.pos = Vector2(-6, -28)
@@ -1745,11 +1792,11 @@ func _selftest() -> void:
 		run.call(40)
 		tries += 1
 	var g: Border.Group = sim.areas.tx.line().filter(func(q: Border.Group) -> bool: return q.state == "line")[0]
-	land(g.pos + Vector2(0, 1.6))
+	land(Cars.beside(g) if g.seated else g.pos + Vector2(0, 1.6))
 	yaw = 0
 	g.talking = true  # hold them there while the camera comes down
 	run.call(25)
-	pos = world.at(g.pos.x, g.pos.y - 1.5)
+	pos = world.at(Cars.beside(g).x, Cars.beside(g).y) if g.seated else world.at(g.pos.x, g.pos.y - 1.5)
 	run.call(2)
 	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
 	look = Vector2(yaw, pitch)
@@ -1765,6 +1812,7 @@ func _selftest() -> void:
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
 	await sheet.selftest_detain(check, run)
 	await scenes.selftest(check, run)
+	await _drive_test(check, run)
 	# the news in person
 	rise()
 	sim.areas.fl.press_wait = 0

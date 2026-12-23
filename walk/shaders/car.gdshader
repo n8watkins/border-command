@@ -92,7 +92,7 @@ void fragment() {
 		mirror *= mirror * 1.25;  // bright sky stays, the haze goes
 		EMISSION = mirror * (gloss * (0.07 + 0.85 * grazing) + chrome * 0.55 * t.r * (0.4 + 0.6 * t.r));
 		ALBEDO *= 1.0 - gloss * (0.10 + 0.5 * grazing) - chrome * 0.75;
-		EMISSION += ALBEDO * daylight * (0.20 + 0.06 * up_.y);  // the bright ground and the sky light the side in the shade
+		EMISSION += ALBEDO * daylight * (0.36 - 0.10 * up_.y);  // the bright ground and the sky light the side in the shade
 	} else if (part == 1.0) {
 		vec3 t = texture(parts, UV).rgb;
 		// the glass is clear and the lamp behind it: a dark bowl of mirror with a bulb, moving as you walk past

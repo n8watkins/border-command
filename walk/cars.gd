@@ -309,6 +309,7 @@ func abandon(g: Border.Group) -> void:
 	step_out(g)
 	var c := g.car
 	g.car = null
+	g.lane = -1
 	c.group = null
 	c.officer = true
 	c.wait = 7.0

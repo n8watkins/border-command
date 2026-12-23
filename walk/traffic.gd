@@ -262,6 +262,7 @@ func sync(dt: float) -> void:
 	visible = Cars.has(w.area)
 	if not visible:
 		at.clear()
+		state.clear()  # or a car that stands still would think it is laid out already
 		return
 	var a: Border.Area = game.sim.areas[w.area]
 	_barriers(w, a, dt)
