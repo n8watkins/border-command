@@ -85,6 +85,9 @@ func sync(dt: float) -> void:
 			p.look_spot = people["g%d_0" % g.target.id].eyes()
 		_show(p, w.at(g.pos.x, g.pos.y), g.heading, g.speed, stand, dt, you)
 	for g in a.groups:
+		if g.car and g.seated:
+			_in_car(g, dt, you, seen)
+			continue
 		var fwd := g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
 		for i in g.looks.size():
 			var key := "g%d_%d" % [g.id, i]
@@ -123,9 +126,42 @@ func sync(dt: float) -> void:
 			if i == 1 and g.kind == "press":
 				p.look_spot = you
 			_show(p, w.at(at.x, at.y), face, speed, stand, dt, you)
+	for c: Cars.Car in a.cars if "cars" in a else []:
+		if c.officer and c.phase != "lane" and game.traffic.near(c):  # an agent drives it away
+			var key := "c%d" % c.id
+			seen[key] = true
+			var new_ := not key in people
+			var p: Person = _take(key, "cole") if new_ else people[key]
+			_seat(p, c, 0, "drive", new_, dt)
 	for k in people.keys():
 		if not k in seen:
 			_give(k)
+
+
+## People in their car, each in a seat and each their own, so any of them can be looked at and talked to.
+func _in_car(g: Border.Group, dt: float, you: Vector3, seen: Dictionary) -> void:
+	if not game.traffic.near(g.car):
+		return
+	for i in g.looks.size():
+		var key := "g%d_%d" % [g.id, i]
+		seen[key] = true
+		var new_ := not key in people
+		var p: Person = _take(key, body(g, i)) if new_ else people[key]
+		p.tag = g
+		p.look_spot = Vector3.INF
+		var seat := Traffic.place(g, i)
+		if you != Vector3.INF and (p.mouth.playing or g.talking or p.position.distance_to(you) < 3.4):
+			p.look_spot = you
+		elif i == 0 and g.state == "check" and g.lane > 0:  # the agent at the window
+			var at := Cars.desk(game.here, g.lane)
+			p.look_spot = game.world.at(at.x, at.y) + Vector3(0, 1.6, 0)
+		_seat(p, g.car, seat, game.traffic.act(g, i), new_, dt)
+
+
+func _seat(p: Person, c: Cars.Car, seat: int, act: String, new_: bool, dt: float) -> void:
+	game.traffic.sit(p, c, seat)
+	game.scenes.bend(p, act, new_)
+	p.track(dt, p.position, p.heading, 0.0, "")
 
 
 func _show(p: Person, at: Vector3, dir: Vector2, v: float, stand: String, dt: float, you: Vector3) -> void:

@@ -38,8 +38,13 @@ func works() -> Works:
 	return game.sim.works
 
 
-static func place(q: Works.Thing) -> Vector2:
-	return q.at if q.spot >= 0 else DESK
+func place(q: Works.Thing) -> Vector2:
+	return q.at if q.spot >= 0 else desk(game.here)
+
+
+## Where the third lane goes: a desk, or a booth where people come by car.
+static func desk(k: String) -> Vector2:
+	return Vector2(-2.85, Cars.AT[k].lanes[2] - 2.76) if Cars.has(k) else DESK
 
 
 ## A tower in the area you are in has seen someone: a beep and one line, on the ground too.
@@ -285,7 +290,9 @@ func _raise(q: Works.Thing) -> void:
 				n.add_child(d.pool)
 		"lane":
 			d.solid = 0.65
-			if q.level:
+			if Cars.has(game.here):  # the booth is there, see World._crossing; only the board in front of it goes
+				d.solid = 0.0
+			elif q.level:
 				n.add_child(lane())
 				var s := Label3D.new()
 				s.text = "3"
@@ -299,12 +306,14 @@ func _raise(q: Works.Thing) -> void:
 				n.add_child(s)
 	if q.working():
 		var wide := 1.0 if q.item == "lane" else 2.3
+		if q.item == "lane" and Cars.has(game.here):
+			wide = 1.55
 		n.add_child(fence_off(wide))
 		if q.item != "lane":
 			var s := supplies()
 			s.position = Vector3(-3.4, 0, 0)
 			n.add_child(s)
-		d.poles = scaffold(0.8 if q.item == "lane" else 1.5)
+		d.poles = scaffold(wide - 0.05 if q.item == "lane" and Cars.has(game.here) else 0.8 if q.item == "lane" else 1.5)
 		n.add_child(d.poles)
 		d.solid = wide
 	w._solid(at.x, at.y, d.solid)
@@ -525,7 +534,7 @@ func _draw_marks() -> void:
 				_chip(p, Works.LETTERS[i], back, ink, used)
 	for q: Works.Thing in works().things[k]:
 		if q.spot < 0 and q.working():
-			var p := _screen(DESK, 3.4)
+			var p := _screen(place(q), 3.4)
 			if p != Vector2.INF:
 				_chip(p, "%s, %s left" % [Works.ITEMS[q.item].name, hours(q.left)], Color(Desk.INK, 0.82), Desk.PAPER, used, q.done())
 	_draw_spotted(k)

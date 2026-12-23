@@ -30,6 +30,7 @@ var scenes: Scenes  # trouble at the line
 var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
+var traffic: Traffic  # people who come by car
 
 var mode := "map"
 var here := "tx"
@@ -136,6 +137,9 @@ func _ready() -> void:
 	folk = Folk.new()
 	add_child(folk)
 	folk.build(self)
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.build(self)
 	you = You.new()
 	add_child(you)
 	you.build(self)
@@ -516,6 +520,9 @@ func land(at := Vector2.INF) -> void:
 	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
 		p = Vector2(-7.4, -5.5)
 	p = Cells.beside(p)
+	var clear := world.at(p.x, p.y)
+	clear = Vector3(traffic.push(Vector2(clear.x, clear.z)).x, 0, traffic.push(Vector2(clear.x, clear.z)).y)
+	p = world.uv(clear)
 	for i in 3:  # nor in someone's back
 		for q in sim.areas[here].agents + sim.areas[here].groups:
 			if q != sim.driven:
@@ -1057,6 +1064,7 @@ func _process(dt: float) -> void:
 			cam.fov = lerpf(fly_fov, cam.fov, k)
 			you.visible = mode == "ground" and fly > 0.93
 			post_rect.visible = mode == "ground" and fly > 0.5
+		traffic.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		skies.tick(real, true)
@@ -1138,9 +1146,10 @@ func _move(dt: float) -> void:
 	var far: Dictionary = World.LIMITS[here]
 	p.y = clampf(p.y, -far.walk[1], -far.walk[0])
 	var l := world.line(-p.y)
-	var gateway: bool = absf(was.y) < 4.3 and world.leaf_at > 0.9
+	var hole := traffic.way_out(was.y)
+	var gateway := hole != Vector2.ZERO
 	if gateway and absf(was.x) < 0.7:
-		p.y = clampf(p.y, -world.gate - 4.25, -world.gate + 4.25)
+		p.y = clampf(p.y, -world.gate - hole.y, -world.gate - hole.x)
 	elif was.x <= 0 and not gateway:
 		p.x = minf(p.x, l.y - 0.48)
 	elif was.x > 0 and not gateway:
@@ -1151,6 +1160,7 @@ func _move(dt: float) -> void:
 		for cz in range(-1, 2):
 			for o in world.solids.get(Vector2i(floori(p.x / 4) + cx, floori(p.y / 4) + cz), []):
 				p = _apart(p, Vector2(o.x, o.y), o.z + 0.25)
+	p = traffic.push(p)
 	for k in folk.people:
 		var b: Person = folk.people[k]
 		p = _around(p, Vector2(b.position.x, b.position.z), 0.5, dir)
@@ -1321,6 +1331,7 @@ func _shot(q: PackedStringArray) -> void:
 		sim.clock = fposmod(float(what.substr(1)) - Border.DAWN, 24.0) * Border.HOUR
 	if q.size() > 8:  # and this weather: kind:level+kind:level
 		_hold_weather(q[1], q[8])
+	traffic.stage(what, float(q[3]) - 7.0, float(q[4])) if what.begins_with("cars ") else traffic.parked.clear()  # in front of you
 	if what == "report":  # the end of the first day, played by the rules as they stand
 		sim.clock = Border.DAY * sim.day - 1.0
 		for i in 20:

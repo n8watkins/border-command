@@ -57,6 +57,12 @@ const SHAPE := {
 	"spray": [0.08, 0.22, -0.18, 0.22, 0.16, 0.02, 0.0],
 	"escort": [0.06, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
 	"cuffed": [0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	# sitting in a car, see traffic.gd: at the wheel, papers out of the window, an arm on the door, a passenger, and fainted
+	"drive": [-0.20, 1.40, 1.36, 1.02, 0.80, 0.0, 0.0],
+	"hand": [-0.12, 1.40, 1.36, 1.02, 0.80, 0.0, 0.0],
+	"sill": [-0.16, 1.40, 1.36, 1.02, 0.80, 0.0, 0.0],
+	"ride": [-0.20, 1.42, 1.40, 1.08, 1.02, 0.0, 0.0],
+	"slump": [0.42, 1.40, 1.36, 1.02, 0.80, 0.0, 0.0],
 }
 ## The captured move underneath.
 const CLIP := {"argue": "angry", "angry": "angry", "stand": "look", "talk": "talk", "hands": "listen"}
@@ -231,6 +237,9 @@ func _props() -> void:
 		var c := _tube("cuffs%d" % i, 0.036, 0.020, Color(0.72, 0.74, 0.78))
 		_tube("", 0.036, 0.020, Color(0.72, 0.74, 0.78), Vector3(0, 0.065, 0), c)
 		_box_mesh("", Vector3(0.014, 0.050, 0.020), Color(0.45, 0.47, 0.50), Vector3(0, 0.032, 0.02), c)
+	for i in 3:  # what drivers hold out of the window
+		var card := _box_mesh("pass%d" % i, Vector3(0.006, 0.088, 0.125), Color(0.10, 0.17, 0.13))
+		_box_mesh("", Vector3(0.002, 0.110, 0.165), Color(0.90, 0.88, 0.82), Vector3(-0.005, 0.004, -0.012), card)
 	var sheets := _box_mesh("papers", Vector3(0.15, 0.002, 0.21), Color(0.93, 0.92, 0.87))
 	for i in 3:
 		_box_mesh("", Vector3(0.15, 0.002, 0.21), Color(0.90, 0.89, 0.84), [Vector3(0.5, 0.0, 0.3), Vector3(-0.35, 0.0, 0.55), Vector3(0.2, 0.0, -0.45)][i], sheets).rotation.y = i * 1.3
@@ -481,6 +490,48 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 				h.thumb = way.call(0.0, 0.9, -0.4)
 				h.elbow = way.call(q[1], -0.4, -0.2)
 				h.curl = Vector3(0.3, 0.45, 0.5)
+		"drive", "hand", "sill":
+			lw = 1.0
+			rw = 1.0
+			var hips: float = p.get_meta("hips", 0.9)
+			for q: Array in [[l, -1.0], [r, 1.0]]:
+				var h: Limbs.Reach = q[0]
+				h.at = on.call(q[1] * 0.205, hips + 0.375, 0.375)
+				h.fingers = way.call(-q[1] * 0.30, 0.45, 0.85)
+				h.thumb = way.call(-q[1] * 0.75, 0.55, 0.0)
+				h.elbow = way.call(q[1] * 0.55, -1.0, 0)
+				h.curl = Vector3(0.55, 0.85, 0.9)
+			if b.act != "drive":
+				var door: float = p.get_meta("door", 0.55)
+				var sill: float = p.get_meta("sill", 1.35)
+				if b.act == "hand":
+					l.at = on.call(-door - 0.13, sill + 0.13, 0.17)
+					l.fingers = way.call(-0.95, 0.28, 0.20)
+					l.thumb = way.call(0.15, 0.6, 0.8)
+					l.elbow = way.call(-0.2, -1.0, -0.3)
+					l.curl = Vector3(0.55, 0.45, 0.6)
+					for i in 3:
+						if not props["pass%d" % i].visible:
+							_hold("pass%d" % i, p, l, Vector3(0.150, 0.0, 0.020))
+							break
+				else:
+					l.at = on.call(-door + 0.03, sill + 0.055, 0.30)
+					l.fingers = way.call(0.25, -0.12, 1.0)
+					l.thumb = way.call(0.9, 0.35, 0.0)
+					l.elbow = way.call(-0.9, -0.1, -0.6)
+					l.curl = Vector3(0.3, 0.35, 0.4)
+		"ride", "slump":
+			lw = 1.0
+			rw = 1.0
+			var hips: float = p.get_meta("hips", 0.9)
+			var k: float = hips / 0.9
+			for q: Array in [[l, -1.0], [r, 1.0]]:
+				var h: Limbs.Reach = q[0]
+				h.at = on.call(q[1] * 0.12 * k, hips + 0.14 * k, 0.24 * k)
+				h.fingers = way.call(-q[1] * 0.55, -0.10, 0.8)
+				h.thumb = way.call(-q[1] * 0.7, 0.4, 0.0)
+				h.elbow = way.call(q[1] * 0.8, -0.8, -0.2)
+				h.curl = Vector3(0.25, 0.3, 0.35)
 		"film":
 			rw = 1.0
 			r.at = on.call(0.09, 1.52, 0.42)
@@ -547,19 +598,20 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 func _hold(name_: String, p: Person, r: Limbs.Reach, in_: Vector3) -> void:
 	if r.w < 0.75:
 		return
-	var wrist: BoneAttachment3D = p.sk.get_node_or_null("Wrist")
+	var left := r == p.limbs.left
+	var wrist: BoneAttachment3D = p.sk.get_node_or_null("WristL" if left else "Wrist")
 	if not wrist:
 		wrist = BoneAttachment3D.new()
-		wrist.name = "Wrist"
+		wrist.name = "WristL" if left else "Wrist"
 		p.sk.add_child(wrist)
-		wrist.bone_name = "R Hand"
+		wrist.bone_name = "L Hand" if left else "R Hand"
 		return  # it finds its place with the next frame
 	var f := r.fingers.normalized()
 	var t := (r.thumb - f * r.thumb.dot(f)).normalized()
 	var across := t.cross(-f)
 	var pr: Node3D = props[name_]
 	pr.visible = true
-	pr.global_transform = Transform3D(Basis(across, t, -f), wrist.global_position + f * in_.x + t * in_.y - across * in_.z)
+	pr.global_transform = Transform3D(Basis(across, t, -f), wrist.global_position + f * in_.x + t * in_.y - across * in_.z * (-1.0 if left else 1.0))
 
 
 func _grip(name_: String, p: Person) -> void:

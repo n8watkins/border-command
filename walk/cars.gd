@@ -7,12 +7,12 @@ extends RefCounted
 
 const AT := {"tx": {
 	"lanes": [-13.0, -18.0, -23.0],  # the middle of each lane; the last one has to be bought
-	"out": -33.0,  # the lane back
+	"out": -34.3,  # the lane back
 	"bays": [-14.5, -17.9, -21.3, -24.7],  # secondary inspection, across the road: two cars in each, one behind the other
 	"wait": Vector2(-16.4, -27.5),  # where people stand while their car is looked at, and on from there
 	"behind": -32.0,  # the way out behind it
 	"join": -52.0,  # and where that meets the road
-	"gate": [Vector2(-26.4, -10.0), Vector2(-35.8, -30.2)],  # the openings in the fence, from and to
+	"gate": [Vector2(-26.5, -9.7), Vector2(-36.5, -32.1)],  # the openings in the fence, from and to
 	"far": 178.0,  # where cars first appear, beyond the rise
 	"road": -150.0,  # and where they are gone on our side
 }}
@@ -58,6 +58,8 @@ class Car:
 	var gap := GAP
 	var officer := false  # nobody left in it, so an agent drives it away
 	var gone := false
+	var window := 0.0  # above 0 the driver's window is kept open
+	var last := []  # where it was a step ago, so it is drawn moving evenly
 
 	func size() -> Dictionary:
 		return Cars.SIZE[kind]
@@ -270,6 +272,8 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 	if not has(a.key):
 		return
 	_walkers = _people(b, a)
+	for c in a.cars:
+		c.last = [c.axle, c.dir, c.rolled, c.turn]
 	for i in range(1, 4):
 		var ahead: Car
 		for c in _lane(a, i):
