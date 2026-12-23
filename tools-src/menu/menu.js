@@ -234,7 +234,10 @@
         const heap = [];
         let ring = null, end = false, broken = null;
         const bell = () => ring?.();
-        pull(url, (x) => (heap.push(x), bell())).then(() => (end = true), (e) => (broken = e)).then(bell);
+        pull(url, (x) => (heap.push(x), bell())).then(() => (end = true), (e) => {
+          broken = e;
+          failed(e);  // the engine would wait for ever without a word
+        }).then(bell);
         return async () => {
           while (!heap.length && !end && !broken) await new Promise((r) => (ring = r));
           if (broken && !heap.length) throw broken;
