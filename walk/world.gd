@@ -61,6 +61,11 @@ func build(area_: String) -> void:
 	_dust()
 
 
+## True in a browser, where Godot has only its simpler renderer: no lit air, no automatic exposure.
+static func simple() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
 func tex(n: String) -> Texture2D:
 	return load("res://tex/" + n)
 
@@ -136,10 +141,28 @@ func _light() -> void:
 	cam_attr.auto_exposure_speed = 1.1
 	cam_attr.auto_exposure_min_sensitivity = 60.0
 	cam_attr.auto_exposure_max_sensitivity = 420.0
+	if simple():
+		_simple_light()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.camera_attributes = cam_attr
 	add_child(we)
+
+
+## The browser's stand-in for lit air and automatic exposure: brighter shade, warmer haze, and half the shadow work.
+func _simple_light() -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.16
+	sun.shadow_bias = 0.08
+	sun.shadow_normal_bias = 3.0  # coarser shadows draw stripes on the ground without this
+	env.ambient_light_energy = 1.25
+	env.tonemap_exposure = 1.12
+	env.adjustment_contrast = 1.0
+	env.fog_density = 0.0032
+	env.fog_sun_scatter = 0.2
+	env.fog_light_energy = 0.9
+	env.fog_aerial_perspective = 0.3
+	env.fog_sky_affect = 0.22
 
 
 # ---------------------------------------------------------------- ground
@@ -154,6 +177,9 @@ func _ground_material() -> ShaderMaterial:
 	m.set_shader_parameter("harbor", float(area == "fl"))
 	m.set_shader_parameter("green", float(area == "ca"))
 	m.set_shader_parameter("beach", -11.0 if area == "ca" else -100.0)
+	if simple():  # without lit air the asphalt reads as a black hole and the sand on it as rust
+		m.set_shader_parameter("tar_tone", 0.19)
+		m.set_shader_parameter("blown", 0.22)
 	return m
 
 
@@ -391,6 +417,8 @@ func _scatter() -> void:
 			solids[c].append(Vector3(p[1], p[3], SOLID[p[0]] * p[5]))
 	for key in cells:
 		var r: Array = RANGE[key[0].get_slice("_", 0)]
+		if simple():  # detail closer in, and only what is near throws a shadow
+			r = [r[0] * 0.55, r[1] * 0.7, r[2] and r[0] > 26.0, false]
 		_kind = key[0].get_slice("_", 0)
 		var m := model(key[0])
 		var size: float = key[3]
@@ -640,6 +668,7 @@ func _dust() -> void:
 ## From above you look through the roofs at the people under them.
 func see_through(on: bool) -> void:
 	for m in lids:
+		m.visible = not (on and simple())  # the simple renderer cannot fade a model
 		m.transparency = 0.93 if on else 0.0
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 

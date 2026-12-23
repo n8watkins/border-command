@@ -1,0 +1,14 @@
+#!/bin/sh
+# Builds the browser version into build/web from a slimmed copy of the game, so the PC version keeps its full-size pictures.
+# Then: python3 tools-src/web_serve.py   and open the address it prints.
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p build/webproj build/web
+rsync -a --delete --exclude .godot walk/ build/webproj/
+python3 -I tools-src/web_slim.py build/webproj || exit 1
+godot=.tools/Godot_v4.8-stable_linux.x86_64
+nice $godot --headless --path build/webproj --import 2>&1 | grep -E "ERROR|rror:"
+nice $godot --headless --path build/webproj --export-release Web ../web/index.html 2>&1 | grep -E "ERROR|rror:|at:"
+# what a visitor downloads, once the server compresses it
+for f in build/web/index.pck build/web/index.wasm; do
+	echo "$f $(($(wc -c <"$f") / 1000000)) MB, compressed $(($(gzip -5 -c "$f" | wc -c) / 1000000)) MB"
+done

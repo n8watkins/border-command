@@ -6,6 +6,16 @@ People keep arriving, your agents handle them by your rules, and you can step in
 - `walk/`: the game, in Godot 4.8.
 - `preview/`: an earlier ten-minute browser version of the command game (plain files, no build step).
 
+## In the browser
+
+The game also runs in a browser, from the same project.
+Build it with `tools-src/web.sh`, start `python3 tools-src/web_serve.py`, and open `http://localhost:8060/`.
+It needs WebGL 2 and a desktop graphics card, and has only been tried in Chrome on Windows.
+
+Godot has one renderer for browsers, and it is simpler than the one on the PC.
+So the browser version has no lit dust in the air, coarser shadows, smaller pictures and shorter plant distances (`World.simple()` marks each difference).
+It opens Texas first and loads the other areas when you go there.
+
 ## The game
 
 All three areas run all the time, whether you look at them or not.
@@ -42,7 +52,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
-| `get_template.py` | The Windows part of Godot's export kit |
+| `get_template.py` | The Windows and browser parts of Godot's export kit |
+| `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
 | `shots.sh` | Screenshots without a graphics card or a window |
 
 Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; neither is in git.

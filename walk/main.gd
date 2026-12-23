@@ -101,16 +101,9 @@ func _ready() -> void:
 	desk.hud = hud
 	add_child(desk)
 	desk.build()
-	for k: String in Border.AREAS:
-		desk.load_text("Getting %s ready" % Border.NAMES[k])
-		await get_tree().process_frame
-		await get_tree().process_frame
-		var w := World.new()
-		add_child(w)
-		w.build(k)
-		worlds[k] = w
-		remove_child(w)
-	desk.load_text("")
+	# a browser has less memory and one thread, so there the other areas wait until you open them
+	for k: String in (["tx"] if World.simple() else Border.AREAS):
+		await _build(k)
 	world = worlds.tx
 	folk = Folk.new()
 	add_child(folk)
@@ -119,10 +112,90 @@ func _ready() -> void:
 	add_child(you)
 	you.build(self)
 	you.visible = false
+	if World.simple():
+		await _rehearse()
 	_begin()
 	ready_ = true
 	if auto:
 		_run_auto()
+
+
+func _build(k: String) -> void:
+	desk.load_text("Getting %s ready" % Border.NAMES[k])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var w := World.new()
+	add_child(w)
+	w.build(k)
+	worlds[k] = w
+	if World.simple():
+		await _warm(w)
+	remove_child(w)
+	desk.load_text("")
+
+
+## A browser prepares each kind of surface the first time it is drawn, and the game stands still meanwhile.
+## So draw one of each behind the loading screen.
+func _warm(w: World) -> void:
+	var all := w.find_children("*", "GeometryInstance3D", true, false)
+	var one := {}
+	for n: GeometryInstance3D in all:
+		var mesh: Mesh
+		if n is MeshInstance3D:
+			mesh = n.mesh
+		elif n is MultiMeshInstance3D:
+			mesh = n.multimesh.mesh
+		if mesh:
+			for i in mesh.get_surface_count():
+				var m: Material = n.material_override if n.material_override else mesh.surface_get_material(i)
+				var kind := (m as ShaderMaterial).shader.resource_path.get_file() if m is ShaderMaterial else "plain%d%d%d" % [int(m.normal_enabled), m.transparency, m.cull_mode] if m is StandardMaterial3D else ""
+				kind += n.get_class() + ("s" if n.cast_shadow else "")
+				if not kind in one:
+					one[kind] = n
+	var was := {}
+	for n: GeometryInstance3D in all:
+		was[n] = [n.visible, n.visibility_range_begin, n.visibility_range_end]
+		n.visible = false
+	var i := 0
+	for kind in one:
+		i += 1
+		desk.load_text("Getting %s ready\n%d of %d" % [Border.NAMES[w.area], i, one.size()])
+		await get_tree().process_frame
+		var n: GeometryInstance3D = one[kind]
+		n.visible = true
+		n.visibility_range_begin = 0
+		n.visibility_range_end = 0
+		n.extra_cull_margin = 16000
+		await get_tree().process_frame
+		await get_tree().process_frame
+		n.visible = false
+		n.extra_cull_margin = 0
+	for n: GeometryInstance3D in all:
+		n.visible = was[n][0]
+		n.visibility_range_begin = was[n][1]
+		n.visibility_range_end = was[n][2]
+
+
+## People, your own arms and the bodycam picture need the same: stand at the gate for a moment, then start over.
+func _rehearse() -> void:
+	desk.load_text("Getting the people ready")
+	hud.visible = false
+	for i in 400:
+		sim.tick(0.1)
+	ready_ = true
+	await _stand("tx", -9.5, 0.5, -88, -3)
+	await _frames(4)
+	ready_ = false
+	folk.clear()
+	go_map()
+	map_zoom = 0
+	zooming = false
+	remove_child(world)
+	sim = Border.new(5 if auto else 0)
+	hud.visible = true
+	desk.load_text("")
+	if auto:
+		print("READY ", Time.get_ticks_msec())
 
 
 func restart() -> void:
@@ -245,6 +318,8 @@ func set_mouse() -> void:
 func set_look() -> void:
 	var g := mode == "ground"
 	world.env.volumetric_fog_enabled = g and quality < 2
+	if World.simple():
+		world.env.fog_density = 0.0032 if g else 0.0009
 	world.env.ssao_enabled = quality < 2
 	post_rect.visible = g
 	world.see_through(not g)
@@ -268,6 +343,10 @@ func _show_area(k: String) -> void:
 func enter(k: String) -> void:
 	if not ready_:
 		return
+	if not k in worlds:
+		ready_ = false  # nothing moves while it loads
+		await _build(k)
+		ready_ = true
 	if mode == "ground":
 		_leave_ground()
 	_show_area(k)
@@ -349,7 +428,7 @@ func rise() -> void:
 
 func meet_press(k: String) -> void:
 	if mode != "area" or here != k:
-		enter(k)
+		await enter(k)
 		map_zoom = 1.0
 		zooming = false
 	focus = Border.PRESS
@@ -570,6 +649,9 @@ func _input(e: InputEvent) -> void:
 	if auto or not ready_:
 		return
 	if mode == "ground" and not hud.menu_open:
+		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
+		if OS.has_feature("web") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.is_pressed() and (e is InputEventKey and e.physical_keycode != KEY_ESCAPE or e is InputEventMouseButton and e.button_index <= MOUSE_BUTTON_MIDDLE):
+			set_mouse()
 		if e is InputEventMouseMotion:
 			if wheel:
 				wheel_pick = (wheel_pick + e.relative).limit_length(130)
@@ -885,11 +967,12 @@ func _run_auto() -> void:
 	else:
 		for one in args.shot.split(";"):
 			await _shot(one.split(","))
+	print("DONE")
 	get_tree().quit()
 
 
 func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
-	enter(k)
+	await enter(k)
 	map_zoom = 1.0
 	zooming = false
 	focus = Vector2(u, v)
@@ -915,7 +998,7 @@ func _shot(q: PackedStringArray) -> void:
 	if q[2] == "map":
 		here = q[1]
 	elif q[2] == "area":
-		enter(q[1])
+		await enter(q[1])
 		map_zoom = 1.0
 		zooming = false
 		focus = Vector2(float(q[3]), float(q[4]))
@@ -925,7 +1008,7 @@ func _shot(q: PackedStringArray) -> void:
 		if what == "pick":
 			desk.picked = sim.areas[here].agents[1]
 	else:
-		_stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
+		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
 		match what:
 			"wheel":
@@ -936,7 +1019,7 @@ func _shot(q: PackedStringArray) -> void:
 					sim.tick(0.1)
 				var l: Array[Border.Group] = sim.areas[here].line().filter(func(g: Border.Group) -> bool: return g.state == "line")
 				var g: Border.Group = sim.areas[here].press if what == "press" else l[0]
-				_stand(q[1], g.pos.x + float(q[3]), g.pos.y + float(q[4]), 0, float(q[6]))
+				await _stand(q[1], g.pos.x + float(q[3]), g.pos.y + float(q[4]), 0, float(q[6]))
 				var to: Vector3 = world.at(g.pos.x, g.pos.y) - pos  # look at them
 				yaw = atan2(-to.x, -to.z) + deg_to_rad(float(q[5]))
 				look = Vector2(yaw, pitch)
@@ -944,6 +1027,10 @@ func _shot(q: PackedStringArray) -> void:
 				await _frames(2)
 				use()
 	await _frames(int(args.get("warm", "60")))
+	if OS.has_feature("web"):  # the test page takes the picture itself
+		print("SHOT ", q[0], " people ", folk.people.size())
+		await get_tree().create_timer(2.5).timeout
+		return
 	get_viewport().get_texture().get_image().save_png(q[0] + ".png")
 	print("SHOT ", q[0], " people ", folk.people.size())
 
@@ -972,7 +1059,7 @@ func _face(at: Vector3, sec: float) -> void:
 func _tour() -> void:
 	hud.say(0.3, "open_1")
 	await _wait(3.5)
-	enter("tx")
+	await enter("tx")
 	await _wait(3.5)
 	height_to = 24
 	await _wait(2.0)
@@ -999,20 +1086,20 @@ func _tour() -> void:
 	await _wait(2.5)
 	go_map()
 	await _wait(2.0)
-	enter("fl")
+	await enter("fl")
 	await _wait(3.5)
 	go_map()
 	await _wait(1.6)
-	enter("ca")
+	await enter("ca")
 	await _wait(3.5)
 
 
 func _bench() -> void:
 	for q in [["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["tx", "area"], ["ca", "area"], ["fl", "area"]]:
 		if q[1] == "ground":
-			_stand(q[0], -8, -3, -80, -3)
+			await _stand(q[0], -8, -3, -80, -3)
 		else:
-			enter(q[0])
+			await enter(q[0])
 			map_zoom = 1.0
 		await _frames(50)
 		var a := Time.get_ticks_usec()
@@ -1048,7 +1135,7 @@ func _selftest() -> void:
 	check.call(mode == "map" and desk.map.visible and world.get_parent() == null, "you start on the map")
 	for k: String in Border.AREAS:
 		var others := Border.AREAS.filter(func(o: String) -> bool: return o != k)
-		enter(k)
+		await enter(k)
 		run.call(40)
 		check.call(mode == "area" and not zooming and folk.people.size() >= 4, "%s: zoomed in, %d people" % [k, folk.people.size()])
 		var g: Border.Agent = sim.areas[k].agents[0]
@@ -1076,7 +1163,7 @@ func _selftest() -> void:
 		run.call(30)
 		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
 	# orders by wheel and from above
-	enter("tx")
+	await enter("tx")
 	run.call(40)
 	land(Vector2(-8, 4))
 	wheel = true
@@ -1126,7 +1213,7 @@ func _selftest() -> void:
 	sim.areas.fl.press_wait = 0
 	sim._call_press(sim.areas.fl, "turned")
 	run.call(900)
-	meet_press("fl")
+	await meet_press("fl")
 	run.call(25)
 	check.call(here == "fl" and can_use() == "Answer the news", "you can meet the news crew (%s)" % can_use())
 	use()
