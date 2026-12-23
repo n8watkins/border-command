@@ -1,0 +1,127 @@
+class_name Folk
+extends Node3D
+## Puts bodies on the people of one area. The border decides where everyone is; this only shows it.
+
+var game: Node3D
+var people := {}  # key -> Person
+var spare := {}  # look -> bodies nobody is using
+const BODIES := {"mother": ["mother", "mother2", "mother3"], "child": ["child", "child2", "child3"], "youth": ["youth", "youth2", "youth3"],
+	"elder": ["elder", "elder2", "elder3"], "worker": ["worker", "worker2", "worker3"]}  # the same part, different people
+const BESIDE := [Vector2.ZERO, Vector2(0.75, -0.15)]  # second person of a group: right of, ahead of the first
+
+
+func build(g: Node3D) -> void:
+	game = g
+
+
+func _take(key: String, look: String) -> Person:
+	var p: Person
+	if spare.get(look, []):
+		p = spare[look].pop_back()
+	else:
+		p = Person.new()
+		add_child(p)
+		p.setup(look, look.begins_with("mother") or look in ["bell", "reporter"])
+	p.visible = true
+	p.fresh = true
+	people[key] = p
+	return p
+
+
+func clear() -> void:
+	for k in people.keys():
+		_give(k)
+
+
+## Everyone keeps the same body for as long as they are around.
+func body(g: Border.Group, i: int) -> String:
+	var set_: Array = BODIES.get(g.looks[i], [g.looks[i]])
+	return set_[(g.skin + (g.skin / 3 if i else 0)) % set_.size()]
+
+
+func _give(key: String) -> void:
+	var p: Person = people[key]
+	p.mouth.stop()
+	p.visible = false
+	p.tag = null
+	if not p.who in spare:
+		spare[p.who] = []
+	spare[p.who].append(p)
+	people.erase(key)
+
+
+func sync(dt: float) -> void:
+	var w: World = game.world
+	var a: Border.Area = game.sim.areas[game.here]
+	var seen := {}
+	var you: Vector3 = game.cam.position if game.mode == "ground" else Vector3.INF
+	for g in a.agents:
+		var key := "a%d" % g.id
+		seen[key] = true
+		var p: Person = people[key] if key in people else _take(key, "bell" if g.woman else ["ortiz", "cole"][g.id / 2 % 2])
+		p.tag = g
+		var stand := ""
+		if g.busy == "check":
+			stand = "check" if fmod(game.sim.clock + g.id * 3.0, 9.0) < 5.0 else "listen"
+		elif g.busy == "help":
+			stand = "crouch" if g.target and g.target.state == "down" else "talk"
+		p.look_spot = Vector3.INF
+		if g.target and "g%d_0" % g.target.id in people:
+			p.look_spot = people["g%d_0" % g.target.id].eyes()
+		_show(p, w.at(g.pos.x, g.pos.y), g.heading, g.speed, stand, dt, you)
+	for g in a.groups:
+		var fwd := g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
+		for i in g.looks.size():
+			var key := "g%d_%d" % [g.id, i]
+			seen[key] = true
+			var p: Person = people[key] if key in people else _take(key, body(g, i))
+			p.tag = g
+			var off: Vector2 = BESIDE[i]
+			if g.kind == "press" and i == 1:
+				off = Vector2(1.0, 0.4)
+			var at := g.pos + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
+			var stand := ""
+			match g.state:
+				"down":
+					stand = "crouch"
+				"check":
+					stand = "listen"
+				"line":
+					stand = "nervous" if (g.id + i) % 3 == 0 or g.thirst > 0.6 else ""
+				"asking":
+					stand = "report" if i == 0 and p.mouth.playing else ""
+			p.look_spot = Vector3.INF
+			if i == 1 and g.kind == "press":
+				p.look_spot = you
+			_show(p, w.at(at.x, at.y), fwd, g.speed, stand, dt, you)
+	for k in people.keys():
+		if not k in seen:
+			_give(k)
+
+
+func _show(p: Person, at: Vector3, dir: Vector2, v: float, stand: String, dt: float, you: Vector3) -> void:
+	if you != Vector3.INF and (p.mouth.playing or p.position.distance_to(you) < 3.4):
+		p.look_spot = you
+	p.track(dt, at, atan2(-dir.x, dir.y), v, stand)
+
+
+## The person closest to the middle of the picture.
+func aimed(far: float) -> Person:
+	var best: Person
+	var top := 0.975
+	for k in people:
+		var p: Person = people[k]
+		var d: Vector3 = p.position + Vector3(0, 0.9 if p.who.begins_with("child") else 1.35, 0) - game.cam.position
+		if d.length() < far:
+			var f: float = d.normalized().dot(-game.cam.basis.z)
+			if f > (0.90 if d.length() < 2.4 else top) and (not best or f > top):
+				best = p
+				top = f
+	return best
+
+
+func body_of(tag: RefCounted) -> Person:
+	for k in people:
+		if people[k].tag == tag and not k.ends_with("_1"):
+			return people[k]
+	return null

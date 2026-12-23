@@ -1,25 +1,51 @@
 extends Node3D
-## First-person bodycam walk along the fence.
-## With --shot, --do=halt|point|beckon|palm|touch|wheel|talk|walk poses the arms or opens the wheel first.
-## Extra arguments after "--": --shot=name,ahead,side,yaw,pitch[,spot]  --demo[=road|wash]  --selftest  --bench  --profile
+## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
+## mode "map" is the country, "area" the view from above, "ground" your eyes.
+## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench   --tour   --run=<seconds the border runs first>
+## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
 const EYE := 1.42  # chest-mounted camera
 const WALK := 1.55
 const JOG := 3.7
+const NEAR := 13.0  # closer than this and you are standing there
+const FAR := 74.0
+const CHIEF := {"ca": "vega", "tx": "dalton", "fl": "reyes"}
 
+var sim: Border
+var worlds := {}
 var world: World
+var folk: Folk
 var cam: Camera3D
 var post: ShaderMaterial
 var post_rect: ColorRect
 var hud: Hud
+var desk: Desk
 var you: You
-var crew: Crew
+
+var mode := "map"
+var here := "tx"
+var ready_ := false
+var pace := 1.0
+var quality := 0
+var zooming := false
+var map_zoom := 0.0
+var fly := 1.0  # 0 to 1 while the camera moves between above and your eyes
+var fly_from := Transform3D()
+var fly_fov := 50.0
+var focus := Vector2(-3, 3)  # what the overhead camera looks at
+var height := 40.0
+var height_to := 40.0
+var turn_ := -1.0
+
 var wheel := false
-var wheel_known := false  # hides the hint once you have used it
 var wheel_pick := Vector2.ZERO
-var wheel_who: Person
-var wheel_at := Vector3.ZERO
-var motes: GPUParticles3D
+var wheel_who: Border.Agent
+var wheel_at := Vector2.ZERO
+var talk_with: Border.Group
+var talk_gave := false
+var chat := {"ortiz": 0, "bell": 0}
+var ok_n := 0
+var later: Array[Dictionary] = []
 
 var pos := Vector3.ZERO  # feet
 var vel := Vector2.ZERO
@@ -35,12 +61,7 @@ var clock := 0.0
 var smear := Vector2.ZERO
 var last_look := Vector2.ZERO
 var flare := 0.0
-var inspect := 0.0
-var inspecting := false
-var inspect_at := Vector3.ZERO
-var inspect_left := 0.0
 var glitch := 0.0
-var fade := 0.0
 var foot := 0
 var breath := 0.0
 
@@ -48,113 +69,105 @@ var sway := 0.7
 var effects := 0.85
 var mouse := 1.0
 
-var demo := false
-var demo_i := 0
-var demo_t := 0.0
 var auto_move := Vector2.ZERO
 var auto := false
 var args := {}
-
-var spots: Array[Dictionary] = []
-var spot_i := 0
-var done := false
 var sounds := {}
 var lines := {}
 var voice: AudioStreamPlayer
+var _quiet := {}  # radio line -> when it may play again
 
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	world = World.new()
-	add_child(world)
-	world.build()
-	motes = world.get_node("Motes")
+	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour")
+	if auto:
+		get_window().unfocusable = true
 	cam = Camera3D.new()
-	cam.fov = 74
 	cam.near = 0.06
 	cam.far = 6000
 	add_child(cam)
+	_post()
+	_audio()
+	sim = Border.new(5 if auto else 0)
+	hud = Hud.new()
+	hud.game = self
+	add_child(hud)
+	hud.build()
+	desk = Desk.new()
+	desk.game = self
+	desk.hud = hud
+	add_child(desk)
+	desk.build()
+	for k: String in Border.AREAS:
+		desk.load_text("Getting %s ready" % Border.NAMES[k])
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var w := World.new()
+		add_child(w)
+		w.build(k)
+		worlds[k] = w
+		remove_child(w)
+	desk.load_text("")
+	world = worlds.tx
+	folk = Folk.new()
+	add_child(folk)
+	folk.build(self)
 	you = You.new()
 	add_child(you)
 	you.build(self)
-	crew = Crew.new()
-	add_child(crew)
-	crew.build(self)
-	_post()
-	hud = Hud.new()
-	add_child(hud)
-	hud.game = self
-	hud.build()
-	_audio()
-	_spots()
-	restart()
-	auto = args.has("shot") or args.has("demo") or args.has("selftest") or args.has("bench") or args.has("profile")
-	if not auto:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	else:
-		get_window().unfocusable = true
-		if args.has("bench") or args.has("profile"):
-			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	you.visible = false
+	_begin()
+	ready_ = true
+	if auto:
 		_run_auto()
 
 
 func restart() -> void:
-	pos = Vector3(world.line(0).x + 0.35, 0, 0)
-	yaw = -0.10
-	pitch = -0.05
-	look = Vector2(yaw, pitch)
-	last_look = look
-	look_v = Vector2.ZERO
-	vel = Vector2.ZERO
-	spot_i = 0
-	done = false
-	inspecting = false
-	clock = 0
-	fade = 0
+	sim = Border.new()
+	folk.clear()
+	go_map()
+	map_zoom = 0
+	_begin()
+
+
+func _begin() -> void:
 	hud.reset()
-	crew.reset()
-	wheel = false
-	if voice:
-		voice.stop()
-	hud.say(2.2, "open_1")
-	hud.say(2.2, "open_2")
+	desk.picked = null
+	pace = 1.0
+	_quiet.clear()
+	later.clear()
+	voice.stop()
+	sim.happened.connect(_heard)
+	if not auto:
+		hud.say(1.5, "open_1")
+		hud.say(1.5, "open_2")
+	set_mouse()
 
 
-func _spots() -> void:
-	var st: Array = world.data.steps
-	var mid := 0
-	for i in st.size():
-		if st[i][1] > -68:
-			mid = i
-	var f := world.find_pos
-	spots = [
-		{"at": Vector3(st[5][0], 0, st[5][1]), "prompt": "Inspect tracks", "goal": "Find the tracks",
-			"note": "tracks_note", "radio": "tracks_radio"},
-		{"at": Vector3(st[mid][0], 0, st[mid][1]), "prompt": "Inspect tracks", "goal": "Follow the tracks",
-			"note": "heavy_note", "radio": "heavy_radio"},
-		{"at": Vector3(f.x - 0.45, 0, f.z + 0.2), "prompt": "Inspect the pack", "goal": "Check the wash",
-			"note": "wash_note", "radio": "wash_radio"},
-	]
-	for s in spots:
-		s.at.y = world.ground(s.at.x, s.at.z)
+func _exit_tree() -> void:
+	for k in worlds:
+		if worlds[k].get_parent() == null:
+			worlds[k].free()
 
 
 func _post() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 1
 	add_child(layer)
-	var r := ColorRect.new()
-	r.set_anchors_preset(Control.PRESET_FULL_RECT)
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_rect = ColorRect.new()
+	post_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	post = ShaderMaterial.new()
 	post.shader = load("res://shaders/bodycam.gdshader")
-	r.material = post
-	post_rect = r
-	layer.add_child(r)
+	post.set_shader_parameter("fade", 1.0)
+	post_rect.material = post
+	layer.add_child(post_rect)
 
 
+# ---------------------------------------------------------------- sound
 func _audio() -> void:
 	for n in ["wind", "mic", "breath", "radio_on", "radio_off", "step0", "step1", "step2", "step3", "step4", "step5", "gear0", "gear1", "gear2"]:
 		var p := AudioStreamPlayer.new()
@@ -164,8 +177,8 @@ func _audio() -> void:
 			p.stream.loop_end = int(p.stream.get_length() * p.stream.mix_rate)
 		add_child(p)
 		sounds[n] = p
-	for k in {"wind": -11, "mic": -16, "breath": -44}:
-		sounds[k].volume_db = {"wind": -11, "mic": -16, "breath": -44}[k]
+	for k in ["wind", "mic", "breath"]:
+		sounds[k].volume_db = -60
 		sounds[k].play()
 	lines = JSON.parse_string(FileAccess.get_file_as_string("res://data/lines.json"))
 	for k in lines:
@@ -182,67 +195,21 @@ func speak(key: String) -> float:
 	return voice.stream.get_length()
 
 
-## You say something short without stopping: an order, a greeting.
+## You say something: an order, a question.
 func shout(key: String) -> float:
 	hud.caption(key)
 	return speak(key)
 
 
-## Someone in the world says a line. Returns how long it takes.
-func speak_as(p: Person, key: String, move := "") -> float:
+## Someone in front of you says a line.
+func speak_as(p: Person, key: String) -> float:
 	hud.caption(key)
-	return p.say(lines[key].stream, move)
-
-
-func mouth_busy() -> bool:
-	return voice.playing and not voice.stream_paused and hud.talk_left <= 0
-
-
-## Where the middle of the picture meets the ground on this side of the fence, up to 45 m away.
-func aim() -> Vector3:
-	var p := cam.position
-	var d := -cam.basis.z
-	for i in 150:
-		p += d * 0.3
-		var l := world.line(-p.z)
-		if p.x > l.y - 0.7 or p.y < world.ground(p.x, p.z):
-			break
-	p.y = world.ground(p.x, p.z)
-	return p
-
-
-func open_wheel() -> void:
-	if hud.menu_open or inspecting or hud.finished():
-		return
-	wheel = true
-	wheel_known = true
-	wheel_pick = Vector2.ZERO
-	wheel_who = crew.aimed()
-	wheel_at = aim()
-
-
-func close_wheel() -> void:
-	if not wheel:
-		return
-	wheel = false
-	var i := wheel_choice()
-	if i < 0:
-		return
-	var what: String = Crew.ORDERS[i]
-	you.do("right", {"follow": "beckon", "hold": "halt"}.get(what, "point"), 1.7)
-	crew.order(what, wheel_who, wheel_at)
-
-
-## Which slice the mouse is in: 0 is the top one, then clockwise. -1 is the middle.
-func wheel_choice() -> int:
-	if wheel_pick.length() < 40:
-		return -1
-	return posmod(roundi(atan2(wheel_pick.x, -wheel_pick.y) / TAU * 5.0), 5)
+	return p.say(lines[key].stream)
 
 
 func hush(on: bool) -> void:
-	for p in crew.agents:
-		p.mouth.stream_paused = on
+	for k in folk.people if folk else {}:
+		folk.people[k].mouth.stream_paused = on
 	voice.stream_paused = on
 	for k in sounds:
 		sounds[k].stream_paused = on
@@ -254,108 +221,569 @@ func play(n: String, db := 0.0, pitch_ := 1.0) -> void:
 	sounds[n].play()
 
 
-func _input(e: InputEvent) -> void:
-	if auto:
+func after(sec: float, f: Callable) -> void:
+	later.append({"in": sec, "f": f})
+
+
+## The chief of an area calls in when something happens where you are not looking.
+func _heard(area: String, what: String, _who: RefCounted) -> void:
+	if auto or (mode != "map" and area == here and what != "press"):
 		return
-	if wheel and e is InputEventMouseMotion:
-		wheel_pick = (wheel_pick + e.relative).limit_length(130)
-	elif e is InputEventKey and e.physical_keycode == KEY_Q and not e.echo:
-		if e.pressed:
-			open_wheel()
-		else:
-			close_wheel()
-	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not inspecting:
-		yaw -= e.relative.x * 0.0021 * mouse
-		pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
-	elif e is InputEventKey and e.pressed and not e.echo:
-		match e.physical_keycode:
-			KEY_E:
-				use()
-			KEY_ESCAPE:
-				hud.menu(not hud.menu_open)
-			KEY_F11:
-				var w := get_window()
-				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	var key := "%s_%s" % [CHIEF[area], what]
+	if key in lines and clock > _quiet.get(key, 0.0):
+		_quiet[key] = clock + 75.0
+		hud.say(0.4, key)
 
 
-func near_spot() -> bool:
-	if spot_i >= spots.size() or inspecting:
-		return false
-	var a: Vector3 = spots[spot_i].at
-	return Vector2(a.x - pos.x, a.z - pos.z).length() < 2.6
+# ---------------------------------------------------------------- moving between the views
+func set_mouse() -> void:
+	if not auto:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not hud.menu_open else Input.MOUSE_MODE_VISIBLE
+
+
+## Fog and soft shading are for eye level; from above you want to see clearly.
+func set_look() -> void:
+	var g := mode == "ground"
+	world.env.volumetric_fog_enabled = g and quality < 2
+	world.env.ssao_enabled = quality < 2
+	post_rect.visible = g
+	world.see_through(not g)
+	world.sun.directional_shadow_max_distance = 170.0 if g else 230.0
+	world.get_node("Motes").visible = g
+
+
+func _show_area(k: String) -> void:
+	if world and world.get_parent():
+		folk.clear()
+		remove_child(world)
+	here = k
+	world = worlds[k]
+	add_child(world)
+	move_child(world, 0)
+	desk.picked = null
+	desk.placing = false
+
+
+## From the map into an area.
+func enter(k: String) -> void:
+	if not ready_:
+		return
+	if mode == "ground":
+		_leave_ground()
+	_show_area(k)
+	desk.rules_box.visible = false
+	mode = "area"
+	focus = Vector2(-1, 3)
+	turn_ = -1.0
+	height = 130.0
+	height_to = 40.0
+	zooming = map_zoom < 1.0
+	fly = 1.0
+	set_look()
+	set_mouse()
+
+
+func go_map() -> void:
+	if mode == "ground":
+		_leave_ground()
+	mode = "map"
+	desk.rules_box.visible = true
+	zooming = true
+	desk.placing = false
+	set_mouse()
+
+
+## From above down to your own eyes.
+func land(at := Vector2.INF) -> void:
+	var p := at if at != Vector2.INF else focus
+	fly_from = cam.global_transform
+	fly_fov = cam.fov
+	fly = 0.0
+	mode = "ground"
+	# nobody lands beyond the fence, inside the booth or on a desk
+	if p.x > -1.2 and p.x < 1.5:
+		p.x = -1.6
+	p.x = clampf(p.x, -30, 22)
+	p.y = clampf(p.y, -40, 60)
+	if p.x > -6.8 and p.x < -2 and absf(p.y) < 2.8:
+		p = Vector2(-7.4, p.y)
+	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
+		p = Vector2(-7.4, -5.5)
+	for i in 3:  # nor in someone's back
+		for q in sim.areas[here].agents + sim.areas[here].groups:
+			p = _apart(p, q.pos, 1.7)
+	pos = world.at(p.x, p.y)
+	yaw = turn_
+	pitch = -0.05
+	look = Vector2(yaw, pitch)
+	last_look = look
+	look_v = Vector2.ZERO
+	vel = Vector2.ZERO
+	sim.player_area = here
+	sim.player = p
+	you.visible = true
+	set_look()
+	set_mouse()
+
+
+func _leave_ground() -> void:
+	end_talk()
+	wheel = false
+	sim.player_area = ""
+	you.visible = false
+
+
+func rise() -> void:
+	_leave_ground()
+	fly_from = cam.global_transform
+	fly_fov = cam.fov
+	fly = 0.0
+	mode = "area"
+	focus = world.uv(pos)
+	turn_ = yaw
+	height = 22
+	height_to = 32
+	set_look()
+	set_mouse()
+
+
+func meet_press(k: String) -> void:
+	if mode != "area" or here != k:
+		enter(k)
+		map_zoom = 1.0
+		zooming = false
+	focus = Border.PRESS
+	turn_ = -0.7
+	_overhead(0.0)
+	land(Border.PRESS + Vector2(1.4, 1.9))
+	var to: Vector3 = world.at(Border.PRESS.x, Border.PRESS.y) - pos
+	yaw = atan2(-to.x, -to.z)
+	look = Vector2(yaw, pitch)
+	last_look = look
+
+
+# ---------------------------------------------------------------- orders
+func command(what: String, who: Border.Agent, at: Vector2) -> void:
+	if what == "follow" and mode != "ground":
+		return
+	sim.order(here, who, what, at)
+	var said := shout("order_" + what)
+	var g: Border.Agent = who if who else sim.areas[here].agents[ok_n % 4]
+	ok_n += 1
+	var key := "%s_ok_%d" % ["bell" if g.woman else "ortiz", ok_n % 3 + 1]
+	var area := here
+	after(said + 0.2, func() -> void:
+		var p := folk.body_of(g)
+		if p and mode == "ground" and here == area:
+			speak_as(p, key)
+		elif mode == "area" and here == area:
+			shout(key))
+
+
+func gate(on: bool) -> void:
+	if sim.areas[here].open == on:
+		return
+	sim.set_open(here, on)
+	shout("gate_open" if on else "gate_close")
+
+
+func open_wheel() -> void:
+	if hud.menu_open or talk_with:
+		return
+	wheel = true
+	wheel_pick = Vector2.ZERO
+	var p := folk.aimed(16.0)
+	wheel_who = p.tag if p and p.tag is Border.Agent else null
+	wheel_at = world.uv(aim())
+
+
+func close_wheel() -> void:
+	if not wheel:
+		return
+	wheel = false
+	var i := wheel_choice()
+	if i < 0:
+		return
+	var what: String = Border.ORDERS[i]
+	you.do("right", {"follow": "beckon", "auto": "palm"}.get(what, "point"), 1.7)
+	command(what, wheel_who, wheel_at)
+
+
+## Which slice the mouse is in: 0 is the top one, then clockwise. -1 is the middle.
+func wheel_choice() -> int:
+	if wheel_pick.length() < 40:
+		return -1
+	return posmod(roundi(atan2(wheel_pick.x, -wheel_pick.y) / TAU * Border.ORDERS.size()), Border.ORDERS.size())
+
+
+## Where the middle of the picture meets the ground on this side of the fence, up to 45 m away.
+func aim() -> Vector3:
+	var p := cam.position
+	var d := -cam.basis.z
+	for i in 150:
+		p += d * 0.3
+		if p.x > world.line(-p.z).y - 0.7 or p.y < world.ground(p.x, p.z):
+			break
+	p.y = world.ground(p.x, p.z)
+	return p
+
+
+## The spot on the ground under the mouse, from above.
+func ground_at(m: Vector2) -> Vector3:
+	var p := cam.project_ray_origin(m)
+	var d := cam.project_ray_normal(m)
+	for i in 600:
+		p += d * 0.4
+		if p.y < world.ground(p.x, p.z):
+			break
+	return p
+
+
+# ---------------------------------------------------------------- talking
+## What E would do right now, in words. Empty when there is nothing.
+func can_use() -> String:
+	var p := folk.aimed(3.4)
+	if not p or p.mouth.playing:
+		return ""
+	if p.tag is Border.Agent:
+		return "Talk to " + p.tag.name
+	var g: Border.Group = p.tag
+	if g.kind == "press":
+		return "Answer the news" if g.state == "asking" and g.path.is_empty() else ""
+	return "Talk to them" if g.state in ["line", "check", "coming", "down"] else ""
 
 
 func use() -> void:
-	if hud.menu_open or wheel:
+	if hud.menu_open or wheel or talk_with or can_use() == "":
 		return
-	if not near_spot():
-		var p := crew.aimed(3.2)
-		if p and not inspecting and not p.mouth.playing:
-			you.do("right", "palm", 1.6)
-			crew.talk(p)
+	var p := folk.aimed(3.4)
+	if p.tag is Border.Agent:
+		var w := "bell" if p.woman else "ortiz"
+		chat[w] = chat[w] % 3 + 1
+		you.do("right", "palm", 1.4)
+		speak_as(p, "%s_chat_%d" % [w, chat[w]])
 		return
-	var s := spots[spot_i]
-	inspecting = true
-	inspect_at = s.at
-	you.do("right", "touch", 4.5)
-	inspect_left = 1.3 + hud.note(s.note)
-	hud.say(inspect_left + 0.2, s.radio)
-	play("gear%d" % (randi() % 3), -14)
-	spot_i += 1
-	if spot_i == spots.size():
-		done = true
-		hud.finish(inspect_left + lines[s.radio].stream.get_length() + 2.5)
+	talk_with = p.tag
+	talk_gave = false
+	if talk_with.kind == "press":
+		var a: Border.Area = sim.areas[here]
+		speak_as(folk.body_of(talk_with), "ask_" + a.story)
+		hud.choices("The camera is on you.", [["1", "Stand by it"], ["2", "Change it: " + Border.FIXES[a.story].to_lower()], ["3", "No comment"]])
+		return
+	talk_with.talking = true
+	you.do("right", "palm", 1.6)
+	var g := talk_with
+	after(shout("you_hello") + 0.15, func() -> void:
+		if talk_with == g:
+			_reply(_tale(g)))
+	_choices()
 
 
+func _tale(g: Border.Group) -> String:
+	var k := "%s_%s_%d" % [g.kind, g.looks[0], g.tale]
+	return k if k in lines else "%s_%s_0" % [g.kind, g.looks[0]]
+
+
+func _reply(key: String) -> void:
+	var p := folk.body_of(talk_with)
+	if p:
+		speak_as(p, key)
+
+
+func _choices() -> void:
+	var g := talk_with
+	var fact: String = {"family": "A family", "asylum": "Asking for asylum", "worker": "Here for work", "visitor": "Visiting"}[g.kind]
+	fact += ". Your rule: %s." % Border.VERDICT_NAMES[sim.rules[g.kind]].to_lower()
+	if g.asked:
+		fact += "\n" + {"good": "The papers check out.", "forged": "The numbers on the papers don't match.", "none": "No official papers."}[g.papers]
+	if g.thirst > 0.55:
+		fact += "\nLooks dehydrated."
+	var list := [["1", "Let them in"], ["2", "Send to processing"], ["3", "Turn them back"]]
+	if not g.asked:
+		list.append(["4", "Ask about papers"])
+	if g.thirst > 0.25 and not talk_gave:
+		list.append(["5", "Give them water"])
+	hud.choices(fact, list + [["E", "Leave it to your agents"]])
+
+
+func choose(n: int) -> void:
+	var g := talk_with
+	if not g:
+		return
+	if g.kind == "press":
+		if n > 3:
+			return
+		var c: String = ["stand", "change", "none"][n - 1]
+		var p := folk.body_of(g)
+		talk_with = null
+		hud.choices("", [])
+		if p:
+			p.mouth.stop()
+		var area := here
+		after(shout("say_" + c) + 0.3, func() -> void:
+			if p and p.tag == g:
+				speak_as(p, "ask_none" if c == "none" else "ask_more")
+			sim.answer(area, c))
+		return
+	match n:
+		1, 2, 3:
+			var v: String = Border.VERDICTS[n - 1]
+			var p := folk.body_of(g)
+			if p:
+				p.mouth.stop()
+			you.do("right", ["beckon", "point", "halt"][n - 1], 2.2)
+			talk_with = null
+			hud.choices("", [])
+			var area := here
+			after(shout("you_" + v) + 0.1, func() -> void:
+				if p and p.tag == g:
+					speak_as(p, "%s_%s" % [g.looks[0], v])
+				sim.decide(area, g, v))
+		4:
+			if not g.asked:
+				g.asked = true
+				after(shout("you_ask") + 0.15, func() -> void:
+					if talk_with == g:
+						_reply("%s_%s_ask_%s" % [g.kind, g.looks[0], "y" if g.honest else "n"])
+						_choices())
+		5:
+			if g.thirst > 0.25 and not talk_gave:
+				talk_gave = true
+				g.thirst = 0
+				g.helped = true
+				sim.areas[here].count.helped += 1
+				sim._mood(0.8, 0)
+				you.do("right", "palm", 2.2)
+				shout("you_water")
+				_choices()
+
+
+func end_talk() -> void:
+	if talk_with:
+		talk_with.talking = false
+		talk_with = null
+		hud.choices("", [])
+
+
+# ---------------------------------------------------------------- input
+func _input(e: InputEvent) -> void:
+	if auto or not ready_:
+		return
+	if mode == "ground" and not hud.menu_open:
+		if e is InputEventMouseMotion:
+			if wheel:
+				wheel_pick = (wheel_pick + e.relative).limit_length(130)
+			else:
+				yaw -= e.relative.x * 0.0021 * mouse
+				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
+		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			rise()
+	if e is InputEventKey and not e.echo:
+		_key(e.physical_keycode, e.pressed)
+
+
+func _key(k: int, down: bool) -> void:
+	if k == KEY_ESCAPE and down:
+		if talk_with and not hud.menu_open:
+			end_talk()
+		elif desk.placing:
+			desk.placing = false
+		else:
+			hud.menu(not hud.menu_open)
+		return
+	if k == KEY_F11 and down:
+		var w := get_window()
+		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if hud.menu_open:
+		return
+	if k == KEY_Q and mode == "ground":
+		if down:
+			open_wheel()
+		else:
+			close_wheel()
+		return
+	if not down:
+		return
+	var n := k - KEY_0
+	match k:
+		KEY_M:
+			go_map()
+		KEY_TAB:
+			if mode == "ground":
+				rise()
+			elif mode == "area" and not zooming:
+				land()
+		KEY_G:
+			if mode != "map":
+				gate(not sim.areas[here].open)
+		KEY_E:
+			if mode == "ground":
+				if talk_with:
+					end_talk()
+				else:
+					use()
+		KEY_SPACE:
+			if mode != "ground":
+				pace = 1.0 if pace == 0 else 0.0
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			if mode == "ground":
+				choose(n)
+			elif mode == "area":
+				desk.give(Border.ORDERS[n - 1])
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if auto or not ready_ or hud.menu_open or mode == "ground":
+		return
+	if e is InputEventMouseMotion and mode == "area" and e.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		turn_ -= e.relative.x * 0.004
+	if not (e is InputEventMouseButton and e.pressed):
+		return
+	if mode == "map":
+		if e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_WHEEL_UP]:
+			var k := desk.pin_at(e.position)
+			if e.button_index == MOUSE_BUTTON_WHEEL_UP and not k:  # scrolling anywhere takes the closest one
+				for q: String in Border.AREAS:
+					if not k or desk.pin(q).distance_to(e.position) < desk.pin(k).distance_to(e.position):
+						k = q
+			if k:
+				enter(k)
+		return
+	if zooming:
+		return
+	match e.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			if height_to <= NEAR + 0.1:
+				land(world.uv(ground_at(e.position)) if height < NEAR + 4 else focus)
+			else:
+				# zoom toward what the mouse is on
+				focus = focus.lerp(world.uv(ground_at(e.position)), 0.22)
+				height_to = maxf(NEAR, height_to * 0.84)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if height_to >= FAR - 0.1:
+				go_map()
+			height_to = minf(FAR, height_to * 1.19)
+		MOUSE_BUTTON_LEFT:
+			if desk.placing:
+				desk.placing = false
+				var q := world.uv(ground_at(e.position))
+				q.x = minf(q.x, -1.2)
+				command("spot", desk.picked, q)
+			else:
+				desk.picked = desk.agent_at(e.position)
+
+
+# ---------------------------------------------------------------- every frame
 func _process(dt: float) -> void:
+	if not ready_:
+		return
 	dt = minf(dt, 0.05)
 	if hud.menu_open:
 		return
 	clock += dt
-	fade = move_toward(fade, 1.0, dt / 1.6)
-	_move(dt)
-	_camera(dt)
-	you.tick(dt, inspect)
-	crew.tick(dt)
-	world.animate(clock)
-	motes.position = cam.position
+	sim.tick(dt * (1.0 if mode == "ground" else pace))
+	for q in later.duplicate():
+		q["in"] -= dt
+		if q["in"] <= 0:
+			later.erase(q)
+			q.f.call()
+	map_zoom = move_toward(map_zoom, 0.0 if mode == "map" else 1.0, dt / 0.9)
+	if (mode == "map" and map_zoom <= 0.0) or (mode != "map" and map_zoom >= 1.0):
+		zooming = false
+	desk.lay_map(map_zoom, here if map_zoom > 0 else "")
+	var seen := world.get_parent() != null and (mode != "map" or map_zoom > 0)
+	if mode == "map" and not seen and world.get_parent():
+		folk.clear()
+		remove_child(world)
+	if seen:
+		if mode == "ground":
+			sim.player = world.uv(pos)
+			_move(dt)
+			_camera(dt)
+			you.tick(dt, 0.0)
+			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
+				end_talk()
+		else:
+			_overhead(dt)
+		if fly < 1.0:
+			fly = minf(1.0, fly + dt / 0.85)
+			var k := smoothstep(0.0, 1.0, fly)
+			cam.transform = fly_from.interpolate_with(cam.transform, k)
+			cam.fov = lerpf(fly_fov, cam.fov, k)
+			you.visible = mode == "ground" and fly > 0.93
+			post_rect.visible = mode == "ground" and fly > 0.5
+		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		world.animate(clock, sim.areas[here].open, dt)
+		world.get_node("Motes").position = cam.position
+	for k in {"wind": -13.0, "mic": -18.0}:
+		var want: float = {"wind": -13.0, "mic": -18.0}[k] if mode == "ground" else (-24.0 if mode == "area" and k == "wind" else -60.0)
+		sounds[k].volume_db = lerpf(sounds[k].volume_db, want, 1.0 - exp(-dt * 3.0))
+	if not auto:
+		if sim.washington < 22 and clock > _quiet.get("hayes_low", 20.0):
+			_quiet.hayes_low = clock + 240
+			hud.say(0.5, "hayes_low")
+		if sim.public < 22 and clock > _quiet.get("hayes_public", 20.0):
+			_quiet.hayes_public = clock + 240
+			hud.say(0.5, "hayes_public")
 	hud.tick(dt)
+	desk.tick(dt)
+
+
+func _overhead(dt: float) -> void:
+	if not auto and not zooming:
+		var w := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+		# screen directions, laid onto the ground: u points right of the fence, v along it
+		var f := Vector2(-sin(turn_), cos(turn_))
+		var r := Vector2(cos(turn_), sin(turn_))
+		focus += (f * w.y + r * w.x) * dt * height * 0.75
+		focus = focus.clamp(Vector2(-34, -45), Vector2(42, 75))
+	height = lerpf(height, height_to, 1.0 - exp(-dt * 4.5))
+	var tilt := lerpf(deg_to_rad(27), deg_to_rad(50), smoothstep(NEAR, 60.0, height))
+	var at := world.at(focus.x, focus.y) + Vector3(0, 1.0, 0)
+	cam.basis = Basis.from_euler(Vector3(-tilt, turn_, 0))
+	cam.position = at + cam.basis.z * height
+	cam.position.y = maxf(cam.position.y, world.ground(cam.position.x, cam.position.z) + 2.5)
+	cam.fov = 48
 
 
 func _move(dt: float) -> void:
-	var want := Vector2.ZERO
+	var want := auto_move
 	var jog := false
-	if auto:
-		want = auto_move
-	else:
+	if not auto:
 		want = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 		jog = Input.is_physical_key_pressed(KEY_SHIFT)
 	if want.length() > 1:
 		want = want.normalized()
-	if inspecting:
-		want = Vector2.ZERO
 	var sp := JOG if jog else WALK
 	if want.y < 0:
 		sp *= 0.7
 	var dir := Vector2(cos(yaw), -sin(yaw)) * want.x + Vector2(-sin(yaw), -cos(yaw)) * want.y
 	vel = vel.lerp(dir * sp, 1.0 - exp(-dt * (5.0 if want != Vector2.ZERO else 8.0)))
+	var was := world.uv(pos)
 	var p := Vector2(pos.x, pos.z) + vel * dt
-	# stay on this side of the fence, and inside the built stretch
+	# the fence stops you; the open gate is the way through
 	p.y = clampf(p.y, -205.0, 9.0)
 	var l := world.line(-p.y)
-	p.x = clampf(p.x, l.x - 30.0, l.y - 0.48)
+	var gateway: bool = absf(was.y) < 4.3 and world.leaf_at > 0.9
+	if gateway and absf(was.x) < 0.7:
+		p.y = clampf(p.y, -world.gate - 4.25, -world.gate + 4.25)
+	elif was.x <= 0 and not gateway:
+		p.x = minf(p.x, l.y - 0.48)
+	elif was.x > 0 and not gateway:
+		p.x = maxf(p.x, l.y + 0.48)
+	p.x = clampf(p.x, l.x - 30.0, l.y + (33.0 if here == "fl" else 44.0))
 	for cx in range(-1, 2):
 		for cz in range(-1, 2):
 			for o in world.solids.get(Vector2i(floori(p.x / 4) + cx, floori(p.y / 4) + cz), []):
-				var d := p - Vector2(o.x, o.y)
-				var r: float = o.z + 0.25
-				if d.length() < r and d.length() > 0.001:
-					p = Vector2(o.x, o.y) + d.normalized() * r
+				p = _apart(p, Vector2(o.x, o.y), o.z + 0.25)
+	for k in folk.people:
+		var b: Person = folk.people[k]
+		p = _apart(p, Vector2(b.position.x, b.position.z), 0.55)
 	pos.x = p.x
 	pos.z = p.y
-	var g := world.ground(p.x, p.y)
-	pos.y = g if clock < 0.1 else lerpf(pos.y, g, 1.0 - exp(-dt * 14.0))
+	pos.y = lerpf(pos.y, world.ground(p.x, p.y), 1.0 - exp(-dt * 14.0))
 	# steps
 	var v := vel.length()
 	var before := stride
@@ -371,24 +799,14 @@ func _move(dt: float) -> void:
 	sounds["breath"].pitch_scale = lerpf(0.85, 1.35, breath)
 
 
-func _camera(dt: float) -> void:
-	if inspecting:
-		inspect_left -= dt
-		var eye := pos + Vector3(0, EYE - 0.55, 0)
-		var d := inspect_at - eye
-		var ty := atan2(-d.x, -d.z)
-		var tp := atan2(d.y, Vector2(d.x, d.z).length())
-		yaw = lerp_angle(yaw, ty, 1.0 - exp(-dt * 3.2))
-		pitch = lerpf(pitch, clampf(tp, -1.15, 0.2), 1.0 - exp(-dt * 3.2))
-		if inspect_left <= 0:
-			inspecting = false
-			pitch = lerpf(pitch, -0.1, 0.35)
-	inspect = move_toward(inspect, 1.0 if inspecting else 0.0, dt * 1.3)
-	var ease_ := smoothstep(0.0, 1.0, inspect)
+func _apart(p: Vector2, c: Vector2, r: float) -> Vector2:
+	var d := p - c
+	return c + d.normalized() * r if d.length() < r and d.length() > 0.001 else p
 
+
+func _camera(dt: float) -> void:
 	# the camera is strapped to a vest: it lags behind the turn and overshoots a little
-	var target := Vector2(yaw, pitch)
-	target.x = look.x + wrapf(target.x - look.x, -PI, PI)
+	var target := Vector2(look.x + wrapf(yaw - look.x, -PI, PI), pitch)
 	var stiff := lerpf(900.0, 170.0, sway)
 	var steps := maxi(1, ceili(dt / 0.008))
 	for i in steps:
@@ -397,9 +815,8 @@ func _camera(dt: float) -> void:
 		look += look_v * h
 		bump_v += (-bump * 260.0 - bump_v * 17.0) * h
 		bump += bump_v * h
-
 	var v := vel.length()
-	var w := clampf(v / WALK, 0.0, 1.7) * sway * (1.0 - ease_ * 0.8)
+	var w := clampf(v / WALK, 0.0, 1.7) * sway
 	var ph := stride * PI
 	var bob := Vector3(sin(ph) * 0.030, -absf(cos(ph)) * 0.034 + 0.02, 0) * w
 	var idle := Vector2(sin(clock * 0.9) + 0.5 * sin(clock * 2.3 + 1.0), sin(clock * 1.25 + 2.0) + 0.4 * sin(clock * 3.1)) * 0.0032 * sway
@@ -408,38 +825,40 @@ func _camera(dt: float) -> void:
 	var side := vel.dot(Vector2(cos(yaw), -sin(yaw)))
 	var b := Basis.from_euler(Vector3(look.y + idle.y + hand.y + bump * 0.16 * sway, look.x + idle.x + hand.x, roll * sway + sin(ph) * 0.012 * w - side * 0.008 * sway))
 	cam.basis = b
-	cam.position = pos + Vector3(0, EYE - 0.55 * ease_ + bump * 0.30 * sway, 0) + b * bob + Vector3(-sin(look.x), 0, -cos(look.x)) * (0.12 + 0.35 * ease_)
-	cam.fov = lerpf(74.0, 58.0, ease_)
+	cam.position = pos + Vector3(0, EYE + bump * 0.30 * sway, 0) + b * bob + Vector3(-sin(look.x), 0, -cos(look.x)) * 0.12
+	cam.fov = 74.0
 
 	# lens
-	var turn := Vector2(wrapf(look.x - last_look.x, -PI, PI), look.y - last_look.y)
+	var turned := Vector2(wrapf(look.x - last_look.x, -PI, PI), look.y - last_look.y)
 	last_look = look
-	var shutter := turn * (0.016 / maxf(dt, 0.001)) * 0.42 / deg_to_rad(cam.fov)
+	var shutter := turned * (0.016 / maxf(dt, 0.001)) * 0.42 / deg_to_rad(cam.fov)
 	smear = smear.lerp(Vector2(shutter.x * 0.6, shutter.y).limit_length(0.07), 0.6)
-	var fwd := -cam.basis.z
-	var facing := fwd.dot(world.sun_dir)
+	var facing := (-cam.basis.z).dot(world.sun_dir)
 	var want := 0.0
 	if facing > 0.1:
-		var uv := cam.unproject_position(cam.position + world.sun_dir * 100.0) / get_viewport().get_visible_rect().size
-		post.set_shader_parameter("sun_uv", uv)
+		post.set_shader_parameter("sun_uv", cam.unproject_position(cam.position + world.sun_dir * 100.0) / get_viewport().get_visible_rect().size)
 		want = smoothstep(0.35, 0.95, facing) * _sun_seen()
 	flare = lerpf(flare, want, 1.0 - exp(-dt * 9.0))
 	glitch = maxf(0.0, glitch - dt * 3.0)
 	post.set_shader_parameter("flare", flare)
 	post.set_shader_parameter("smear", smear)
 	post.set_shader_parameter("amount", effects)
-	post.set_shader_parameter("clean", ease_)
-	post.set_shader_parameter("fade", fade)
+	post.set_shader_parameter("clean", 0.0)
 	post.set_shader_parameter("glitch", glitch * effects)
 	post.set_shader_parameter("t", fmod(clock, 60.0))
 
 
 ## How much of the sun shows past the fence from here: it flickers through the gaps as you walk.
 func _sun_seen() -> float:
+	var q := world.uv(pos)
+	if world.sun_dir.x < 0.05 or q.x > 0:
+		return 1.0
+	if absf(q.x) < 7.5 and absf(q.y) < 5.5:
+		return 0.0  # under the canopy
 	var l := world.line(-pos.z)
 	var gap := l.y - cam.position.x
-	var up := cam.position.y + gap / maxf(world.sun_dir.x, 0.05) * world.sun_dir.y - world.ground(l.y, pos.z)
-	if gap < 0 or up > 5.6:
+	var up := cam.position.y + gap / world.sun_dir.x * world.sun_dir.y - world.ground(l.y, pos.z)
+	if up > (3.3 if here == "fl" else 5.6):
 		return 1.0
 	var along := cam.position.z + gap / world.sun_dir.x * world.sun_dir.z
 	var f := absf(fposmod(along, 0.25) - 0.125) / 0.125
@@ -452,191 +871,150 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-func _jump(s: float, side: float, y: float, p: float) -> void:
-	pos = Vector3(world.line(s).x + side, 0, -s)
-	pos.y = world.ground(pos.x, pos.z)
+func _run_auto() -> void:
+	if args.has("selftest"):
+		await _selftest()
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for i in int(args.get("run", "45")) * 10:
+		sim.tick(0.1)
+	if args.has("tour"):
+		await _tour()
+	elif args.has("bench"):
+		await _bench()
+	else:
+		for one in args.shot.split(";"):
+			await _shot(one.split(","))
+	get_tree().quit()
+
+
+func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
+	enter(k)
+	map_zoom = 1.0
+	zooming = false
+	focus = Vector2(u, v)
+	_overhead(0.0)
+	land(Vector2(u, v))
+	fly = 1.0
+	you.visible = true
 	yaw = deg_to_rad(y)
 	pitch = deg_to_rad(p)
 	look = Vector2(yaw, pitch)
 	last_look = look
-	look_v = Vector2.ZERO
-	vel = Vector2.ZERO
 
 
-func _run_auto() -> void:
-	if args.has("shot"):
-		var warm := int(args.get("warm", "14"))
-		for one in args.shot.split(";"):
-			var q: PackedStringArray = one.split(",")
-			_jump(float(q[1]), float(q[2]), float(q[3]), float(q[4]))
-			fade = 1.0
-			if q.size() > 5:
-				spot_i = int(q[5])
-				use()
-				for i in 40:
-					_process(0.05)  # crouch down without drawing it
-			crew.reset()
-			var what: String = args.get("do", "")
-			if what == "walk":
-				auto_move = Vector2(0, 1)
-			for i in 30:
-				_process(0.03)
-			if what == "wheel":
+func _shot(q: PackedStringArray) -> void:
+	var what: String = q[7] if q.size() > 7 else ""
+	if what == "press":
+		sim.areas[q[1]].press_wait = 0
+		sim._call_press(sim.areas[q[1]], "turned")
+		for i in 450:
+			sim.tick(0.1)
+	if what == "radio":
+		hud.say(0, "vega_slipped")
+	if q[2] == "map":
+		here = q[1]
+	elif q[2] == "area":
+		enter(q[1])
+		map_zoom = 1.0
+		zooming = false
+		focus = Vector2(float(q[3]), float(q[4]))
+		height = float(q[5])
+		height_to = height
+		turn_ = deg_to_rad(float(q[6]))
+		if what == "pick":
+			desk.picked = sim.areas[here].agents[1]
+	else:
+		_stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
+		await _frames(3)
+		match what:
+			"wheel":
 				open_wheel()
-				wheel_pick = Vector2(95, -30)
-			elif what == "talk":
-				crew.agents[0].position = pos + Vector3(-sin(yaw), 0, -cos(yaw)) * 1.7
-				crew.job["ortiz"] = "hold"
-				crew.spot["ortiz"] = crew.agents[0].position
-				crew.talk(crew.agents[0])
-			elif what and what != "walk":
-				you.do("right", what, 99)
-			await _frames(warm)
-			get_viewport().get_texture().get_image().save_png(args.get("out", "user://") + q[0] + ".png")
-			print("SHOT ", q[0])
-		get_tree().quit()
-	elif args.has("demo"):
-		await _demo()
-		get_tree().quit()
-	elif args.has("profile"):
-		await _profile()
-		get_tree().quit()
-	elif args.has("bench"):
-		await _bench()
-		get_tree().quit()
-	elif args.has("selftest"):
-		await _selftest()
+				wheel_pick = Vector2(95, 10)
+			"talk", "press":
+				while what == "talk" and not sim.areas[here].line().any(func(g: Border.Group) -> bool: return g.state == "line"):
+					sim.tick(0.1)
+				var l: Array[Border.Group] = sim.areas[here].line().filter(func(g: Border.Group) -> bool: return g.state == "line")
+				var g: Border.Group = sim.areas[here].press if what == "press" else l[0]
+				_stand(q[1], g.pos.x + float(q[3]), g.pos.y + float(q[4]), 0, float(q[6]))
+				var to: Vector3 = world.at(g.pos.x, g.pos.y) - pos  # look at them
+				yaw = atan2(-to.x, -to.z) + deg_to_rad(float(q[5]))
+				look = Vector2(yaw, pitch)
+				last_look = look
+				await _frames(2)
+				use()
+	await _frames(int(args.get("warm", "60")))
+	get_viewport().get_texture().get_image().save_png(q[0] + ".png")
+	print("SHOT ", q[0], " people ", folk.people.size())
 
 
 func _wait(sec: float) -> void:
-	var end := clock + sec
-	while clock < end:
+	var to := clock + sec
+	while clock < to:
 		await get_tree().process_frame
 
 
-## Turn smoothly while walking. Angles in degrees; move is (sideways, forward).
-func _go(sec: float, y: float, p: float, move: Vector2) -> void:
-	var y0 := yaw
-	var p0 := pitch
-	auto_move = move
+## Turn smoothly toward a point, the way a hand on the mouse would.
+func _face(at: Vector3, sec: float) -> void:
+	var from := Vector2(yaw, pitch)
+	var d := at - cam.position
+	var to := Vector2(yaw + wrapf(atan2(-d.x, -d.z) - yaw, -PI, PI), atan2(d.y, Vector2(d.x, d.z).length()))
 	var t := 0.0
-	while t < sec:
+	while t < 1.0:
 		await get_tree().process_frame
-		t += get_process_delta_time()
-		var k := smoothstep(0.0, 1.0, clampf(t / minf(sec, 2.4), 0, 1))
-		yaw = lerp_angle(y0, deg_to_rad(y), k)
-		pitch = lerpf(p0, deg_to_rad(p), k)
+		t = minf(1.0, t + get_process_delta_time() / sec)
+		var q := from.lerp(to, smoothstep(0.0, 1.0, t))
+		yaw = q.x
+		pitch = q.y
 
 
-func _demo() -> void:
-	if args.demo != "wash":
-		await _demo_road()
-	if args.demo != "road":
-		await _demo_wash()
-
-
-func _demo_road() -> void:
-	hud.reset()
-	hud.say(0.8, "open_1")
-	hud.say(0.8, "open_2")
-	await _go(3.0, -8, -4, Vector2(0, 1))
-	await _go(2.2, 26, -3, Vector2(0, 0.8))
-	await _go(2.6, -30, -24, Vector2(0, 0.7))
-	pos = Vector3(spots[0].at.x - 0.5, pos.y, spots[0].at.z + 1.4)
+## A short film of the real game: map, area, eye level, a decision, and back out. Record it with --write-movie.
+func _tour() -> void:
+	hud.say(0.3, "open_1")
+	await _wait(3.5)
+	enter("tx")
+	await _wait(3.5)
+	height_to = 24
+	await _wait(2.0)
+	height_to = 14
+	focus = Vector2(-4, 2)
+	await _wait(1.6)
+	while not sim.areas.tx.line().any(func(q: Border.Group) -> bool: return q.state == "line"):
+		await _wait(0.2)
+	var g: Border.Group = sim.areas.tx.line().filter(func(q: Border.Group) -> bool: return q.state == "line")[0]
+	g.talking = true
+	land(g.pos + Vector2(-2.3, 0.4))
+	await _wait(1.0)
+	await _face(folk.body_of(g).eyes() - Vector3(0, 0.15, 0), 0.9)
+	auto_move = Vector2(0, 1)
+	while pos.distance_to(folk.body_of(g).position) > 2.2:
+		await get_tree().process_frame
 	auto_move = Vector2.ZERO
+	await _wait(0.5)
 	use()
-	await _wait(inspect_left + 0.2)
-	await _go(3.4, -10, -5, Vector2(0, 1))
-	await _go(3.0, -66, 3, Vector2(0.75, 0.6))
-	await _go(2.4, -12, -6, Vector2(0, 1))
-
-
-func _demo_wash() -> void:
-	hud.reset()
-	hud.t = 171.0  # the stamp shows the time that passed while walking there
-	fade = 0.0
-	spot_i = 2
-	_jump(128, 2.6, -24, -8)
-	await _go(5.2, -34, -12, Vector2(0, 1))
-	var f: Vector3 = spots[2].at
-	pos = Vector3(f.x - 1.3, pos.y, f.z + 1.5)
-	auto_move = Vector2.ZERO
-	use()
-	await _wait(inspect_left + 0.2)
-	await _go(5.6, -62, 6, Vector2.ZERO)
-
-
-## Turns one feature off at a time and prints what the graphics card spends on a frame without it.
-func _profile() -> void:
-	var vp := get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(vp, true)
-	var e := world.env
-	var kinds := {}
-	for n in world.find_children("*", "MultiMeshInstance3D", true, false):
-		var k: String = n.get_meta("kind", "other")
-		if not k in kinds:
-			kinds[k] = []
-		kinds[k].append(n)
-	var decals := world.find_children("*", "Decal", true, false)
-	var show := func(list: Array, on: bool) -> void:
-		for n in list:
-			n.visible = on
-	var tests := [["everything", func(_on: bool) -> void: pass],
-		["volumetric fog", func(on: bool) -> void: e.volumetric_fog_enabled = on],
-		["ssao", func(on: bool) -> void: e.ssao_enabled = on],
-		["glow", func(on: bool) -> void: e.glow_enabled = on],
-		["taa", func(on: bool) -> void: get_viewport().use_taa = on],
-		["sun shadows", func(on: bool) -> void: world.sun.shadow_enabled = on],
-		["boot prints", func(on: bool) -> void: show.call(decals, on)],
-		["lens effect", func(on: bool) -> void: post_rect.visible = on]]
-	for k in kinds:
-		tests.append([k, func(on: bool) -> void: show.call(kinds[k], on)])
-	if args.profile == "2":  # what is left once the soft shading is off, and cheaper kinds of soft shading
-		var ground := world.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.has_meta("ground"))
-		var plain := StandardMaterial3D.new()
-		plain.albedo_color = Color(0.5, 0.36, 0.25)
-		var ssao := func(q: int, half: bool, on: bool) -> void:
-			e.ssao_enabled = not on
-			RenderingServer.environment_set_ssao_quality(q, half, 0.5, 2, 50, 300)
-		tests = [["shading", func(_on: bool) -> void: pass],
-			["shading + ground", func(on: bool) -> void: show.call(ground, on)],
-			["shading + ground detail", func(on: bool) -> void:
-				for n in ground:
-					n.material_override = null if on else plain],
-			["shading + haze", func(on: bool) -> void: e.volumetric_fog_enabled = on],
-			["shading + sky", func(on: bool) -> void: e.background_mode = Environment.BG_SKY if on else Environment.BG_COLOR],
-			["shading + soft shadows", func(on: bool) -> void: RenderingServer.directional_soft_shadow_filter_set_quality(3 if on else 0)],
-			["shading + auto exposure", func(on: bool) -> void: world.cam_attr.auto_exposure_enabled = on],
-			["shading + half the pixels", func(on: bool) -> void: get_viewport().scaling_3d_scale = 1.0 if on else 0.7],
-			["(low half-size)", func(on: bool) -> void: ssao.call(1, true, on)],
-			["(very low half-size)", func(on: bool) -> void: ssao.call(0, true, on)],
-			["(medium half-size)", func(on: bool) -> void: ssao.call(2, true, on)],
-			["(medium full-size)", func(on: bool) -> void: ssao.call(2, false, on)]]
-		e.ssao_enabled = false
-	print("PROFILE at ", get_viewport().get_visible_rect().size, " window ", get_window().size, " screen scale ", DisplayServer.screen_get_scale())
-	fade = 1
-	_jump(60, 1, 10, -4)
-	await _frames(90)
-	for t in tests:
-		t[1].call(false)
-		await _frames(12)
-		var gpu := 0.0
-		var cpu := 0.0
-		for i in 30:
-			await get_tree().process_frame
-			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 30.0
-			cpu += (RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()) / 30.0
-		print("PROFILE without %-26s gpu %.1f ms  cpu %.1f ms" % [t[0], gpu, cpu])
-		t[1].call(true)
-		await _frames(4)
+	await _wait(8.0)
+	choose(1)
+	await _wait(4.5)
+	rise()
+	await _wait(2.5)
+	go_map()
+	await _wait(2.0)
+	enter("fl")
+	await _wait(3.5)
+	go_map()
+	await _wait(1.6)
+	enter("ca")
+	await _wait(3.5)
 
 
 func _bench() -> void:
-	fade = 1
-	await _frames(60)
-	for q in [["start", 0.0, 0.3, -8.0], ["mid", 60.0, 1.0, 10.0], ["wash", 125.0, 2.0, -30.0]]:
-		_jump(q[1], q[2], q[3], -4)
-		await _frames(30)
+	for q in [["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["tx", "area"], ["ca", "area"], ["fl", "area"]]:
+		if q[1] == "ground":
+			_stand(q[0], -8, -3, -80, -3)
+		else:
+			enter(q[0])
+			map_zoom = 1.0
+		await _frames(50)
 		var a := Time.get_ticks_usec()
 		var worst := 0
 		var last := a
@@ -645,101 +1023,123 @@ func _bench() -> void:
 			var n := Time.get_ticks_usec()
 			worst = maxi(worst, n - last)
 			last = n
-		print("BENCH %s fps=%.1f worst_ms=%.1f draws=%d tris=%d" % [q[0], 240.0 / ((last - a) / 1e6), worst / 1000.0,
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		print("BENCH %s %s fps=%.1f worst_ms=%.1f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
 
 
-## Plays the whole walk by steering toward each marker, and checks the rules on the way.
+## Goes through every view and control the way a player would. The rules themselves are tested in border_test.gd.
 func _selftest() -> void:
 	var bad: Array[String] = []
 	var check := func(ok: bool, what: String) -> void:
 		print("PASS " if ok else "FAIL ", what)
 		if not ok:
 			bad.append(what)
-	check.call(not near_spot(), "no prompt at the start")
-	# push into the fence for 12 seconds
-	yaw = deg_to_rad(-90)
-	auto_move = Vector2(0, 1)
-	for i in 240:
-		_process(0.05)
-	check.call(pos.x <= world.line(-pos.z).y - 0.47, "the fence stops you")
-	# into the SUV
-	_jump(13, 0, 90, 0)
-	auto_move = Vector2(0, 1)
-	for i in 300:
-		_process(0.05)
-	check.call(absf(pos.x - world.data.suv[0]) > 1.0 or absf(pos.z - world.data.suv[2]) > 2.0, "the SUV stops you")
-	restart()
-	for k in 3:
-		var t := 0
-		while not near_spot() and t < 4000:
-			var a: Vector3 = spots[k].at
-			var goal := Vector2(a.x, a.z)
-			# keep to the road until the marker is close
-			if Vector2(pos.x, pos.z).distance_to(goal) > 14:
-				goal = Vector2(world.line(-pos.z + 6).x + 1.2, pos.z - 6)
-			yaw = atan2(-(goal.x - pos.x), -(goal.y - pos.z))
-			auto_move = Vector2(0, 1)
-			_process(0.05)
-			t += 1
-		check.call(near_spot(), "reached marker %d after %d s" % [k + 1, t / 20])
-		var at := pos
-		use()
-		check.call(inspecting, "inspecting marker %d" % (k + 1))
-		auto_move = Vector2.ZERO
-		for i in 190:
-			_process(0.05)
-		check.call(not inspecting and Vector2(at.x - pos.x, at.z - pos.z).length() < 4.0, "back in control after marker %d" % (k + 1))
-	check.call(done, "the walk finishes")
-	for i in 260:
-		auto_move = Vector2.ZERO
-		_process(0.05)
-	check.call(hud.finished(), "the closing card shows")
-	restart()
-	check.call(spot_i == 0 and not done and not hud.finished(), "restart clears everything")
-	# the two agents
 	var run := func(n: int) -> void:
 		for i in n:
 			_process(0.05)
-	var far := func(p: Person, at: Vector3) -> float:
-		return Vector2(p.position.x - at.x, p.position.z - at.z).length()
-	yaw = -0.1
-	auto_move = Vector2(0, 1)
-	run.call(300)
-	auto_move = Vector2.ZERO
-	run.call(120)
-	for p in crew.agents:
-		check.call(far.call(p, pos) < 5.0, "%s keeps up (%.1f m away)" % [p.who, far.call(p, pos)])
-	check.call(far.call(crew.agents[0], crew.agents[1].position) > 0.5, "they do not stand inside each other")
-	wheel_who = crew.agents[1]
-	wheel_at = pos + Vector3(-5, 0, -7)
+	for l in lines:
+		if not lines[l].stream:
+			check.call(false, "voice for " + l)
+	for k: String in Border.KINDS:  # nobody may be left without words
+		for look_: String in {"family": ["mother"], "asylum": ["elder", "youth"], "worker": ["worker"], "visitor": ["youth", "elder", "mother"]}[k]:
+			for end in ["0", "ask_y", "ask_n"]:
+				check.call("%s_%s_%s" % [k, look_, end] in lines, "%s %s has the line %s" % [k, look_, end])
+	run.call(20)
+	check.call(mode == "map" and desk.map.visible and world.get_parent() == null, "you start on the map")
+	for k: String in Border.AREAS:
+		var others := Border.AREAS.filter(func(o: String) -> bool: return o != k)
+		enter(k)
+		run.call(40)
+		check.call(mode == "area" and not zooming and folk.people.size() >= 4, "%s: zoomed in, %d people" % [k, folk.people.size()])
+		var g: Border.Agent = sim.areas[k].agents[0]
+		check.call(folk.body_of(g).position.distance_to(world.at(g.pos.x, g.pos.y)) < 0.5, "%s: bodies are where the border says" % k)
+		var before: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
+		land(Vector2(-7.5, 3))
+		run.call(1200)
+		var now: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
+		check.call(now > before, "%s: the other two kept working (%d more people)" % [k, now - before])
+		# walk into the fence
+		pos = world.at(-3, -14)
+		yaw = -PI / 2
+		auto_move = Vector2(0, 1)
+		run.call(140)
+		check.call(world.uv(pos).x < -0.4, "%s: the fence stops you" % k)
+		# out through the open gate
+		pos = world.at(-1.4, 0)
+		run.call(60)
+		check.call(world.uv(pos).x > 1.0, "%s: the open gate lets you through" % k)
+		auto_move = Vector2.ZERO
+		rise()
+		run.call(20)
+		check.call(mode == "area" and sim.player_area == "" and not you.visible, "%s: back up" % k)
+		go_map()
+		run.call(30)
+		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
+	# orders by wheel and from above
+	enter("tx")
+	run.call(40)
+	land(Vector2(-8, 4))
 	wheel = true
-	wheel_pick = Vector2.from_angle(TAU / 5 - PI / 2) * 100
+	wheel_who = null
+	wheel_at = Vector2(-10, -6)
+	wheel_pick = Vector2.from_angle(TAU * 4 / 6 - PI / 2) * 100
 	close_wheel()
-	run.call(260)
-	check.call(crew.job["bell"] == "search" and crew.told["bell"] and far.call(crew.agents[1], wheel_at) < 1.3, "Bell searches where you point and reports")
-	check.call(crew.job["ortiz"] == "follow", "an order to Bell leaves Ortiz with you")
-	crew.order("hold", null, Vector3.ZERO)
-	run.call(60)
-	var stood: Vector3 = crew.agents[0].position
-	auto_move = Vector2(0, 1)
-	run.call(300)
-	auto_move = Vector2.ZERO
-	check.call(far.call(crew.agents[0], stood) < 1.0 and far.call(crew.agents[0], pos) > 12.0, "they wait when told to")
-	crew.order("follow", null, Vector3.ZERO)
-	run.call(400)
-	for p in crew.agents:
-		check.call(far.call(p, pos) < 5.0, "%s comes back (%.1f m away)" % [p.who, far.call(p, pos)])
-	crew.order("truck", null, Vector3.ZERO)
 	run.call(900)
-	for p in crew.agents:
-		check.call(far.call(p, Vector3(world.data.suv[0], 0, world.data.suv[2])) < 4.0, "%s gets back to the truck" % p.who)
-	restart()
-	auto_move = Vector2.ZERO
+	check.call(sim.areas.tx.agents.all(func(g: Border.Agent) -> bool: return g.pos.distance_to(Vector2(-10, -6)) < 4), "the wheel sends everyone to a spot")
+	check.call(sim.areas.ca.agents.all(func(g: Border.Agent) -> bool: return g.order == "auto"), "California keeps its own orders")
+	rise()
+	desk.picked = null
+	desk.give("auto")
+	run.call(200)
+	check.call(sim.areas.tx.agents.any(func(g: Border.Agent) -> bool: return g.task == "gate"), "they go back to work from above")
+	# talk to the next person in line and decide
+	var tries := 0
+	while sim.areas.tx.line().filter(func(g: Border.Group) -> bool: return g.state == "line").is_empty() and tries < 40:
+		run.call(40)
+		tries += 1
+	var g: Border.Group = sim.areas.tx.line().filter(func(q: Border.Group) -> bool: return q.state == "line")[0]
+	land(g.pos + Vector2(0, 1.6))
+	yaw = 0
+	g.talking = true  # hold them there while the camera comes down
+	run.call(25)
+	pos = world.at(g.pos.x, g.pos.y - 1.5)
+	run.call(2)
+	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
+	look = Vector2(yaw, pitch)
+	look_v = Vector2.ZERO
+	run.call(1)
+	check.call(can_use() == "Talk to them", "you can talk to someone in line")
+	use()
+	run.call(20)
+	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
+	choose(4)
+	run.call(80)
+	check.call(g.asked, "you can ask for papers")
+	choose(1)
+	run.call(120)
+	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
+	# the news in person
+	rise()
+	sim.areas.fl.press_wait = 0
+	sim.set_rule("family", "back")
+	sim.answer("fl", "none")
+	sim.areas.fl.press_wait = 0
+	sim._call_press(sim.areas.fl, "turned")
+	run.call(900)
+	meet_press("fl")
+	run.call(25)
+	check.call(here == "fl" and can_use() == "Answer the news", "you can meet the news crew (%s)" % can_use())
+	use()
+	choose(2)
+	run.call(160)
+	check.call(sim.areas.fl.press == null and sim.rules.family == "process", "your answer changes the rule")
 	hud.menu(true)
-	var c := clock
-	_process(0.05)
-	check.call(clock == c, "the menu pauses the walk")
+	var c := sim.clock
+	run.call(5)
+	check.call(sim.clock == c, "the menu pauses everything")
 	hud.menu(false)
+	restart()
+	run.call(30)
+	check.call(mode == "map" and sim.clock < 5, "a new shift starts over")
 	print("SELFTEST ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 	get_tree().quit(0 if bad.is_empty() else 1)

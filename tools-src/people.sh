@@ -7,6 +7,8 @@ b() {
 if [ "$1" != moves ]; then
 	b you ortiz bell mother child &
 	b worker youth elder reporter camera &
+	b cole mother2 mother3 child2 child3 youth2 &
+	b youth3 elder2 elder3 worker2 worker3 &
 fi
 if [ "$1" != bodies ]; then
 	b moves:idle,idle_f,look,nervous,nervous_f,walk,walk_f,jog,jog_f &

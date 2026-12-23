@@ -1,14 +1,18 @@
-"""Builds the landscape: heights, masks and plant positions. Run: python world.py <walk/data dir>
+"""Builds the landscape of one area: heights, masks and plant positions. Run: python world.py <walk/data dir> <ca|tx|fl>
 
 Coordinates: x is right, s is distance ahead of the start. In Godot, z = -s.
 """
 import json
+import os
 import sys
 
 import numpy as np
 
-out = sys.argv[1]
-R = np.random.default_rng(7)
+AREA = sys.argv[2]
+out = f"{sys.argv[1]}/{AREA}"
+os.makedirs(out, exist_ok=True)
+GATE = 60.0  # how far along the crossing is
+R = np.random.default_rng({"tx": 7, "ca": 11, "fl": 15}[AREA])
 LAT = R.random((512, 512))
 
 
@@ -46,13 +50,43 @@ def fence_x(s):
     return road_x(s) + 9.5 + 1.5 * np.sin(s / 48) - sm(300, 500, s) * 2
 
 
+def pad(x, s):
+    """1 on the level ground of the crossing, 0 away from it."""
+    u, v = x - fence_x(s), s - GATE
+    return sm(-34, -24, u) * (1 - sm(34, 62, u)) * sm(-24, -13, v) * (1 - sm(19, 31, v))
+
+
 def height(x, s):
+    h = land(x, s)
+    level = {"tx": 0.55, "ca": 0.6, "fl": 0.0}[AREA]
+    k = pad(x, s)
+    return h * (1 - k) + (level + 0.02 * (fbm(x / 1.7, s / 1.7, 3) - 0.45)) * k
+
+
+def land(x, s):
+    if AREA == "fl":  # reclaimed harbor land: flat, with a quay wall past the fence
+        d, fd = x - road_x(s), x - fence_x(s)
+        lawn = sm(13, 30, -d) * (0.5 * fbm(x / 22, s / 22, 3) + 0.10 * (fbm(x / 2.5, s / 2.5, 3) - 0.45))
+        return lawn - sm(35.6, 36.4, fd) * 7.0
+    h = hills(x, s)
+    if AREA == "ca":  # the land breaks off to a beach and the ocean on the left
+        e = x - road_x(s) + 40 + 9 * np.sin(s / 41) + 16 * (fbm(x / 31, s / 31, 3) - 0.5)
+        keep = sm(-26, 0, e)
+        beach = -15.2 + 4.2 * sm(-75, -22, e) + 0.5 * fbm(x / 12, s / 12, 3)
+        h = h * keep + beach * (1 - keep)
+    return h
+
+
+def hills(x, s):
     d = x - road_x(s)
     fd = x - fence_x(s)
     base = 0.9 * np.sin(s / 58) + sm(230, 620, s) * 26 + 1.2 * np.sin(s / 33 + 2) * sm(10, 60, s)
-    base = base - 2.3 * np.exp(-(((s - 152 - 0.25 * d) / 9.0) ** 2))  # the wash
+    base = base - 2.3 * np.exp(-(((s - 152 - 0.25 * d) / 9.0) ** 2))  # a dry wash
+    if AREA == "ca":
+        base = base - sm(230, 620, s) * 18
     left, right = np.clip(-d - 7, 0, None), np.clip(fd - 3, 0, None)
-    hill = sm(0, 95, left) * (9 + 13 * fbm(x / 90, s / 90, 4)) + left * 0.012 - sm(0, 120, right) * 4 + sm(120, 420, right) * 20 * fbm(x / 140, s / 140, 4)
+    up = 0.35 if AREA == "ca" else 1.0
+    hill = up * sm(0, 95, left) * (9 + 13 * fbm(x / 90, s / 90, 4)) + left * 0.012 - sm(0, 120, right) * 4 + sm(120, 420, right) * 20 * fbm(x / 140, s / 140, 4)
     rough = sm(2.6, 14, np.abs(d)) * (fbm(x / 9, s / 9, 4) - 0.45) * 1.1 + sm(2, 5, np.abs(d)) * (fbm(x / 1.7, s / 1.7, 3) - 0.45) * 0.22
     rough = rough * (1 - 0.75 * np.exp(-((fd / 2.2) ** 2)))
     ad = np.abs(d)
@@ -78,7 +112,7 @@ def grid(name, x0, x1, s0, s1, st, sink=None):
     return dict(x0=x0, s0=s0, step=st, nx=len(xs), ns=len(ss))
 
 
-near = (-36, 44, -24, 232)
+near = (-44, 72, -24, 232)
 meta = dict(near=grid("near", *near, 0.4), far=grid("far", -440, 360, -240, 860, 4, near))
 
 A = np.linspace(0, 2 * np.pi, 721)[:-1]
@@ -87,10 +121,14 @@ for r, h in ((1500, 95), (2600, 230), (4200, 420)):
     p = np.stack([np.cos(A), np.sin(A)], -1) * r / 900
     soft = fbm(p[:, 0] + r, p[:, 1] + r, 4)
     prof = h * (0.35 + 1.5 * np.clip(soft - 0.30, 0, None) + 0.22 * fbm(p[:, 0] * 3 + r, p[:, 1] * 3, 5, True))
+    if AREA == "ca":  # open ocean to the left, hills to the right
+        prof = prof * (0.04 + 0.75 * sm(-0.35, 0.35, np.sin(A)))
+    if AREA == "fl":
+        prof = prof * 0.0 + 6 * (np.sin(A) < 0.1)
     meta["rings"].append(dict(r=r, h=[round(float(v), 1) for v in prof]))
 
 pts = []
-KEEP = [(-9.5, 13, 5.0), (10, 138, 4.5)]  # clearings: the parked SUV, and the find in the wash
+PARK = (-13.2, 50.0)  # the parked SUV: distance from fence, distance ahead
 
 
 def h1(x, s):
@@ -101,6 +139,12 @@ def put(kind, x, s, sc, sinkd=0.0):
     pts.append([kind, round(float(x), 2), round(h1(x, s) - sinkd, 3), round(float(-s), 2), round(float(R.random() * 6.283), 2), round(float(sc), 2)])
 
 
+def busy(x, s):
+    """Places people use: the crossing, and the way up to it."""
+    u, v = x - float(fence_x(s)), s - GATE
+    return (-23 < u < 27 and -13 < v < 20) or (0 < u < 60 and -13 < v < 8) or (-2.9 < u < 0 and -24 < v < 44) or (-11.5 < u < -7.5 and -60 < v < 75)
+
+
 def scatter(kinds, n, xr, sr, m, sc, clump=0.0, sinkd=0.05, fm=0.8):
     c = t = 0
     while c < n and t < n * 30:
@@ -109,7 +153,7 @@ def scatter(kinds, n, xr, sr, m, sc, clump=0.0, sinkd=0.05, fm=0.8):
         x = float(road_x(s)) + R.uniform(*xr)
         if abs(x - road_x(s)) < m or abs(x - fence_x(s)) < fm:
             continue
-        if any((x - a) ** 2 + (s - b) ** 2 < q * q for a, b, q in KEEP):
+        if busy(x, s) or (AREA == "ca" and h1(x, s) < -9):
             continue
         if clump and vn(np.array(x / 7 + 50), np.array(s / 7 + 9)) < clump + 0.18 * (R.random() - 0.5):
             continue
@@ -118,37 +162,55 @@ def scatter(kinds, n, xr, sr, m, sc, clump=0.0, sinkd=0.05, fm=0.8):
 
 
 sr = (-20, 240)
-scatter(["rooibos_a", "rooibos_b", "rooibos_c", "rooibos_d"], 1500, (-46, 40), sr, 3.4, (0.9, 2.0), 0.42)
-scatter(["lucida_c", "lucida_d", "lucida_e", "lucida_f"], 330, (-60, 44), sr, 5, (0.8, 1.35), 0.45)
-scatter(["othonna_d", "othonna_e", "othonna_f"], 260, (-60, 44), sr, 5, (0.8, 1.4), 0.4)
-scatter(["burchellii_small", "burchellii_medium"], 62, (-75, -8), sr, 8, (0.7, 1.15), 0, 0.1)
-scatter(["burchellii_small"], 16, (17, 48), sr, 8, (0.7, 1.1), 0, 0.1)
-scatter(["grass_c", "grass_d", "grass_e"], 6500, (-30, 20), sr, 2.7, (1.0, 2.2), 0.47, 0.02, 0.3)
-scatter(["grass_c", "grass_d", "grass_e"], 4200, (-7, 9.3), sr, 2.4, (0.9, 2.0), 0.40, 0.02, 0.2)
-scatter(["rooibos_a", "rooibos_b", "rooibos_c"], 260, (3.6, 8.8), sr, 3.4, (0.9, 2.1), 0.3, 0.05, 0.5)
-scatter(["lucida_e", "lucida_f", "othonna_f"], 70, (4.2, 8.4), sr, 4.2, (0.8, 1.3), 0, 0.05, 0.8)
-scatter(["rock_a", "rock_b", "rock_c"], 600, (-34, 26), sr, 2.7, (0.6, 1.7), 0, 0.04, 0.4)
-scatter(["stone_a", "stone_b", "stone_c", "stone_d"], 5200, (-9, 9.2), sr, 0.35, (0.35, 1.3), 0, 0.008, 0.2)
-scatter(["stone_a", "stone_b", "stone_c"], 2600, (-3.2, 3.2), sr, 1.15, (0.3, 0.9), 0, 0.006, 0.2)
-scatter(["boulder_5", "boulder_6"], 95, (-42, 26), sr, 4.2, (0.6, 1.5), 0, 0.15, 1.2)
-scatter(["boulder_3", "boulder_2"], 30, (-60, -9), sr, 9, (0.7, 1.4), 0, 0.3, 1.2)
-scatter(["saguaro_a", "saguaro_b", "saguaro_c"], 34, (-85, -12), (5, 260), 12, (0.75, 1.2), 0, 0.1)
-scatter(["saguaro_a", "saguaro_b"], 10, (22, 80), (20, 260), 12, (0.8, 1.1), 0, 0.1)
-scatter(["cholla_a", "cholla_b"], 80, (-34, 24), sr, 4.6, (0.8, 1.35), 0, 0.04, 1.2)
-scatter(["pear_a", "pear_b"], 75, (-26, 24), sr, 4.0, (0.8, 1.4), 0, 0.03, 1.0)
-scatter(["branch_a", "branch_b", "branch_c"], 110, (-22, 9), sr, 3.2, (0.6, 1.3), 0, -0.03, 0.6)
-# far hills, simple versions only
-scatter(["lucida_e", "othonna_e", "rooibos_a"], 2600, (-190, 150), (240, 620), 6, (1.2, 2.6), 0.35)
-scatter(["burchellii_small"], 240, (-200, 150), (240, 620), 9, (0.7, 1.4))
-scatter(["saguaro_a", "saguaro_b", "saguaro_c"], 60, (-200, 150), (240, 600), 12, (0.8, 1.2))
-scatter(["lucida_e", "rooibos_a"], 900, (-190, -60), (-60, 240), 6, (1.3, 2.4), 0.35)
-# placed by hand for the opening view: kind, distance from road, distance ahead, scale
-for k, dx, s, sc in [
-    ("saguaro_a", -12, 38, 1.05), ("cholla_a", -6.4, 21, 1.35), ("pear_a", 5.6, 7.0, 1.3), ("pear_b", 6.4, 5.2, 1.0),
-    ("boulder_5", 6.3, 8.6, 1.2), ("boulder_6", -5.2, 6.5, 1.5), ("lucida_d", 6.9, 17, 1.0), ("rooibos_a", 5.4, 13, 1.8),
-    ("boulder_3", -16, 27, 1.0),
-]:
-    put(k, float(road_x(s)) + dx, s, sc, 0.06)
+if AREA == "tx":
+    scatter(["rooibos_a", "rooibos_b", "rooibos_c", "rooibos_d"], 1500, (-46, 40), sr, 3.4, (0.9, 2.0), 0.42)
+    scatter(["lucida_c", "lucida_d", "lucida_e", "lucida_f"], 330, (-60, 44), sr, 5, (0.8, 1.35), 0.45)
+    scatter(["othonna_d", "othonna_e", "othonna_f"], 260, (-60, 44), sr, 5, (0.8, 1.4), 0.4)
+    scatter(["burchellii_small", "burchellii_medium"], 62, (-75, -8), sr, 8, (0.7, 1.15), 0, 0.1)
+    scatter(["burchellii_small"], 16, (17, 48), sr, 8, (0.7, 1.1), 0, 0.1)
+    scatter(["grass_c", "grass_d", "grass_e"], 6500, (-30, 20), sr, 2.7, (1.0, 2.2), 0.47, 0.02, 0.3)
+    scatter(["grass_c", "grass_d", "grass_e"], 4200, (-7, 9.3), sr, 2.4, (0.9, 2.0), 0.40, 0.02, 0.2)
+    scatter(["rooibos_a", "rooibos_b", "rooibos_c"], 260, (3.6, 8.8), sr, 3.4, (0.9, 2.1), 0.3, 0.05, 0.5)
+    scatter(["lucida_e", "lucida_f", "othonna_f"], 70, (4.2, 8.4), sr, 4.2, (0.8, 1.3), 0, 0.05, 0.8)
+    scatter(["rock_a", "rock_b", "rock_c"], 600, (-34, 26), sr, 2.7, (0.6, 1.7), 0, 0.04, 0.4)
+    scatter(["stone_a", "stone_b", "stone_c", "stone_d"], 5200, (-9, 9.2), sr, 0.35, (0.35, 1.3), 0, 0.008, 0.2)
+    scatter(["stone_a", "stone_b", "stone_c"], 2600, (-3.2, 3.2), sr, 1.15, (0.3, 0.9), 0, 0.006, 0.2)
+    scatter(["boulder_5", "boulder_6"], 95, (-42, 26), sr, 4.2, (0.6, 1.5), 0, 0.15, 1.2)
+    scatter(["boulder_3", "boulder_2"], 30, (-60, -9), sr, 9, (0.7, 1.4), 0, 0.3, 1.2)
+    scatter(["saguaro_a", "saguaro_b", "saguaro_c"], 34, (-85, -12), (5, 260), 12, (0.75, 1.2), 0, 0.1)
+    scatter(["saguaro_a", "saguaro_b"], 10, (22, 80), (20, 260), 12, (0.8, 1.1), 0, 0.1)
+    scatter(["cholla_a", "cholla_b"], 80, (-34, 24), sr, 4.6, (0.8, 1.35), 0, 0.04, 1.2)
+    scatter(["pear_a", "pear_b"], 75, (-26, 24), sr, 4.0, (0.8, 1.4), 0, 0.03, 1.0)
+    scatter(["branch_a", "branch_b", "branch_c"], 110, (-22, 9), sr, 3.2, (0.6, 1.3), 0, -0.03, 0.6)
+    # far hills, simple versions only
+    scatter(["lucida_e", "othonna_e", "rooibos_a"], 2600, (-190, 150), (240, 620), 6, (1.2, 2.6), 0.35)
+    scatter(["burchellii_small"], 240, (-200, 150), (240, 620), 9, (0.7, 1.4))
+    scatter(["saguaro_a", "saguaro_b", "saguaro_c"], 60, (-200, 150), (240, 600), 12, (0.8, 1.2))
+    scatter(["lucida_e", "rooibos_a"], 900, (-190, -60), (-60, 240), 6, (1.3, 2.4), 0.35)
+elif AREA == "ca":
+    scatter(["lucida_c", "lucida_d", "lucida_e", "lucida_f"], 620, (-60, 44), sr, 4, (0.7, 1.3), 0.42)
+    scatter(["othonna_d", "othonna_e", "othonna_f"], 700, (-60, 44), sr, 4, (0.8, 1.5), 0.4)
+    scatter(["burchellii_small", "burchellii_medium"], 90, (-60, 44), sr, 7, (0.7, 1.1), 0, 0.1)
+    scatter(["grass_c", "grass_d", "grass_e"], 9500, (-40, 24), sr, 2.7, (1.0, 2.4), 0.42, 0.02, 0.3)
+    scatter(["rock_a", "rock_b", "rock_c"], 420, (-50, 30), sr, 2.7, (0.6, 1.9), 0, 0.04, 0.4)
+    scatter(["stone_a", "stone_b", "stone_c", "stone_d"], 3000, (-9, 9.2), sr, 0.35, (0.35, 1.2), 0, 0.008, 0.2)
+    scatter(["boulder_5", "boulder_6", "boulder_3"], 90, (-60, 30), sr, 4.2, (0.6, 1.6), 0, 0.15, 1.2)
+    scatter(["pear_a", "pear_b"], 45, (-30, 26), sr, 4.0, (0.8, 1.4), 0, 0.03, 1.0)
+    scatter(["palm_a", "palm_b"], 34, (-36, -9), sr, 5, (0.8, 1.2), 0, 0.1)
+    scatter(["palm_a", "palm_b"], 26, (18, 90), (-20, 260), 5, (0.8, 1.2), 0, 0.1)
+    scatter(["lucida_e", "othonna_e"], 2600, (-60, 260), (240, 620), 6, (1.2, 2.6), 0.35)
+    scatter(["burchellii_small"], 260, (-50, 260), (240, 620), 9, (0.7, 1.4))
+    scatter(["lucida_e", "othonna_e"], 900, (44, 170), (-60, 240), 6, (1.3, 2.4), 0.35)
+else:
+    lawn = (-75, -15)
+    scatter(["grass_c", "grass_d", "grass_e"], 9000, (-40, -14), sr, 14, (0.9, 1.7), 0.30, 0.02)
+    scatter(["lucida_c", "lucida_d", "lucida_e", "lucida_f"], 260, lawn, sr, 16, (0.8, 1.4), 0.4)
+    scatter(["burchellii_small", "burchellii_medium"], 60, lawn, sr, 17, (0.8, 1.2), 0, 0.1)
+    scatter(["palm_a", "palm_b"], 60, lawn, (-20, 260), 15, (0.85, 1.25), 0, 0.1)
+    for k, q in enumerate(range(-16, 236, 13)):  # a row of palms along the harbor road
+        if not 44 < q < 82:
+            put(["palm_a", "palm_b"][k % 2], float(road_x(q)) - 6.5, q, 1.0 + 0.1 * (k % 3), 0.1)
+    scatter(["palm_a", "palm_b", "lucida_e"], 700, (-300, -75), (-60, 620), 9, (0.9, 1.5), 0.3)
 
 # fence panels, 2.5 m each, laid end to end along the curve
 pan, s = [], -150.0
@@ -157,35 +219,17 @@ while s < 640:
     L = (1 + dx * dx) ** 0.5
     mid = s + 1.25 / L
     xm = float(fence_x(mid))
-    pan.append([round(xm, 3), round(h1(xm, mid), 3), round(-mid, 3), round(float(np.arctan2(-dx, 1)), 4)])
+    if abs(mid - GATE) > 4.7:  # the gate goes here
+        pan.append([round(xm, 3), round(h1(xm, mid), 3), round(-mid, 3), round(float(np.arctan2(-dx, 1)), 4)])
     s += 2.5 / L
 
-# boot prints follow the road edge, then turn to the fence in the wash
-END = 141.0
-
-
-def print_x(s):
-    side = 1.75 + 0.35 * np.sin(s / 11)
-    turn = sm(END - 16, END, s)
-    return float(road_x(s) + side * (1 - turn) + turn * (fence_x(s) - road_x(s) - 1.0))
-
-
-steps, s, foot = [], 2.0, 0
-while s < END:
-    dx = (print_x(s + 0.2) - print_x(s - 0.2)) / 0.4
-    a = float(np.arctan2(-dx, 1))  # heading, as a Godot y rotation
-    o = 0.10 if foot else -0.10
-    steps.append([round(print_x(s) + o * np.cos(a), 3), round(-s + -o * np.sin(a), 3), round(a + (-0.1 if foot else 0.1) + R.normal(0, 0.05), 3), foot])
-    foot ^= 1
-    s += (0.74 + R.normal(0, 0.03)) / (1 + dx * dx) ** 0.5
-
-tw = [[float(road_x(q)) + ox, h1(float(road_x(q)) + ox, q), -q] for q, ox in ((95.0, -46), (330.0, -60))]
+tw = [[float(road_x(q)) + ox, h1(float(road_x(q)) + ox, q), -q] for q, ox in ({"tx": ((95.0, -46), (330.0, -60)), "ca": ((104.0, -24), (330.0, 40)), "fl": ((112.0, -30),)}[AREA])]
+px = float(fence_x(PARK[1])) + PARK[0]
 meta.update(
-    points=pts, panels=pan, steps=steps, towers=tw,
+    points=pts, panels=pan, gate=GATE, towers=tw,
     path=[[round(float(q), 2), round(float(road_x(q)), 3), round(float(fence_x(q)), 3)] for q in np.arange(-30, 240, 1.0)],
-    suv=[-9.5, min(h1(a, b) for a in (-10.4, -8.6) for b in (11.5, 14.5)), -13.0],
-    find=[float(fence_x(END)) - 1.0, h1(float(fence_x(END)) - 1.0, END), -END],
+    suv=[px, h1(px, PARK[1]), -PARK[1]],
 )
 json.dump(meta, open(f"{out}/world.json", "w"), separators=(",", ":"))
 q = np.arange(0, 220.0)
-print(len(pts), "things", len(pan), "panels", len(steps), "prints; steepest road step per meter", np.abs(np.diff(height(road_x(q), q))).max().round(3))
+print(len(pts), "things", len(pan), "panels; steepest road step per meter", np.abs(np.diff(height(road_x(q), q))).max().round(3))

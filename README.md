@@ -1,20 +1,40 @@
 # Border Command
 
-Two tests of the game described in the Border Command PRD.
+You run the border in three places at once: California, Texas and Florida.
+People keep arriving, your agents handle them by your rules, and you can step in anywhere.
 
-- `preview/`: the ten-minute browser version of the command game (plain files, no build step).
-- `walk/`: a first-person bodycam walk along the fence, in Godot 4.8.
+- `walk/`: the game, in Godot 4.8.
+- `preview/`: an earlier ten-minute browser version of the command game (plain files, no build step).
 
-## The walk
+## The game
 
-Controls: WASD to walk, Shift to jog, mouse to look, E to inspect, Esc for the menu (sway, camera effects, picture quality), F11 for full screen.
+All three areas run all the time, whether you look at them or not.
+One zoom goes from the national map, to an area from above, to your own eyes on the ground.
+The people you see are the same in every view.
+
+You set the rules for families, asylum claims, workers and visitors: let in, process, or turn back.
+Agents check papers, patrol the fence, chase whoever goes around it and bring water, without being told.
+You can give one agent or a whole area an order, talk to anyone in line, and decide for them yourself.
+When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
+Public trust and Washington's trust move with what happens.
+
+| Where | Controls |
+|---|---|
+| Map | Click an area or scroll in on it |
+| Area | Scroll zooms (all the way in to stand there), WASD moves, right-drag turns, click an agent to pick them, 1-5 give orders, G opens or closes the gate, Space pauses |
+| On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, scroll out or Tab to go back up |
+| Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
+
+`border.gd` is the whole simulation and knows nothing about the screen.
+`folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 The scene is generated.
 The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `walk/tex` and `walk/audio`:
 
 | Script | Makes |
 |---|---|
-| `world.py` | Ground heights, plant positions, fence line, boot prints |
+| `world.py` | Ground heights, plant positions and fence line, once per area (`ca`, `tx`, `fl`) |
+| `build_site.py` (Blender) | Gatehouse, gate, tent, water stand, palms, ferry, harbor and the two extra skies |
 | `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds |
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
@@ -27,24 +47,21 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 
 Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; neither is in git.
 
-Checks: `godot --headless --path walk -- --selftest` plays the whole walk and checks the rules.
-`BorderCommandWalk.exe -- --bench` prints the frame rate at three places.
+Checks:
 
-## Controls of the walk
-
-WASD walks, Shift jogs, the mouse looks, E inspects or talks, Esc pauses.
-Hold Q for the order wheel, move the mouse to a slice and let go.
-Look at one agent first to order only that one.
+- `tools-src/border_test.sh` tests the rules of the border.
+- `godot --headless --path walk -- --selftest` goes through every view and control.
+- `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground.
 
 ## License
 
 The code is under the MIT License (see `LICENSE`).
-The concept art is not: `preview/map.jpg`, the portraits `preview/vega.jpg`, `preview/dalton.jpg`, `preview/reyes.jpg` and `preview/hayes.jpg`, and `walk/tex/vega.jpg` are all rights reserved.
+The concept art is not: `preview/map.jpg`, the portraits `preview/vega.jpg`, `preview/dalton.jpg`, `preview/reyes.jpg` and `preview/hayes.jpg`, and the copies of all five in `walk/tex/` are all rights reserved.
 The font and the scans keep their own licenses, listed below.
 
 ## Credits
 
-Ground, rust, rock and plant scans and the sky are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
+Ground, rust, rock and plant scans and the skies are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
 The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
