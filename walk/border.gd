@@ -30,7 +30,6 @@ const RUN := 2.5
 ## how far an agent notices someone going around the gate: out along the fence, and while busy with something else
 const SIGHT := 14.0
 const BUSY_SIGHT := 8.0
-const SLIP := Vector2(0.3, 0.6)  # what each person who gets past the fence costs with the public and with Washington, on top of the rest
 const HOUR := 30.0 # seconds at normal speed
 const DAY := 24 * HOUR
 const DAWN := 7.0  # when a day's shift starts, and the last one ends
@@ -100,6 +99,8 @@ class Group:
 	var verdict := ""
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
+	var wave := false  # came with many others, see waves.gd
+	var by := "foot"  # how they arrive
 	var wet: Sea.Wet  # set when they came by sea
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
@@ -135,6 +136,7 @@ class Area:
 		return groups.filter(func(g: Group) -> bool: return g.state == "tent").size()
 
 
+var level: Dictionary  # how hard the game is: a row of Mode.LEVELS
 var areas := {}
 var rules := {"family": "process", "asylum": "process", "worker": "in", "visitor": "in"}
 var careful := false
@@ -153,6 +155,7 @@ var _led := {}  # what your decisions led to today
 var _left := 0.0
 var _id := 0
 var stakes: Stakes
+var waves: Waves
 var sea: Sea
 var trouble: Trouble
 var works: Works
@@ -166,9 +169,10 @@ var newsroom := Newsroom.new()
 signal happened(area: String, what: String, who: RefCounted)
 
 
-func _init(seed_ := 0) -> void:
+func _init(seed_ := 0, mode := Mode.FIRST) -> void:
+	level = Mode.of(mode)
 	weather = Weather.new(seed_)
-	works = Works.new()
+	works = Works.new(level)
 	cars = Cars.new(seed_)
 	patrol = Patrol.new()
 	for k in AREAS:
@@ -195,6 +199,7 @@ func _init(seed_ := 0) -> void:
 	_mark()
 	sea = Sea.new(seed_)
 	stakes = Stakes.new(seed_)
+	waves = Waves.new(seed_, level)
 	trouble = Trouble.new(seed_)
 	stakes.works = works
 	checks = Papers.new(seed_)
@@ -223,12 +228,13 @@ func _mark() -> void:
 
 
 func _day_over() -> void:
+	var came := waves.day_end(self)
 	var read := checks.day_end(self)
 	var books := stakes.day_end(self)
 	var led: Array = _led.values()
 	# the worst first, then what happened most
 	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
-	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": read}
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": read, "waves": came}
 	for k in AREAS:
 		report.count[k] = {}
 		for c in areas[k].count:
@@ -370,13 +376,14 @@ func _step(dt: float) -> void:
 			return
 	# feelings cool down when nothing happens
 	_mood((55.0 - public) * dt * 0.0002, (55.0 - washington) * dt * 0.0002)
+	waves.step(self, dt)
 	for k in AREAS:
 		var a: Area = areas[k]
 		var now := weather.line(k)
 		if ":" in now and now != _said.get(k, ""):  # only what changes something
 			_note(k, now + ".", 0)
 		_said[k] = now
-		a.next -= dt
+		a.next -= dt * Waves.QUIET
 		if a.next <= 0:
 			_arrive(a)
 			# Miami's people come off a ferry a few at a time, the others walk up one by one
@@ -423,7 +430,8 @@ func _draw() -> float:
 	return n - 0.24  # as it is under the rules you start with
 
 
-func _arrive(a: Area) -> void:
+## Someone comes. In a wave the plan already says who they are and whether they mean to go around: see Waves.Wave.who.
+func _arrive(a: Area, plan := {}) -> Group:
 	var w := []
 	for k in KINDS:
 		# word gets around: people come where they hear they will be let in
@@ -432,7 +440,9 @@ func _arrive(a: Area) -> void:
 	_id += 1
 	g.id = _id
 	g.place = _id
-	g.kind = KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
+	g.wave = not plan.is_empty()
+	g.by = plan.get("by", "foot")
+	g.kind = plan.kind if plan else KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
 	g.tale = a.rng.randi() % 2
 	g.skin = a.skins.get(g.looks[0], 0)
@@ -448,14 +458,23 @@ func _arrive(a: Area) -> void:
 	var shut := 0.0
 	for k in rules:
 		shut += 0.05 if rules[k] == "back" else 0.0
-	if a.rng.randf() < 0.05 + shut + (0.0 if a.open else 0.22) + (0.05 if dark() else 0.0) + (0.08 if a.waiting() > 7 else 0.0):
+	var usual := 0.0 if plan else 0.05 + (0.05 if dark() else 0.0)  # a wave has its own share; a shut gate or a long line adds to it
+	if plan.get("around", false) or a.rng.randf() < usual + shut + (0.0 if a.open else 0.22) + (0.08 if a.waiting() > 7 else 0.0):
 		g.state = "runner"
-		var v: float = a.rng.randf_range(24, 42) * (1.0 if a.rng.randf() < 0.7 else -0.5)
+		var v: float = plan.v if plan else a.rng.randf_range(24, 42) * (1.0 if a.rng.randf() < 0.7 else -0.5)
 		_send(g, [Vector2(31, 0), Vector2(20, v), Vector2(0, v), Vector2(-24, v + 6)])
 	else:
 		_send(g, [Vector2(31, 0), Vector2(22, 0)])
 	a.groups.append(g)
 	cars.arrive(self, a, g)
+	return g
+
+
+## Where someone stands in line. It bends back and forth in front of the gate, so even a long one stays in sight.
+static func line_spot(n: int) -> Vector2:
+	if n < 8:
+		return Vector2(3.0 + n * 2.1, 0.0)
+	return Vector2(19.0 - n % 8 * 2.1 if n / 8 % 2 else 4.3 + n % 8 * 2.1, 3.2 * (n / 8))
 
 
 ## Everyone in line has a place in it, and moves up when it gets shorter.
@@ -483,8 +502,7 @@ func _line_up(a: Area) -> void:
 				g.t = 0
 				_send(g, ([Vector2(3.0, LANES[free].y)] if n else []) + [Vector2(0.4, LANES[free].y), LANES[free]])
 				continue
-		# the line bends along the fence once it is long, so it stays in sight
-		var spot := Vector2(3.0 + n * 2.1, 0.0) if n < 8 else Vector2(19.0 - (n - 8) * 2.1, 3.2)
+		var spot := line_spot(n)
 		if g.state == "coming" and g.pos.distance_to(spot) < 1.0:
 			g.state = "line"
 		if g.pos.distance_to(spot) > 0.3 and not g.talking and g.pos.x < 25.0:
@@ -524,6 +542,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 			if g.thirst > 1.0 and g.state == "line":
 				g.state = "down"
 				g.t = 0
+				g.helped = false
 				g.path.clear()
 				a.count.down += 1
 				stakes.collapsed(a.key)
@@ -535,17 +554,18 @@ func _group(a: Area, g: Group, dt: float) -> void:
 			if g.helped:
 				g.t += dt
 				if g.t > 9:
-					g.state = "line"
 					g.t = 0
-					g.thirst = minf(g.thirst, 0.85)  # up again, even if whoever helped was called away
-					if g.car and not g.seated:
-						g.state = "caught"
-						_send(g, [g.car.door()])
+					g.helped = false  # whoever helped them may have been called away: then someone else has to come
+					if g.thirst < 0.5:
+						g.state = "line"
+						if g.car and not g.seated:  # back to the wheel
+							g.state = "caught"
+							_send(g, [g.car.door()])
 		"check":
 			var s := _staff(a, g.lane)
 			if g.path.is_empty() and s and not g.talking:
 				g.t += dt
-				if g.t > (Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0)) * weather.slow(a.key):
+				if g.t > (Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0)) * weather.slow(a.key) * (Cars.READY if g.car else 1.0):
 					var v: String = rules[g.kind]
 					if v == "in":
 						v = checks.agent_check(self, a, g)
@@ -569,7 +589,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				a.count.slipped += 1
 				stakes.slipped(a.key)
 				_feel(-0.5, -4)
-				_mood(-SLIP.x, -SLIP.y)
+				_mood(-level.slip.x, -level.slip.y)
 				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
 				happened.emit(a.key, "slipped", g)
 				_call_press(a, "slipped")
@@ -695,7 +715,7 @@ func _assign(a: Area) -> void:
 			give.call(g, "gate", null, i)
 	# whoever is already giving someone water finishes that first
 	for g in a.agents:
-		if g.task == "help" and not g in taken and g.target and g.target.state in ["line", "coming", "check"] and g.target.thirst > 0.03 and g.order in ["auto", "help"]:
+		if g.task == "help" and not g in taken and g.target and g.target.state in ["line", "coming", "check", "down"] and g.target.thirst > 0.03 and g.order in ["auto", "help"]:
 			taken.append(g)
 	var dry := a.line().filter(func(g: Group) -> bool: return g.thirst > 0.42)
 	dry.sort_custom(func(x: Group, y: Group) -> bool: return x.thirst > y.thirst)
@@ -783,7 +803,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 						q.helped = true
 					if q.thirst <= 0.02:
 						q.thirst = 0
-						q.helped = false
+						q.helped = q.state == "down"  # they still need a moment to get up
 						a.count.helped += 1
 						_feel(0.8, 0)
 						g.task = ""

@@ -16,6 +16,7 @@ func _init() -> void:
 			_doors()
 			_people_first()
 			_on_foot()
+			_waves()
 	if not done:
 		check(false, "the tests ran to the end")
 	print("BORDER ", "OK" if bad == 0 else "FAILED %d" % bad)
@@ -26,6 +27,8 @@ func _init() -> void:
 func empty(seed_ := 4, clock := 3.0 * Border.HOUR) -> Border:
 	var b := Border.new(seed_)
 	b.trouble.on = false
+	b.waves.today.clear()
+	b.waves.tomorrow.clear()
 	b.clock = clock
 	b.weather.fixed.tx = {}
 	b.weather.step(clock)
@@ -401,6 +404,26 @@ func _on_foot() -> void:
 		check(b.trouble.arrest(b, "tx", who, null, "refused_order") == "", "at place %d you can detain them" % n)
 		var h := b.trouble.jail.find(who)
 		check(until(b, 100, func() -> bool: return h.stage == "in"), "from place %d an agent takes them to a cell" % n)
+
+
+## The groups planned for a day say how each of them comes, and that is how they come.
+func _waves() -> void:
+	var by := {"car": 0, "foot": 0}
+	var wrong := 0
+	for s in range(1, 25):
+		for w: Waves.Wave in Border.new(s).waves.today + Border.new(s).waves.tomorrow:
+			for q in w.who:
+				if q.around or w.area != "tx":
+					wrong += int(q.by != "foot")
+				else:
+					by[q.by] += 1
+	var share: float = by.car / float(by.car + by.foot)
+	check(wrong == 0, "whoever goes around the gate, and everyone elsewhere, is on foot")
+	check(share > 0.68 and share < 0.92, "%d%% of the others come by car" % roundi(share * 100))
+	var b := empty()
+	var g := b._arrive(b.areas.tx, {"kind": "asylum", "around": false, "v": 30.0, "by": "car"})
+	var h := b._arrive(b.areas.tx, {"kind": "worker", "around": false, "v": 30.0, "by": "foot"})
+	check((g.car != null or g.state == "runner") and h.car == null, "and they come the way it was planned")
 
 
 ## Whole days with everything that can happen, by day and by night.

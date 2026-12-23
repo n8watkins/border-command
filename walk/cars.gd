@@ -19,6 +19,7 @@ const AT := {"tx": {
 const BY_CAR := {"family": 0.85, "asylum": 0.5, "worker": 0.9, "visitor": 0.9}  # 8 in 10 overall
 const KINDS := {"family": ["sedan", "suv", "van", "old"], "asylum": ["old", "sedan", "compact"], "worker": ["pickup", "old", "pickup", "van"], "visitor": ["compact", "sedan", "suv"]}
 const COLORS := [0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 7]  # of the paints in traffic.gd, as often as people buy them: white and silver most
+const READY := 0.8  # a check takes this much of the usual time: the papers are out by the time the car gets to the booth, which makes up for moving up
 const WINDOW := -2.15  # the driver's window stops here, so that no nose reaches the barrier
 const BOOTH := Rect2(-4.3, -3.35, 2.9, 1.2)  # of each lane, from its middle
 const ROAD := -11.0  # our side of the patrol road for whoever drives away
@@ -168,21 +169,48 @@ static func words(a: Border.Area) -> String:
 
 
 # ---------------------------------------------------------------- coming and going
+## The way around the gate on foot, for somebody who would cross at v. On the side of the car lanes it is farther out.
+static func around(v: float) -> Array[Vector2]:
+	if v < 0:
+		v = -37.0 + (v + 12.0) * 0.9
+	var side := signf(v)
+	return [Vector2(52, v + 9.0 * side), Vector2(20, v), Vector2(0, v), Vector2(-24, v + 6 * side)] as Array[Vector2]
+
+
+## Who in a wave comes by car: about eight in ten of those who go to the gate. Its own dice, so the waves stay what they are.
+static func plan(w: Waves.Wave) -> void:
+	if not has(w.area):
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(w.who.map(func(q: Dictionary) -> int: return roundi(q.v * 1000.0)))
+	for q in w.who:
+		if not q.around and r.randf() < BY_CAR[q.kind]:
+			q.by = "car"
+
+
+## Asphalt or concrete here, off the main road? The same places as in shaders/ground.gdshader. For what a step sounds like.
+static func paved(k: String, u: float, v: float) -> bool:
+	return has(k) and (u > -36.6 and v > -27.2 and v < -9.3 or u > -34.2 and v > -36.7 and v < -31.7 or u > -34.6 and u < -29.4 and v > -55.0 and v < -9.4
+		or u > -34.6 and u < -8.4 and v > -54.4 and v < -49.6 or u > -29.2 and u < -12.6 and v > -31.6 and v < -27.2)
+
+
 ## Someone new: on foot, or in a car of their own.
 func arrive(b: Border, a: Border.Area, g: Border.Group) -> void:
 	if not has(a.key):
 		return
 	var r: RandomNumberGenerator = rng[a.key]
 	var by_car: bool = r.randf() < BY_CAR[g.kind]
+	if g.wave:  # known since the evening before
+		by_car = g.by == "car"
 	var kind: String = KINDS[g.kind][r.randi() % KINDS[g.kind].size()]
 	var color: int = COLORS[r.randi() % COLORS.size()]
 	if g.state == "runner":  # nobody walks up the road first: they come through the open desert
-		var v: float = g.path[2].y
-		if v < 0:  # past the car lanes
-			v = -37.0 + (v + 12.0) * 0.9
-		b._send(g, [Vector2(20, v), Vector2(0, v), Vector2(-24, v + 6 * signf(v))])
-		g.pos = Vector2(52, v + 9.0 * signf(v))
+		var way := around(g.path[2].y)
+		g.pos = way.pop_front()
+		b._send(g, way)
+		g.by = "foot"
 		return
+	g.by = "car" if by_car else "foot"
 	if not by_car:
 		return
 	var c := Car.new()

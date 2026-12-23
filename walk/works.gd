@@ -16,7 +16,7 @@ const ITEMS := {
 			"does": "Warns you about anyone in its circle who is going around the gate, before they reach the fence."},
 		{"name": "Long lens", "price": 40, "hours": 2.0, "range": 38.0, "dark": 0.4,
 			"does": "A taller tower that sees half as far again. Still nearly blind at night."},
-		{"name": "Night vision", "price": 45, "hours": 2.0, "range": 38.0, "dark": 1.0,
+		{"name": "Night vision", "price": 70, "hours": 2.0, "range": 38.0, "dark": 1.0,
 			"does": "Sees as far at night as by day."},
 	]},
 	"mast": {"name": "Light mast", "at": "spot", "most": 6, "levels": [
@@ -60,7 +60,6 @@ const SPOTS := {
 	],
 }
 const LETTERS := "ABCDEF"
-const FUND := 60  # thousands of dollars in the building fund at the start, and again every morning
 const BACK := 0.5  # what you get back of the price when you take something down
 const LIT := 34.0  # how far an agent sees someone standing in the light of a mast
 const UNPAID := 3.0 * Border.HOUR  # how long people you hired stay without pay
@@ -84,7 +83,8 @@ class Thing:
 		return 1.0 - left / whole
 
 
-var fund := float(FUND)  # thousands of dollars, for building, upgrades and hiring only
+var every_morning := 0  # what the fund gets each day; how much depends on how hard the game is, see mode.gd
+var fund := 0.0  # thousands of dollars, for building, upgrades and hiring only
 var rate := 1.0  # what the times make of prices; a president can change it
 var things := {}  # area -> Array of Thing
 var coming := {}  # area -> [{"name", "woman", "left"}] hired and on the way
@@ -94,7 +94,10 @@ var _names := 0
 var _unpaid := 0.0
 
 
-func _init() -> void:
+func _init(hard := Mode.of(Mode.FIRST)) -> void:
+	every_morning = hard.fund
+	fund = every_morning
+	rate = hard.prices
 	for k: String in Border.AREAS:
 		things[k] = []
 		coming[k] = []
@@ -140,7 +143,7 @@ func tomorrow(b: Border, more_a_day := 0) -> int:
 # ---------------------------------------------------------------- the building fund
 ## What comes into the fund every morning, whatever happened the day before.
 func fund_a_day() -> int:
-	return FUND
+	return every_morning
 
 
 ## Puts extra money into the building fund and says why, as in fund_add(b, 30, "careful work with papers").

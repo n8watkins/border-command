@@ -113,6 +113,8 @@ func under(x: float, z: float) -> String:
 	var off_road := absf(x - w.line(-z).x)
 	if (q.x > -13.0 and q.x < 26.0 and q.y > -9.8 and q.y < 9.4) or (q.x > -20.3 and q.x < -12.3 and q.y > 7.9 and q.y < 18.1):
 		return "hard"
+	if Cars.paved(game.here, q.x, q.y) or Cars.has(game.here) and off_road < 3.5 and q.y < -8.5:  # the car lanes and the way in
+		return "hard"
 	if game.here == "fl":
 		return "hard" if off_road < 3.6 or q.x > -14.5 else "dirt"  # beyond the harbor's paving, lawn
 	if game.here == "ca" and y < -10.1:

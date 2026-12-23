@@ -15,9 +15,10 @@ part() {  # name, script, arguments; a part that runs out of time has failed
 		part loop-$p loop_test.gd $p &
 	done
 	part papers papers_test.gd &
+	part waves waves_test.gd &
 	part works works_test.gd &
 	part cars cars_test.gd &
 	part cars-drive cars_test.gd drive &
 	part cars-days cars_test.gd days &
 	wait
-} | awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 21) { print "NOT OK: " 21 - ok " of 21 parts failed or did not finish"; exit 1 } }'
+} | awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 22) { print "NOT OK: " 22 - ok " of 22 parts failed or did not finish"; exit 1 } }'
