@@ -10,4 +10,5 @@ for p in rules stakes ends trouble 1 2 3; do
 	part $p border_test.gd $p &
 done
 part papers papers_test.gd &
+part works works_test.gd &
 wait

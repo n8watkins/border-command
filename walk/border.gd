@@ -542,7 +542,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				a.groups.erase(g)
 				a.count.slipped += 1
 				stakes.slipped(a.key)
-				_feel(-0.5, -4)
+				_feel(-7, -4)
 				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
 				happened.emit(a.key, "slipped", g)
 				_call_press(a, "slipped")

@@ -9,7 +9,7 @@ extends SceneTree
 
 const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch", "builder", "spender", "careless"]
 ## What builder buys, in this order, as the money allows: [item, spot, level].
-const PLAN := [["tower", 3, 1], ["tower", 3, 2], ["agent", -1, 1], ["tower", 3, 3], ["tower", 1, 1]]
+const PLAN := [["tower", 3, 1], ["tower", 3, 2], ["tower", 3, 3], ["tower", 1, 1], ["agent", -1, 1]]
 
 
 func _init() -> void:
@@ -192,15 +192,18 @@ static func _balanced(b: Border) -> void:
 static func _build(b: Border) -> void:
 	var w := b.works
 	var left: float = 1.0 - fmod(b.clock, Border.DAY) / Border.DAY
+	# the towns come first: enough for full support everywhere and for a mayor or a hospital who calls, today and tomorrow
+	var keep: float = Stakes.PAY_COST[1] + Stakes.CARE_COST[1] + 3 * Stakes.TOWN_COST[2] + w.upkeep() + 45.0
 	for q: Array in PLAN:
 		for k: String in ["tx", "ca", "fl"]:
 			var there := w.on_spot(k, q[1])
 			if q[0] == "agent" and w.count(k, "agent") or q[0] == "lane" and w.count(k, "lane") or there and there.level + int(there.working()) >= q[2]:
 				continue
 			var more := w.a_day(q[0], q[2])
-			if b.stakes.money - w.price(q[0], q[2]) < (b.stakes.daily_cost() + more) * left + 5.0:
+			var cost := w.price(q[0], q[2])
+			if b.stakes.money - cost < (keep + more) * left or w.tomorrow(b, cost, more) < keep + more:
 				return  # saves up for it
-			if more and b.stakes.daily_cost() + more > b.stakes.income(b) + 10:
+			if more and keep + more > b.stakes.income(b) + 10:
 				continue  # nobody is hired who cannot be paid tomorrow
 			if q[2] > 1:
 				w.better(b, k, there)

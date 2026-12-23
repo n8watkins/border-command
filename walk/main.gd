@@ -28,6 +28,7 @@ var desk: Desk
 var you: You
 var scenes: Scenes  # trouble at the line
 var sheet: PapersUi  # someone's papers, held up in front of you
+var yard: Yard  # what you had built
 
 var mode := "map"
 var here := "tx"
@@ -141,6 +142,9 @@ func _ready() -> void:
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
+	yard = Yard.new()
+	add_child(yard)
+	yard.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
@@ -273,6 +277,8 @@ func _begin() -> void:
 	later.clear()
 	voice.stop()
 	sim.happened.connect(_heard)
+	sim.happened.connect(yard.heard)
+	desk.shop.shut()
 	if not auto:
 		hud.say(1.5, "open_1")
 		hud.say(1.5, "open_2")
@@ -855,6 +861,8 @@ func _key(k: int, down: bool) -> void:
 			desk.placing = false
 		elif desk.capital.visible:
 			desk.capital.visible = false
+		elif desk.shop.visible and not hud.menu_open:
+			desk.shop.step_back()
 		else:
 			hud.menu(not hud.menu_open)
 		return
@@ -906,6 +914,8 @@ func _key(k: int, down: bool) -> void:
 				pace = 1.0 if pace == 0 else 0.0
 		KEY_T:
 			scenes.visit()
+		KEY_B:
+			desk.shop.toggle()
 		KEY_J:
 			scenes.cells.open = mode == "area" and not scenes.cells.open
 		KEY_6:
@@ -961,6 +971,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				var q := world.uv(ground_at(e.position))
 				q.x = minf(q.x, -1.2)
 				command("spot", desk.picked, q)
+			elif desk.shop.visible:
+				desk.shop.click(e.position)
 			else:
 				desk.picked = desk.agent_at(e.position)
 
@@ -1025,6 +1037,7 @@ func _process(dt: float) -> void:
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		world.set_hour(sim.hour())
+		yard.tick(dt)
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
@@ -1221,6 +1234,8 @@ func _run_auto() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if args.has("hour"):  # start at another time of day
 		sim.clock = fposmod(float(args.hour) - Border.DAWN, 24.0) * Border.HOUR
+	if args.has("built"):  # start with these standing in Texas, see Shop.stage
+		desk.shop.stage("build:" + args.built)
 	for i in int(args.get("run", "45")) * 10:
 		sim.tick(0.1)
 	if args.has("tour"):
@@ -1333,6 +1348,8 @@ func _shot(q: PackedStringArray) -> void:
 				use()
 	if papers:
 		await sheet.stage(papers)
+	if what.begins_with("build"):
+		desk.shop.stage(what)
 	await _frames(int(args.get("warm", "60")))
 	if OS.has_feature("web"):  # the test page takes the picture itself
 		print("SHOT ", q[0], " people ", folk.people.size())
@@ -1687,5 +1704,6 @@ func _selftest() -> void:
 	_key(KEY_ENTER, true)
 	run.call(30)
 	check.call(not report.visible and mode == "map" and sim.stakes.over.is_empty() and sim.day == 1 and sim.public > 55, "and Enter starts again")
+	await desk.shop.selftest(check, run)
 	print("SELFTEST ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 	get_tree().quit(0 if bad.is_empty() else 1)

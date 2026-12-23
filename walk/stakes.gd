@@ -8,6 +8,7 @@ const STRAINED := 60.0
 const OVERWHELMED := 75.0
 const STRAIN_DAYS := 3  # mornings in a row a state's towns can be overwhelmed before it ends
 ## what each level costs a day, in thousands of dollars
+const BUDGET := 140.0  # what Washington pays a day before its trust in you is added; leaves some to build with
 const PAY_COST := [30, 50, 70]
 const CARE_COST := [0, 25, 50]
 const TOWN_COST := [0, 20, 40]
@@ -65,9 +66,9 @@ func _init(seed_ := 0) -> void:
 
 
 # ---------------------------------------------------------------- money
-## What Washington pays each morning.
+## What Washington pays each morning. It depends on their trust only, never on how many people are caught or turned back.
 func income(b: Border) -> int:
-	return roundi(85.0 + b.washington)
+	return roundi(BUDGET + b.washington)
 
 
 func daily_cost() -> int:
@@ -176,6 +177,9 @@ func slipped(a: String) -> void:
 	count("slipped")
 	count("slipped_" + a)
 	push(a, "media", 1.5)
+	# nobody looked after them on the way, and no office knows they are here: harder on a town than someone who came through the gate
+	push(a, "hospitals", 3.0)
+	push(a, "costs", 2.4)
 
 
 func answered(a: String, choice: String) -> void:

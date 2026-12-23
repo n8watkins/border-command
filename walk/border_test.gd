@@ -61,7 +61,7 @@ func _alone(s: int) -> void:
 func _stakes() -> void:
 	var b := Border.new(11)
 	var s := b.stakes
-	check(s.order.text != "" and s.money == 50 + 85 + 60, "the first morning brings an order and pay ($%dk)" % s.money)
+	check(s.order.text != "" and s.money == 50 + Stakes.BUDGET + 60, "the first morning brings an order and pay ($%dk)" % s.money)
 	var had := s.money
 	run(b, 72)
 	check(absf(had - s.money - s.daily_cost() * 0.1) < 1.0, "money is spent through the day")
