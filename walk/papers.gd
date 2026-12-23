@@ -585,10 +585,10 @@ func day_end(b: Border) -> Dictionary:
 static func accuracy(d: Dictionary) -> String:
 	var n: int = d.right + d.wrong
 	if n == 0:
-		return "You judged no papers yourself today. Judge %d or more in a day and get 9 of 10 right, and careful work earns $%dk." % [ENOUGH, BONUS]
+		return "You judged no papers yourself today. Judge %d or more in a day and get 9 of 10 right, and careful work puts $%dk in the building fund." % [ENOUGH, BONUS]
 	var out := "Your accuracy: %d of %d right (%d%%), letting honest people in and spotting false papers alike. " % [d.right, n, roundi(100.0 * d.right / n)]
 	if d.get("bonus", 0):
-		return out + "Careful work earned $%dk." % d.bonus
+		return out + "Careful work earned $%dk for the building fund." % d.bonus
 	return out + ("%d or more judged would have earned $%dk." % [ENOUGH, BONUS] if d.right >= SHARE * n else "9 of 10 right earns $%dk." % BONUS)
 
 

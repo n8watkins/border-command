@@ -13,4 +13,5 @@ for p in news orders papers repeats yours; do
 	part loop-$p loop_test.gd $p &
 done
 part papers papers_test.gd &
+part works works_test.gd &
 wait

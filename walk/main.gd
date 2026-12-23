@@ -29,6 +29,7 @@ var you: You
 var scenes: Scenes  # trouble at the line
 var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
+var yard: Yard  # what you had built
 
 var mode := "map"
 var here := "tx"
@@ -145,6 +146,9 @@ func _ready() -> void:
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
+	yard = Yard.new()
+	add_child(yard)
+	yard.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
@@ -282,6 +286,8 @@ func _begin() -> void:
 	later.clear()
 	voice.stop()
 	sim.happened.connect(_heard)
+	sim.happened.connect(yard.heard)
+	desk.shop.shut()
 	if not auto:
 		hud.say(1.5, "open_1")
 		hud.say(1.5, "open_2")
@@ -875,6 +881,8 @@ func _key(k: int, down: bool) -> void:
 			desk.capital.visible = false
 		elif desk.flags.opened:
 			desk.flags.close()
+		elif desk.shop.visible and not hud.menu_open:
+			desk.shop.step_back()
 		else:
 			hud.menu(not hud.menu_open)
 		return
@@ -929,6 +937,8 @@ func _key(k: int, down: bool) -> void:
 				pace = 1.0 if pace == 0 else 0.0
 		KEY_T:
 			scenes.visit()
+		KEY_B:
+			desk.shop.toggle()
 		KEY_J:
 			scenes.cells.open = mode == "area" and not scenes.cells.open
 		KEY_6:
@@ -984,6 +994,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				var q := world.uv(ground_at(e.position))
 				q.x = minf(q.x, -1.2)
 				command("spot", desk.picked, q)
+			elif desk.shop.visible:
+				desk.shop.click(e.position)
 			else:
 				desk.picked = desk.agent_at(e.position)
 
@@ -1049,6 +1061,7 @@ func _process(dt: float) -> void:
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
+		yard.tick(dt)
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
@@ -1079,6 +1092,7 @@ func _trace() -> void:
 	_traced = now
 	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001),
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
+		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
 		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": can_use() if mode == "ground" else "", "talk": talk_with != null}))
 
 
@@ -1248,6 +1262,8 @@ func _run_auto() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if args.has("hour"):  # start at another time of day
 		sim.clock = fposmod(float(args.hour) - Border.DAWN, 24.0) * Border.HOUR
+	if args.has("built"):  # start with these standing in Texas, see Shop.stage
+		desk.shop.stage("build:" + args.built)
 	for i in int(args.get("run", "45")) * 10:
 		sim.tick(0.1)
 	if args.has("tour"):
@@ -1373,6 +1389,8 @@ func _shot(q: PackedStringArray) -> void:
 				use()
 	if papers:
 		await sheet.stage(papers)
+	if what.begins_with("build"):
+		desk.shop.stage(what)
 	await _frames(int(args.get("warm", "60")))
 	if OS.has_feature("web"):  # the test page takes the picture itself
 		print("SHOT ", q[0], " people ", folk.people.size())
@@ -1734,5 +1752,26 @@ func _selftest() -> void:
 	_key(KEY_ENTER, true)
 	run.call(30)
 	check.call(not report.visible and mode == "map" and sim.stakes.over.is_empty() and sim.day == 1 and sim.public > 55, "and Enter starts again")
+	await desk.shop.selftest(check, run)
+	# what waits never comes up over the build panel
+	await enter("tx")
+	run.call(40)
+	desk.shop.toggle()
+	sim.stakes.ask(sim, "hospital", "tx")
+	hud.say(0.0, "vega_press")
+	run.call(20)
+	var shop_at: Rect2 = desk.shop.get_global_rect()
+	check.call(desk.shop.visible and not desk.choice.visible and not desk.ask.visible and desk.flags.get_child_count() > 0, "with the build panel open a report stays a flag")
+	check.call(not desk.flags.get_global_rect().intersects(shop_at) and not (hud.radio.visible and hud.radio.modulate.a > 0 and hud.radio.get_global_rect().intersects(shop_at)), "and neither the flags nor the radio cover the panel")
+	check.call(shop_at in desk.panels(), "and name tags keep off it")
+	_key(KEY_N, true)
+	run.call(10)
+	check.call(desk.choice.visible and not desk.shop.visible, "opening the flag puts the build panel away first")
+	_key(KEY_B, true)
+	run.call(10)
+	check.call(desk.shop.visible and not desk.choice.visible and not desk.flags.opened, "and B puts the report away again")
+	desk.shop.shut()
+	restart()
+	run.call(30)
 	print("SELFTEST ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 	get_tree().quit(0 if bad.is_empty() else 1)

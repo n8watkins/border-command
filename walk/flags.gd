@@ -87,6 +87,7 @@ func open(q: Dictionary) -> void:
 		return
 	desk.capital.visible = false
 	desk.rules_box.visible = false
+	desk.shop.shut()
 	opened = {"what": q.what, "area": q.area}
 
 

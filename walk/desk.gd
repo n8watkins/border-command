@@ -32,6 +32,8 @@ var crew_rows: VBoxContainer
 var order_rows: VBoxContainer
 var gate_button: Button
 var jail_button: Button
+var build_button: Button
+var shop: Shop
 var rules_box: PanelContainer
 var rule_buttons := {}
 var care_buttons: Array[Button] = []
@@ -133,6 +135,13 @@ func build() -> void:
 	_top()
 	_side()
 	_rules()
+	shop = Shop.new()
+	add_child(shop)
+	shop.build(self)
+	shop.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	shop.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	shop.offset_right = -24
+	shop.offset_top = TOP + 64
 	_ask()
 	_choice()
 	# the latest reports
@@ -280,10 +289,7 @@ func _side() -> void:
 	crew_rows = VBoxContainer.new()
 	crew_rows.add_theme_constant_override("separation", 3)
 	v.add_child(crew_rows)
-	for i in 5:
-		crew_rows.add_child(_button("", func() -> void:
-			picked = null if i == 0 else game.sim.areas[game.here].agents[i - 1]
-			placing = false))
+	_crew(5)
 	v.add_child(_title("Orders"))
 	order_rows = VBoxContainer.new()
 	order_rows.add_theme_constant_override("separation", 3)
@@ -296,6 +302,8 @@ func _side() -> void:
 	v.add_child(gate_button)
 	jail_button = _button("", func() -> void: game.scenes.cells.open = not game.scenes.cells.open)
 	v.add_child(jail_button)
+	build_button = _button("B  Build and hire", func() -> void: shop.toggle())
+	v.add_child(build_button)
 	# the two areas you are not looking at
 	var o := HBoxContainer.new()
 	o.name = "others"
@@ -314,6 +322,21 @@ func _side() -> void:
 		o.add_child(back)
 		others[k] = _button("", func() -> void: game.enter(k))
 		back.add_child(others[k])
+
+
+## One button for everyone and one for each agent; there are more when you hire people, and then they are a little lower.
+func _crew(n: int) -> void:
+	while crew_rows.get_child_count() > n:
+		var b := crew_rows.get_child(-1)
+		crew_rows.remove_child(b)
+		b.queue_free()
+	for i in range(crew_rows.get_child_count(), n):
+		crew_rows.add_child(_button("", func() -> void:
+			picked = null if i == 0 else game.sim.areas[game.here].agents[i - 1]
+			placing = false))
+	for b: Button in crew_rows.get_children():
+		b.custom_minimum_size.y = 34 if n <= 5 else 28
+	side.reset_size()
 
 
 func _rules() -> void:
@@ -583,6 +606,8 @@ func _draw_tags() -> void:
 			over.draw_string(hud.font, r.position + Vector2(8, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
 		over.draw_arc(game.cam.unproject_position(top - Vector3(0, 2.1, 0)), 19, 0, TAU, 32, PAPER, 2.5, true)
 	for g in a.agents:
+		if shop.visible:
+			break  # their names would cover the build spots
 		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.05, 0)
 		if game.cam.is_position_behind(w):
 			continue
@@ -603,8 +628,8 @@ func _draw_tags() -> void:
 		if g.state == "down" and not g.helped:
 			s = "Needs help"
 			c = RED
-		elif g.state == "runner" and g.pos.x < 24:
-			s = "Going around"
+		elif g.state == "runner" and (g.spotted or g.pos.x < 24 and game.sim._seen(a, g)):  # only what your people or cameras see
+			s = "On camera" if g.spotted else "Going around"
 			c = RED
 		elif g.state == "asking":
 			s = "News"
@@ -658,7 +683,7 @@ func tick(dt: float) -> void:
 	visible = up or game.zooming
 	map.visible = game.mode == "map" or game.map_zoom < 1.0
 	var area: bool = game.mode == "area" and not game.zooming
-	side.visible = area
+	side.visible = area and not shop.visible  # build spots would be under it
 	get_node("others").visible = area and not capital.visible
 	over.visible = area
 	get_node("top").visible = up
@@ -670,6 +695,7 @@ func tick(dt: float) -> void:
 	pins.queue_redraw()
 	for k in bars:
 		bars[k].queue_redraw()
+	shop.tick()
 	_slow -= dt
 	if not visible:
 		hud.radio_small(false)
@@ -683,6 +709,7 @@ func tick(dt: float) -> void:
 	clock.text = "Day %d of %d  %02d:%02d" % [sim.day, Stakes.TERM, int(h), int(h * 60) % 60]
 	var st := sim.stakes
 	money_button.text = "Washington  $%dk" % ceili(st.money)
+	build_button.text = "B  Build and hire  $%dk" % game.sim.works.fund
 	var bad := st.way_back()
 	order_line.text = "Washington's order: %s  (%s)" % [st.order.text, st.progress()] if not bad else ("Today's order is broken: %s." % st.snag.what if st.snag.has("gone") else "Order in trouble: %s. For half the reward, %s  (%s)" % [st.snag.what, st.order.back, bad])
 	order_line.add_theme_color_override("font_color", RED if bad else PAPER)
@@ -694,6 +721,7 @@ func tick(dt: float) -> void:
 			town_chip.add_theme_color_override(s, Capital.town_tone(st.mood_of(game.here)))
 	if capital.visible:
 		capital.refresh()
+	shop.refresh()
 	vow_text.visible = not sim.newsroom.vows.is_empty()
 	vow_text.text = "Promised until 07:00. Breaking it costs double:\n" + sim.newsroom.summary()
 	if rules_box.visible:
@@ -732,10 +760,10 @@ func tick(dt: float) -> void:
 			break
 		lines.pop_front()
 	_lay()
-	help.text = "A D choose    W go in" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Tab  Be %s    Scroll to zoom    WASD moves" % game.chief_name(game.here) + "    Middle-drag looks around    M map"
+	help.text = "A D choose    W go in" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Tab  Be %s    Scroll to zoom    WASD moves" % game.chief_name(game.here) + "    Middle-drag looks around    B build    M map"
 	# the news wants an answer
 	var clear: bool = up and not game.zooming and not capital.visible
-	if game.zooming:
+	if game.zooming or shop.visible:  # the build panel and its spots stay clear; opening a flag puts the panel away
 		flags.close()
 	flags.tick(up and not game.zooming)
 	ask_area = flags.opened.area if flags.is_open("news") else ""
@@ -761,6 +789,7 @@ func _lay() -> void:
 	ask.reset_size()
 	choice.reset_size()
 	capital.reset_size()
+	side.reset_size()  # the weather line comes and goes
 	# clear of the order list over an area
 	var left := side.position.x + side.size.x + 14 if game.mode == "area" else 24.0
 	# it takes the place of the three buttons for the other areas
@@ -778,7 +807,7 @@ func _lay() -> void:
 ## Every panel that is open now. Nothing else may be drawn over these.
 func panels() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for c: Control in [get_node("top"), side, get_node("others"), rules_box, ask, choice, news_box, help, capital, flags, game.scenes.box if game.scenes else null, hud.radio, hud.note_box]:
+	for c: Control in [get_node("top"), side, get_node("others"), rules_box, ask, choice, news_box, help, capital, shop, flags, game.scenes.box if game.scenes else null, hud.radio, hud.note_box]:
 		if c and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	return out
@@ -818,7 +847,9 @@ func _area(a: Border.Area) -> void:
 	side_sky.visible = side_sky.text != ""
 	if picked and not picked in a.agents:
 		picked = null
-	for i in 5:
+	if crew_rows.get_child_count() != a.agents.size() + 1:
+		_crew(a.agents.size() + 1)
+	for i in a.agents.size() + 1:
 		var b: Button = crew_rows.get_child(i)
 		if i == 0:
 			b.text = "Everyone"
@@ -835,3 +866,4 @@ func _area(a: Border.Area) -> void:
 	_style(gate_button, not a.open, RED)
 	jail_button.text = "J  Jail: %d of %d" % [game.sim.trouble.jail.of_area(game.here).size(), Jail.PLACES]
 	_style(jail_button, game.scenes.cells.open)
+	_style(build_button, shop.visible)

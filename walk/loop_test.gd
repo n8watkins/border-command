@@ -220,18 +220,18 @@ func _never_paid() -> void:
 				for i in 40:
 					s.count("back")
 					s.count("detain")
-			var m := s.money
+			var m := s.money + b.works.fund
 			var r := s.day_end(b)
-			got.append([s.money - m, r.bonus if r.result != "broken" else 0])
+			got.append([s.money + b.works.fund - m, r.bonus if r.result != "broken" else 0])
 		check(got[0] == got[1], "%s: forty turned back and forty detained bring no money (%s)" % [id, str(got)])
 	for n in [25, 19]:
 		var b := with_order("turnback")
 		var s := b.stakes
 		s.today = {"back": float(n)}
 		s.snag = {} if n == 25 else {"what": "", "from": 0.0}
-		var m := s.money
+		var m := s.money + b.works.fund
 		var r := s.day_end(b)
-		check(r.result == ("kept" if n == 25 else "half") and s.money == m and r.bonus == 0, "turnback %s: Washington is pleased, and pays nothing" % r.result)
+		check(r.result == ("kept" if n == 25 else "half") and s.money + b.works.fund == m and r.bonus == 0, "turnback %s: Washington is pleased, and pays nothing" % r.result)
 	# and nothing at the moment it happens
 	for v in ["back", "detain"]:
 		var b := quiet(43)
@@ -239,9 +239,9 @@ func _never_paid() -> void:
 		var g := Border.Group.new()
 		g.kind = "worker"
 		g.papers = "forged"
-		var m := b.stakes.money
+		var m := b.stakes.money + b.works.fund
 		b.stakes.settled("tx", g, v)
-		check(b.stakes.money == m, "%s: no money at the moment it happens" % v)
+		check(b.stakes.money + b.works.fund == m, "%s: no money at the moment it happens" % v)
 
 
 # ---------------------------------------------------------------- reading papers
@@ -295,8 +295,9 @@ func _reading() -> void:
 		b.checks.day.right = q[0]
 		b.checks.day.wrong = q[1]
 		var m := b.stakes.money
+		var f := b.works.fund
 		var d := b.checks.day_end(b)
-		check(b.stakes.money == m + q[2] and d.bonus == q[2], "%d right and %d wrong pay $%dk: %s" % [q[0], q[1], q[2], Papers.accuracy(d)])
+		check(b.works.fund == f + q[2] and b.stakes.money == m and d.bonus == q[2], "%d right and %d wrong put $%dk in the building fund: %s" % [q[0], q[1], q[2], Papers.accuracy(d)])
 	done = true
 
 

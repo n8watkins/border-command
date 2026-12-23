@@ -8,8 +8,8 @@ const NAMES := {"heat": "Hot", "dust": "Dust storm", "fog": "Sea fog", "rain": "
 ## what the player reads while it lasts
 const LINES := {
 	"heat": "Hot: people get thirsty faster",
-	"dust": "Dust storm: harder to see the fence",
-	"fog": "Sea fog: harder to see the fence",
+	"dust": "Dust storm: fence hard to see",
+	"fog": "Sea fog: fence hard to see",
 	"rain": "Light rain",
 	"storm": "Heavy rain: the line is slower",
 	"wind": "Strong wind",

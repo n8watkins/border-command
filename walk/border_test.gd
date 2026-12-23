@@ -63,7 +63,7 @@ func _alone(s: int) -> void:
 func _stakes() -> void:
 	var b := Border.new(11)
 	var s := b.stakes
-	check(s.order.text != "" and s.money == 50 + 85 + 60, "the first morning brings an order and pay ($%dk)" % s.money)
+	check(s.order.text != "" and s.money == 50 + Stakes.BUDGET + 60, "the first morning brings an order and pay ($%dk)" % s.money)
 	var had := s.money
 	run(b, 72)
 	check(absf(had - s.money - s.daily_cost() * 0.1) < 1.0, "money is spent through the day")
@@ -517,7 +517,7 @@ func _weather() -> void:
 		g.pos = Vector2(-40, -200)
 	guard.pos = Vector2(-2, 0)
 	guard.task = "patrol"
-	r.pos = Vector2(-2, 28)
+	r.pos = Vector2(-2, 12)
 	var seen := cool._seen(cool.areas.tx, r)
 	cool.weather.fixed.tx = {"dust": 1.0}
 	cool.weather.step(cool.clock)
