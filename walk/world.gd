@@ -40,6 +40,7 @@ var glare := 1.0  # how much the sun can blind the camera
 var dark := 0.0  # 1 at night
 var lamps: Array = []  # [light, how strong at night]
 var city: ShaderMaterial
+var skyline: ShaderMaterial  # what stands kilometers away
 var _sky: ShaderMaterial
 var _sky_at := -1.0
 var _base := {}
@@ -227,6 +228,8 @@ func set_hour(h: float) -> void:
 		l[0].visible = lit > 0.02
 	if city:
 		city.set_shader_parameter("lit", 0.12 + 0.9 * dark)
+	if skyline:
+		skyline.set_shader_parameter("dark", dark)
 	if absf(h - _sky_at) > 0.06:  # a new sky is costly, so it moves in small steps
 		_sky_at = h
 		env.sky_rotation = Vector3(0, -(az - deg_to_rad(float(lk.sky_sun))), 0)
@@ -796,6 +799,7 @@ func _sea() -> void:
 func _bay() -> void:
 	var haze := ShaderMaterial.new()
 	haze.shader = load("res://shaders/haze.gdshader")
+	skyline = haze
 	var r := RandomNumberGenerator.new()
 	r.seed = 8
 	# from, to (degrees from straight ahead), distance, height
