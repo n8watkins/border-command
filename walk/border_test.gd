@@ -1003,6 +1003,8 @@ func _rules() -> void:
 	check(x.areas.ca.count == y.areas.ca.count and x.areas.fl.count == y.areas.fl.count, "areas go on the same whether you look or not")
 	# rules reach every area
 	var r := Border.new(4)
+	for k in r.sea.coasts:
+		r.sea.coasts[k].next = INF  # people saved from the water would give trust back
 	for k in Border.KINDS:
 		r.set_rule(k, "back")
 	run(r, 300)
