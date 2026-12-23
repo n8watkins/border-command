@@ -9,6 +9,7 @@ var game: Node3D
 var on := false
 var behind := false  # the view from behind
 var brake := false  # for the automatic runs
+var _lit := false
 var lamps := true  # they come on by themselves in the dark, unless you put them out
 var engine: AudioStreamPlayer3D
 var tires: AudioStreamPlayer3D
@@ -205,6 +206,19 @@ func tick(dt: float) -> void:
 	engine.volume_db = lerpf(-17.0, -8.0, _revs) + 3.0 * pull
 	tires.pitch_scale = 0.7 + 0.5 * v / Patrol.TOP
 	tires.volume_db = -46.0 + 34.0 * sqrt(clampf(v / Patrol.TOP, 0.0, 1.0)) + (5.0 if c.brake and v > 5.0 else 0.0)
+
+
+## At the wheel your flashlight is the headlights: one light, so the night costs no more than on foot.
+func light(torch: SpotLight3D) -> void:
+	if on != _lit:
+		_lit = on
+		torch.spot_angle = 36.0 if on else 26.0
+		torch.spot_range = 70.0 if on else 34.0
+		torch.light_energy = 40.0 if on else 9.0
+		torch.transform = Transform3D(Basis(), Vector3(0.12, -0.08, 0))
+	var r := ride()
+	if on and r and r.car.id in game.traffic.at:
+		torch.global_transform = game.traffic.at[r.car.id] * Transform3D(Basis(Vector3.RIGHT, -0.045), Vector3(0, 0.85, -r.car.size().len / 2 - 0.15))
 
 
 # ---------------------------------------------------------------- sounds, made here

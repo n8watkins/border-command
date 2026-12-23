@@ -1152,7 +1152,8 @@ func _process(dt: float) -> void:
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
 		yard.tick(dt)
-		torch.visible = mode == "ground" and torch_on and not drive.on and world.dark > 0.3
+		torch.visible = mode == "ground" and (drive.lamps if drive.on else torch_on) and world.dark > 0.3
+		drive.light(torch)
 		drive.tick(dt)
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
