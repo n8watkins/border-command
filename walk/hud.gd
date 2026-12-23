@@ -373,7 +373,7 @@ func _draw_wheel() -> void:
 func tick(dt: float) -> void:
 	t += dt
 	var h: float = game.sim.hour()
-	stamp.text = "BORDER COMMAND  %s\n%s  %02d:%02d" % ["AGENT " + game.sim.driven.name.to_upper() if game.sim.driven else "UNIT 01", Time.get_date_string_from_unix_time(1797897600 + int((Border.DAWN + game.sim.clock / Border.HOUR) / 24.0) * 86400), int(h), int(h * 60) % 60]
+	stamp.text = "BORDER COMMAND  %s\n%s  %02d:%02d" % ["AGENT " + game.sim.driven.name.to_upper() if game.sim.driven else "CHIEF " + game.chief_name(game.here).to_upper() if game.here else "UNIT 01", Time.get_date_string_from_unix_time(1797897600 + int((Border.DAWN + game.sim.clock / Border.HOUR) / 24.0) * 86400), int(h), int(h * 60) % 60]
 	rec.queue_redraw()
 	ground.visible = game.mode == "ground"
 	place.text = "%s  %s" % [Border.NAMES[game.here], Border.TOWNS[game.here]] if game.here else ""
@@ -411,6 +411,10 @@ func tick(dt: float) -> void:
 	if game.wheel:
 		wheel.queue_redraw()
 	var say_: String = game.can_use() if game.mode == "ground" and not game.wheel and not game.talk_with else ""
+	var loose: bool = game.mode == "ground" and not game.auto and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+	if loose:  # a browser lets go of the mouse on Escape and when you switch windows
+		say_ = "Click to look around"
+	prompt.get_child(0).visible = not loose
 	prompt.visible = say_ != ""
 	if say_:
 		prompt_text.text = say_

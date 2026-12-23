@@ -305,6 +305,7 @@ func _wear(p: Person, what: String, on: bool, col: Color) -> void:
 ## Boats, rings, foam and lines. Called after folk.gd has placed everyone.
 func sync(dt: float) -> void:
 	_frame += 1
+	_ask_again()
 	for p: Person in posed.keys():  # whoever is done with the sea, or whose body went to someone else
 		if posed[p] < _frame - 1:
 			posed.erase(p)
@@ -612,7 +613,7 @@ func choose(g: Border.Group, n: int) -> bool:
 var _was_apart := false
 
 
-func tick() -> void:
+func _ask_again() -> void:
 	var g: Border.Group = game.talk_with
 	if not g or not _odd(g):
 		_was_apart = false
@@ -1173,7 +1174,8 @@ func test(check: Callable, run: Callable) -> void:
 			if g.wet.kin.apart:
 				break
 			run.call(5)
-		check.call(g.wet.kin.apart, "%s: then the child steps aside" % k)
+		run.call(1)
+		check.call(g.wet.kin.apart and "Child:" in game.hud.talk_fact.text, "%s: then the child steps aside, and you hear both answers" % k)
 		game.choose(5)
 		game.choose(1)
 		run.call(5)
