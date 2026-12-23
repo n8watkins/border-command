@@ -230,7 +230,7 @@ function report(scene, raw, extra) {
   const card = raw.frames.map((_, i) => cards[i]).slice(1).filter((x) => x !== undefined);
   const n = raw.frames.length;
   const out = {
-    scene, frames: n, fps: r(1000 / mean(gaps), 0), over: r((100 * gaps.filter((x) => x > 16.7).length) / gaps.length, 2), gap: four(gaps),
+    scene, frames: n, fps: r(1000 / mean(gaps), 0), over: r((100 * gaps.filter((x) => x > 16.7).length) / gaps.length, 2), gap: four(gaps), quick: [0.1, 0.5].map((q) => r([...gaps].sort((a, b) => a - b)[Math.floor(gaps.length * q)], 1)), // the quickest tenth and the middle: what other work on the PC disturbs least
     uneven: r(mean(gaps.slice(1).map((g, i) => Math.abs(g - gaps[i]))), 2), // how much one frame differs from the next, on average
     work: four(script.map((s, i) => Math.max(s, cards[i + 1] ?? 0))), script: four(script), card: [mean(card), at(card, 0.99)].map((x) => r(x, 2)), load: r(loadavg()[0], 0), ...extra,
   };

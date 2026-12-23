@@ -2,7 +2,7 @@
 // Drops the calls to the graphics card that change nothing.
 // Godot sets everything anew for every single thing it draws, more than ten thousand calls a frame, and most of them repeat what is set already.
 // In a browser each call is checked twice and handed to another process, so the calls cost far more than the drawing does.
-// This remembers what is set and only passes on what differs. The picture stays the same to the last pixel.
+// This remembers what is set and only passes on what differs. What is drawn stays the same.
 // It also asks for the fast card on a computer with two. That is only a wish: F3 in the game shows which one it got.
 // Add ?calls=all to the address to switch it off, to compare.
 (() => {
