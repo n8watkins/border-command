@@ -310,7 +310,7 @@ func _people() -> bool:
 	check(pay > 0 and s.daily_cost() == cost + pay and w.upkeep() == pay, "and costs $%dk a day" % pay)
 	var had := s.money
 	run(b, 72)
-	check(absf(had - s.money - (cost + 8) * 0.1) < 1.0 and w.fund == 80.0, "which comes out of the daily money, not the fund")
+	check(absf(had - s.money - (cost + pay) * 0.1) < 1.0 and w.fund == 80.0, "which comes out of the daily money, not the fund")
 	b.order("tx", g, "fence")
 	run(b, 30)
 	check(g.task in ["patrol", "chase"], "they take orders (%s)" % g.task)

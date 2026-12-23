@@ -28,7 +28,7 @@ const ITEMS := {
 			"does": "A third desk at the gate, so a long line gets shorter. An agent has to work it."},
 	]},
 	"agent": {"name": "New agent", "at": "crew", "most": 3, "levels": [
-		{"name": "Agent", "price": 20, "a_day": 8, "hours": 1.0,
+		{"name": "Agent", "price": 20, "a_day": 6, "hours": 1.0,
 			"does": "Works like your others. Give them orders or step into their boots."},
 	]},
 }
