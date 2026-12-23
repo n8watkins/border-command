@@ -39,7 +39,7 @@ void vertex() {
 		NORMAL = roll * NORMAL;
 	}
 	if (part == 4.0) {
-		float n = floor(own.x / 8.0);
+		float n = mod(floor(own.x / 8.0), 32.0);
 		UV = vec2(2.0 / 3.0, 0.5) + vec2((UV.x + mod(n, 4.0)) / 12.0, (UV.y + floor(n / 4.0)) / 16.0);
 	}
 	at_ = VERTEX;
@@ -68,10 +68,17 @@ void fragment() {
 		vec4 t = texture(skin, UV);
 		float paint = smoothstep(0.55, 0.9, t.a);
 		vec3 p = paints[int(mod(own.x, 8.0) + 0.5)] * t.rgb * mix(0.55, 1.0, smoothstep(0.25, 0.95, at_.y));  // the ground gives less light than the sky
+		if (plate > 31.5) {  // the agency's own: white, with a green band that climbs toward the back
+			float side_ = smoothstep(0.75, 0.6, abs(up_.y)) * smoothstep(0.75, 0.6, abs(up_.z));
+			float band = at_.y - 0.62 - 0.22 * at_.z;
+			vec3 green = vec3(0.010, 0.075, 0.040) * mix(0.6, 1.0, smoothstep(0.25, 0.95, at_.y));
+			p = mix(p, green, side_ * smoothstep(-0.005, 0.005, band) * smoothstep(0.305, 0.295, band));
+			p = mix(p, green, side_ * smoothstep(0.335, 0.345, band) * smoothstep(0.405, 0.395, band));
+		}
 		float old = smoothstep(0.6, 1.0, wear);
 		// the sun bleaches what looks up, and rust starts low down and at the edges
 		p = mix(p, vec3(dot(p, vec3(0.33))) * 0.8 + 0.06, old * max(up_.y, 0.0) * (0.2 + 0.4 * n));
-		float rust = old * smoothstep(0.60, 0.72, n * 0.72 + fine * 0.35 + smoothstep(0.75, 0.25, at_.y) * 0.16);
+		float rust = old * smoothstep(0.70, 0.78, n * 0.72 + fine * 0.35 + smoothstep(0.75, 0.25, at_.y) * 0.16);
 		p = mix(p, vec3(0.13, 0.052, 0.022) * (0.5 + fine), rust);
 		float shine = clamp(t.a / 0.42, 0.0, 1.0);
 		float well = (1.0 - paint) * smoothstep(0.05, 0.02, max(t.r, max(t.g, t.b))) * step(shine, 0.8);  // wheel wells and the underside stay black
@@ -83,8 +90,9 @@ void fragment() {
 		// clear coat: a sharp picture of the sky over the color, strong where you look along the metal
 		vec3 mirror = around(to, 0.6 + 3.0 * old);
 		mirror *= mirror * 1.25;  // bright sky stays, the haze goes
-		EMISSION = mirror * (gloss * (0.13 + 0.85 * grazing) + chrome * 0.55 * t.r * (0.4 + 0.6 * t.r));
+		EMISSION = mirror * (gloss * (0.07 + 0.85 * grazing) + chrome * 0.55 * t.r * (0.4 + 0.6 * t.r));
 		ALBEDO *= 1.0 - gloss * (0.10 + 0.5 * grazing) - chrome * 0.75;
+		EMISSION += ALBEDO * daylight * (0.20 + 0.06 * up_.y);  // the bright ground and the sky light the side in the shade
 	} else if (part == 1.0) {
 		vec3 t = texture(parts, UV).rgb;
 		// the glass is clear and the lamp behind it: a dark bowl of mirror with a bulb, moving as you walk past
@@ -141,6 +149,7 @@ void fragment() {
 		EMISSION = around(to, 1.0) * (0.06 + 0.8 * grazing) * (1.0 - dust * 0.8);
 	} else {
 		ALBEDO = COLOR.rgb * (0.8 + 0.4 * fine);
+		EMISSION = (COLOR.rgb + 0.012) * daylight * 0.20;  // light that comes in through the windows from everywhere
 		ROUGHNESS = 0.78;
 	}
 }

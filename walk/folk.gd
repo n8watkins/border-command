@@ -71,6 +71,13 @@ func sync(dt: float) -> void:
 		seen[key] = true
 		var p: Person = people[key] if key in people else _take(key, "bell" if g.woman else ["ortiz", "cole"][g.id / 2 % 2])
 		p.tag = g
+		var ride: Patrol.Ride = game.sim.patrol.of(a.key)
+		if ride and ride.by == g:
+			if game.traffic.near(ride.car):
+				_seat(p, ride.car, 0, "drive", p.fresh, dt)
+			else:
+				_give(key)
+			continue
 		var stand := ""
 		if g.busy == "check":
 			stand = "check" if fmod(game.sim.clock + g.id * 3.0, 9.0) < 5.0 else "listen"
@@ -183,7 +190,7 @@ func aimed(far: float) -> Person:
 	for k in people:
 		var p: Person = people[k]
 		var d: Vector3 = p.position + Vector3(0, 0.9 if p.who.begins_with("child") else 1.35, 0) - game.cam.position
-		if d.length() < far:
+		if d.length() < far and p.tag:  # not an agent who drives a car away
 			var f: float = d.normalized().dot(-game.cam.basis.z)
 			if f > (0.90 if d.length() < 2.4 else top) and (not best or f > top):
 				best = p

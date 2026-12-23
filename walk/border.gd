@@ -158,6 +158,7 @@ var trouble: Trouble
 var works: Works
 var weather: Weather
 var cars: Cars
+var patrol: Patrol  # the agency's own car, for agents and for you
 var _said := {}  # area -> the weather last told
 var checks: Papers
 var newsroom := Newsroom.new()
@@ -169,6 +170,7 @@ func _init(seed_ := 0) -> void:
 	weather = Weather.new(seed_)
 	works = Works.new()
 	cars = Cars.new(seed_)
+	patrol = Patrol.new()
 	for k in AREAS:
 		var a := Area.new()
 		a.key = k
@@ -400,6 +402,7 @@ func _step(dt: float) -> void:
 		sea.step(self, a, dt)
 		_line_up(a)
 		cars.step(self, a, dt)
+		patrol.step(self, a, dt)
 		for g in a.groups.duplicate():
 			_group(a, g, dt)
 		if fmod(clock, 1.0) < dt:
@@ -809,6 +812,9 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			face = q.face
 			fast = q.fast
 			busy = q.busy
+	to = patrol.agent(self, a, g, to, dt)
+	if to == Vector2.INF:  # at the wheel
+		return
 	var last := to
 	to = Sea.toward(a.key, g.pos, to)
 	var d := to - g.pos

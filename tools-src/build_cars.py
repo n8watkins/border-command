@@ -440,6 +440,8 @@ def frame(s, B, D, skin, panes):
 		pull = lambda p, k: Vector((p.x, p.y + (cy - p.y) * k, p.z + (cz - p.z) * k))
 		q = [a + e, b + e, b + o, a + o]
 		B.quad(q, "black", both=True)
+		lip = Vector((0.012, 0, 0))  # behind the gap, or daylight shows through it
+		B.quad([pull(a, -0.012) + lip, pull(b, -0.012) + lip, pull(b, 0.022) + lip, pull(a, 0.022) + lip], "black", both=True)
 		q = [pull(a, 0.012) + e, pull(b, 0.012) + e, pull(b, 0.012) + o, pull(a, 0.012) + o]
 		D.quad(q, "dash", both=True)
 

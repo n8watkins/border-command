@@ -128,6 +128,13 @@ void fragment() {
 	float paved = clamp(max(max(site, harbor * smoothstep(-14.6, -14.4, u)), road_on), 0.0, 1.0);
 	float tar = max(1.0 - harbor, road_on);
 	vec3 pave = mix(vec3(0.40, 0.39, 0.37), vec3(tar_tone, tar_tone, tar_tone * 1.05), tar) * (0.62 + grain * 1.1) * mix(0.9, 1.06, big.g) * (1.0 - 0.18 * (1.0 - harbor * 0.7) * smoothstep(0.5, 0.75, mid.r));
+	if (cars > 0.5) {  // concrete under the canopy and in the inspection bays, as at real booths: asphalt goes soft where cars stand, and is a black hole in the shade
+		float pad = step(-7.9, u) * step(u, 3.3) * step(-25.6, v) * step(v, -9.6);
+		pad = max(pad, step(-27.0, u) * step(u, -14.4) * step(-26.5, v) * step(v, -12.7));
+		vec2 cut = abs(fract(vec2(u + 0.4, v + 0.5) / vec2(3.75, 5.0)) - 0.5) * vec2(3.75, 5.0);
+		float joint = max(smoothstep(1.855, 1.87, cut.x), smoothstep(2.48, 2.495, cut.y));
+		pave = mix(pave, vec3(0.50, 0.485, 0.45) * (0.76 + grain * 0.7) * mix(0.88, 1.06, big.g) * (1.0 - 0.45 * joint * (1.0 - smoothstep(20.0, 60.0, dist))), pad);
+	}
 	vec2 slab = abs(fract(vec2(u, v) / 5.0) - 0.5) * 5.0;
 	pave *= 1.0 - (1.0 - tar) * 0.45 * smoothstep(2.46, 2.49, max(slab.x, slab.y)) * (1.0 - smoothstep(30.0, 90.0, dist)) * smoothstep(0.90, 0.97, flat_);  // no slabs on the slope of a quay
 	float worn = smoothstep(0.25, 0.55, mid.b + grain * 0.4);

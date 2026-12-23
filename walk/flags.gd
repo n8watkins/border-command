@@ -139,7 +139,7 @@ func urgent() -> Array:
 	if sim.stakes.snag and not sim.stakes.snag.has("gone"):
 		return ["Order in trouble, %s" % sim.stakes.way_back() + up, Desk.RED]  # short: the stamp is beside it
 	if a.waiting() > 9 and a.line():
-		return ["The line is too long, %d waiting" % a.waiting() + where(a.line()[-1].pos), Desk.AMBER]
+		return ["The line is too long, %s" % Cars.words(a) + where(a.line()[-1].pos), Desk.AMBER]
 	for k: String in Border.AREAS:
 		if k != game.here and sim.press_ready(sim.areas[k]):
 			return ["The news waits in %s" % Border.NAMES[k] + up, Desk.PAPER]

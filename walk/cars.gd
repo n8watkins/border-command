@@ -18,8 +18,8 @@ const AT := {"tx": {
 }}
 const BY_CAR := {"family": 0.85, "asylum": 0.5, "worker": 0.9, "visitor": 0.9}  # 8 in 10 overall
 const KINDS := {"family": ["sedan", "suv", "van", "old"], "asylum": ["old", "sedan", "compact"], "worker": ["pickup", "old", "pickup", "van"], "visitor": ["compact", "sedan", "suv"]}
-const COLORS := 8
-const WINDOW := -2.6  # the driver's window stops here
+const COLORS := [0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 7]  # of the paints in traffic.gd, as often as people buy them: white and silver most
+const WINDOW := -2.15  # the driver's window stops here, so that no nose reaches the barrier
 const BOOTH := Rect2(-4.3, -3.35, 2.9, 1.2)  # of each lane, from its middle
 const ROAD := -11.0  # our side of the patrol road for whoever drives away
 const BAY := [-26.4, -20.0]  # how far the nose of a car goes into a bay: the first one, and the one behind it
@@ -54,12 +54,13 @@ class Car:
 	var wait := 0.0
 	var stuck := 0.0
 	var waited := 0.0  # seconds it has stood in the queue
-	var front := 0.0  # seconds it has been first
+	var room := INF  # meters free ahead when it last looked
+	var look := 0.0  # seconds until it looks again
 	var gap := GAP
 	var officer := false  # nobody left in it, so an agent drives it away
 	var gone := false
 	var window := 0.0  # above 0 the driver's window is kept open
-	var open := 0.0  # above 0 the driver's door is open; see hold_door
+	var open := 0.0  # seconds the driver's door stays open; see hold_door
 	var last := []  # where it was a step ago, so it is drawn moving evenly
 
 	func size() -> Dictionary:
@@ -82,6 +83,10 @@ class Car:
 	## Beside the driver's door.
 	func door() -> Vector2:
 		return place(-size().wide / 2 - 0.62, size().seats[0][1] + 0.05)
+
+	## It stands, and will not drive off before whoever it belongs to lets it.
+	func still() -> bool:
+		return speed == 0.0 and (phase != "drive" or open > 0.0 or group != null and (group.talking or not group.seated))
 
 	func nose() -> Vector2:
 		return place(0, size().len / 2)
@@ -151,6 +156,17 @@ static func waiting(a: Border.Area) -> int:
 	return a.line().filter(func(g: Border.Group) -> bool: return g.car != null).size()
 
 
+## The line in words: "7 cars and 2 on foot waiting", or only "5 waiting" where nobody comes by car.
+static func words(a: Border.Area) -> String:
+	if not has(a.key):
+		return "%d waiting" % a.waiting()
+	var n := waiting(a)
+	var walk_ := a.waiting() - n
+	if n == 0:
+		return "%d on foot waiting" % walk_ if walk_ else "Nobody waiting"
+	return "%d car%s%s waiting" % [n, "" if n == 1 else "s", " and %d on foot" % walk_ if walk_ else ""]
+
+
 # ---------------------------------------------------------------- coming and going
 ## Someone new: on foot, or in a car of their own.
 func arrive(b: Border, a: Border.Area, g: Border.Group) -> void:
@@ -159,7 +175,7 @@ func arrive(b: Border, a: Border.Area, g: Border.Group) -> void:
 	var r: RandomNumberGenerator = rng[a.key]
 	var by_car: bool = r.randf() < BY_CAR[g.kind]
 	var kind: String = KINDS[g.kind][r.randi() % KINDS[g.kind].size()]
-	var color := r.randi() % COLORS
+	var color: int = COLORS[r.randi() % COLORS.size()]
 	if g.state == "runner":  # nobody walks up the road first: they come through the open desert
 		var v: float = g.path[2].y
 		if v < 0:  # past the car lanes
@@ -212,6 +228,25 @@ func settle_in(a: Border.Area) -> void:
 			_sit(c)
 
 
+## A queue of this many cars, for pictures and for measuring.
+func fill(b: Border, a: Border.Area, n: int) -> void:
+	for g in a.groups.duplicate():
+		if g.car:
+			a.groups.erase(g)
+	a.cars.clear()
+	for i in 400:
+		if a.cars.size() >= n:
+			break
+		b._arrive(a)
+		var g: Border.Group = a.groups[-1]
+		if g.car:
+			g.state = "line"
+			g.thirst = 0.0
+		else:
+			a.groups.erase(g)
+	settle_in(a)
+
+
 ## It is decided. Whoever is in the queue still has to wait until the cars ahead are gone.
 func settle(b: Border, g: Border.Group, v: String) -> void:
 	var c := g.car
@@ -222,9 +257,27 @@ func settle(b: Border, g: Border.Group, v: String) -> void:
 		b._send(g, [c.door()])
 
 
+# For whoever talks to people or takes them away. A car does not move while its door is open, while its people are out of it, or
+# while g.talking is set. Everyone in it is a Person of their own with tag = group.
+#   Cars.still(g)       does their car stand still? Only then ask them out
+#   Cars.beside(g)      where to stand: at the driver's window, or in front of someone on foot
+#   hold_door(g, s)     open the driver's door, and keep it open for s seconds; 0 shuts it
+#   step_out(g)         they stand beside the open door
+#   get_in(b, g)        call it until it says true: they walk back to the door and sit down
+#   abandon(g)          they are not coming back; an agent drives the car away
+static func still(g: Border.Group) -> bool:
+	return g.car == null or g.car.still()
+
+
+func hold_door(g: Border.Group, sec := 1.5) -> void:
+	if g.car and (sec == 0.0 or g.car.speed == 0.0):
+		g.car.open = sec
+
+
 ## They get out, to do something or to be taken away.
 func step_out(g: Border.Group) -> void:
 	if g.car and g.seated:
+		hold_door(g, 1.6)
 		g.seated = false
 		g.pos = g.car.door()
 		g.speed = 0.0
@@ -232,9 +285,21 @@ func step_out(g: Border.Group) -> void:
 
 ## Back at their car.
 func step_in(g: Border.Group) -> void:
+	hold_door(g, 0.7)
 	g.seated = true
 	g.path.clear()
 	_sit(g.car)
+
+
+func get_in(b: Border, g: Border.Group) -> bool:
+	if g.seated or not g.car:
+		return true
+	if g.pos.distance_to(g.car.door()) < 0.4:
+		step_in(g)
+		return true
+	if g.path.is_empty():
+		b._send(g, [g.car.door()])
+	return false
 
 
 ## They will not be back for their car, so an agent drives it away.
@@ -275,6 +340,7 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 	_walkers = _people(b, a)
 	for c in a.cars:
 		c.last = [c.axle, c.dir, c.rolled, c.turn]
+		c.open = maxf(0.0, c.open - dt)
 	for i in range(1, 4):
 		var ahead: Car
 		for c in _lane(a, i):
@@ -288,9 +354,9 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 				_parked(b, a, c, dt)
 		_sit(c)
 	for i in 3:
-		var up := a.cars.any(func(c: Car) -> bool: return c.lane == i + 1 and c.phase == "drive" and c.bay != -2 and c.tail().x > -7.6 and c.nose().x < 1.0 and absf(c.mid().y - AT[a.key].lanes[i]) < 2.0)
+		var up := a.cars.any(func(c: Car) -> bool: return c.lane == i + 1 and c.phase == "drive" and c.bay != -2 and c.tail().x > -7.6 and c.nose().x < 1.0 and absf(c.mid().y - AT[a.key].lanes[i]) < 2.0) or b.patrol.near(a.key, Vector2(-5.4, AT[a.key].lanes[i]), 6.5)
 		arms[a.key][i] = move_toward(arms[a.key][i], 1.0 if up else 0.0, dt * 1.5)
-	var open := a.open or a.cars.any(func(c: Car) -> bool: return c.nose().x < 6.0 and c.tail().x > -1.0 and c.mid().y > -28.0)
+	var open := a.open or a.cars.any(func(c: Car) -> bool: return c.nose().x < 6.0 and c.tail().x > -1.0 and c.mid().y > -28.0) or b.patrol.near(a.key, Vector2(0, -18), 16.0)
 	gates[a.key] = move_toward(gates[a.key], 1.0 if open else 0.0, dt * 0.4)
 
 
@@ -314,6 +380,9 @@ func _people(b: Border, a: Border.Area) -> Array[Vector2]:
 		out.append(s.kid)
 	if b.player_area == a.key:
 		out.append(b.player)
+	var r := b.patrol.of(a.key)
+	if r and (r.car.mid().y < -4.0 or r.car.speed != 0.0):
+		out.append_array(b.patrol.outline(a.key))
 	return out
 
 
@@ -333,9 +402,10 @@ func _queue(b: Border, a: Border.Area, c: Car, ahead: Car, dt: float) -> void:
 			if o.phase == "drive" and absf(o.mid().y - c.axle.y) < 2.6 and o.mid().x < c.mid().x and o.tail().x > -14.0:
 				to = maxf(to, o.tail().x + 1.6 + (c.axle.x - c.nose().x))
 	var left := c.axle.x - to
-	var hold := g != null and (g.talking or not g.seated)
-	for p in _walkers:
-		var d := p - c.nose()
+	var hold := c.open > 0.0 or g != null and (g.talking or not g.seated)
+	var nose := c.nose() if left > 0.02 or c.speed > 0.0 else Vector2.INF
+	for p in _walkers if nose != Vector2.INF else [] as Array[Vector2]:
+		var d := p - nose
 		if absf(d.y) < c.size().wide / 2 + 0.35 and d.x < 0.3 and d.x > -left - 1.0:
 			left = minf(left, -d.x - 0.9)
 	if hold:
@@ -431,14 +501,19 @@ func _follow(c: Car, way: PackedVector2Array) -> void:
 
 func _drive(b: Border, a: Border.Area, c: Car, dt: float) -> void:
 	c.wait = maxf(0.0, c.wait - dt)
-	if c.wait > 0 or c.group and c.group.talking:
+	if c.wait > 0 or c.open > 0.0 or c.group and (c.group.talking or not c.group.seated):
 		return _speed(c, 0.0, dt, 6.0)
 	# is there somebody, or another car, where this one is about to be?
-	var free := _ahead(a, c)
+	c.look -= dt
+	if c.look <= 0.0:  # five times a second is enough: in between it counts down what it drove
+		c.room = minf(_ahead(a, c), _give_way(a, c))
+		c.look = 0.2
+	var free := c.room
 	c.stuck = c.stuck + dt if free < 0.3 and c.speed < 0.1 else 0.0
 	var i := _index(c)
 	var want := minf(c.top[i], sqrt(2.0 * 3.0 * maxf(0.0, free - 0.3)))
 	_speed(c, want, dt, 7.0)
+	c.room -= c.speed * dt
 	c.at += c.speed * dt
 	c.rolled += c.speed * dt
 	_put(c)
@@ -573,6 +648,20 @@ func _ahead(a: Border.Area, c: Car) -> float:
 	return INF
 
 
+## From secondary back onto the road: whoever comes from the booths goes first. Meters until where to wait for them.
+func _give_way(a: Border.Area, c: Car) -> float:
+	var q: Dictionary = AT[a.key]
+	if c.bay != -2 or c.plan != "in":
+		return INF
+	var left: float = -14.4 - c.nose().x
+	if left < -0.4 or absf(c.nose().y - q.join) > 3.0:
+		return INF
+	for o in a.cars:
+		if o != c and o.phase == "drive" and o.bay == -1 and o.plan == "in" and o.mid().x < -7.0 and o.nose().y > q.join - 9.0 and o.mid().y < q.join + 26.0:
+			return maxf(0.0, left)
+	return INF
+
+
 ## Can it drive this way now without meeting anyone else who is already on theirs?
 func _clear(a: Border.Area, c: Car, way: PackedVector2Array) -> bool:
 	var s := c.size()
@@ -644,7 +733,7 @@ static func swerve(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var side := signf(to.y - from.y)
 	var wide := absf(to.y - from.y)
 	var far := absf(to.x - from.x)
-	var first := 1.4 if side < 0 else 2.6  # past the booth: its own, or the one of the next lane
+	var first := 1.85 if side < 0 else 3.05  # past the booth: its own, or the one of the next lane
 	var room := far - first - 2.0
 	if wide < 0.05:
 		return _even([from, to])

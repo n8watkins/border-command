@@ -7,7 +7,7 @@ extends Node3D
 const FULL := 34.0  # at most this far away a car has its inside
 const MID := 62.0  # and from here on it has very few faces
 const ROOM := 48  # cars of one kind, at most
-const PAINTS := [Vector3(0.66, 0.66, 0.64), Vector3(0.33, 0.34, 0.35), Vector3(0.085, 0.09, 0.095), Vector3(0.006, 0.006, 0.007), Vector3(0.105, 0.006, 0.007), Vector3(0.008, 0.022, 0.075), Vector3(0.36, 0.29, 0.20), Vector3(0.028, 0.030, 0.034)]  # white, silver, gray, black, dark red, dark blue, beige, charcoal
+const PAINTS := [Vector3(0.66, 0.66, 0.64), Vector3(0.33, 0.34, 0.35), Vector3(0.085, 0.09, 0.095), Vector3(0.006, 0.006, 0.007), Vector3(0.185, 0.005, 0.008), Vector3(0.008, 0.026, 0.105), Vector3(0.36, 0.29, 0.20), Vector3(0.028, 0.030, 0.034)]  # white, silver, gray, black, dark red, dark blue, beige, charcoal
 const WEAR := {"sedan": 0.30, "compact": 0.42, "suv": 0.36, "pickup": 0.58, "van": 0.46, "old": 1.0}
 const PARTS := ["body", "lamp", "wheel", "plain", "plate", "dark", "glass", "spare"]
 const TILE_LAMP := [0.0, 0.0, 1.0 / 3.0, 0.5]  # where the lamps are in tex/car_parts.png
@@ -266,6 +266,9 @@ func sync(dt: float) -> void:
 	var a: Border.Area = game.sim.areas[w.area]
 	_barriers(w, a, dt)
 	var cars: Array[Cars.Car] = a.cars + parked
+	var ride: Patrol.Ride = game.sim.patrol.of(w.area)
+	if ride:
+		cars.append(ride.car)
 	var on := clampf(maxf(w.dark * 1.6, w.gloom * 1.3) - 0.25, 0.0, 1.0)
 	var new_ := cars.size() != _known or absf(on - _on) > 0.02 or (on != _on and on in [0.0, 1.0])
 	_known = cars.size()
@@ -290,6 +293,11 @@ func sync(dt: float) -> void:
 			if not id in here:
 				state.erase(id)
 				at.erase(id)
+
+
+## Lay everything out again, because something about the lights changed.
+func stir() -> void:
+	_known = -1
 
 
 ## One car a frame on. False when it looks the way it did.
@@ -359,7 +367,8 @@ func _draw_all(w: World, cars: Array[Cars.Car]) -> void:
 		var t: Transform3D = at[c.id]
 		var s: Dictionary = c.size()
 		_box = _box.expand(t.origin)
-		var look := Color(c.color + 8 * posmod(c.id * 13 + 5, 32), (2.0 if c.brake else 0.0) + _on, st.roll, st.turn)
+		var lit: float = _on if c.id != -100 or game.drive.lamps else 0.0
+		var look := Color(c.color + 8 * (Patrol.LIVERY + 5 if c.id == -100 else posmod(c.id * 13 + 5, 32)), (2.0 if c.brake else 0.0) + lit, st.roll, st.turn)
 		if st.level == 0:
 			_add(c.kind + "_body", t, look)
 			_add(c.kind + "_glass", t)
@@ -371,10 +380,10 @@ func _draw_all(w: World, cars: Array[Cars.Car]) -> void:
 			_add(c.kind + ("_mid" if st.level == 1 else "_far"), t, look)
 		if st.level < 2:
 			_add("under", st.ground * Transform3D(Basis().scaled(Vector3(s.wide * 1.25, 1, s.len * 1.10)), Vector3(0, 0.03, 0)))
-		if _on > 0.0 and c.id in close:
+		if lit > 0.0 and c.id in close:
 			_add("beam", st.ground * Transform3D(Basis(), Vector3(0, 0, -s.len / 2 - 0.1)), Color(1.0, 0.88, 0.66, 0.42 * _on))
-		if _on > 0.0 or c.brake:
-			_glare(c, t)
+		if lit > 0.0 or c.brake:
+			_glare(c, t, lit)
 	_box = _box.grow(20.0)
 	for name_: String in sets:
 		var n: MultiMeshInstance3D = sets[name_]
@@ -384,9 +393,9 @@ func _draw_all(w: World, cars: Array[Cars.Car]) -> void:
 		n.custom_aabb = _box
 
 
-func _glare(c: Cars.Car, t: Transform3D) -> void:
+func _glare(c: Cars.Car, t: Transform3D, lit: float) -> void:
 	for i in 2:
-		var power := _on if i == 0 else (0.30 * _on + (0.55 if c.brake else 0.0)) * lerpf(0.25, 1.0, _on)
+		var power := lit if i == 0 else (0.30 * lit + (0.55 if c.brake else 0.0)) * lerpf(0.25, 1.0, _on)
 		if power < 0.02:
 			continue
 		var lamp: Vector3 = lamps[c.kind][i]
@@ -406,7 +415,7 @@ func _barriers(w: World, a: Border.Area, dt: float) -> void:
 		signs[i].modulate = Color(0.45, 0.95, 0.60) if open else Color(1.0, 0.42, 0.34)
 	board.visible = bought < 3
 	var leaving := a.cars.any(func(c: Cars.Car) -> bool: return c.mid().y < -30.0 and c.mid().x > -34.0 and c.mid().x < 8.0 and c.dir.x > 0.3)
-	out_gate = move_toward(out_gate, 1.0 if leaving else 0.0, dt * 0.45)
+	out_gate = move_toward(out_gate, 1.0 if leaving or game.sim.patrol.near(a.key, Vector2(0, -34.3), 14.0) else 0.0, dt * 0.45)
 	for q: Array in leaves:
 		var f: float = smoothstep(0.0, 1.0, cars.gates[a.key] if q[3] == 0 else out_gate)
 		var p: Vector2 = q[2].lerp(q[1], f)
@@ -488,7 +497,8 @@ func act(g: Border.Group, i: int) -> String:
 func push(p: Vector2) -> Vector2:
 	if not visible:
 		return p
-	for c: Cars.Car in game.sim.areas[game.world.area].cars:
+	var ride: Patrol.Ride = game.sim.patrol.of(game.world.area)
+	for c: Cars.Car in game.sim.areas[game.world.area].cars + ([ride.car] if ride and not ride.you else []):
 		if not c.id in at:
 			continue
 		var t: Transform3D = at[c.id]

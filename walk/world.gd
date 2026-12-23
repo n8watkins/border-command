@@ -828,6 +828,21 @@ func _set_pieces() -> void:
 		l.position = Vector3(t[0], t[1] + 18.4, t[2])
 		add_child(l)
 		beacons.append(l)
+	if not Cars.has(area):  # there it is one you can drive, see patrol.gd
+		_suv()
+	# patrol helicopter, far off
+	heli = Node3D.new()
+	add_child(heli)
+	var hb := MeshInstance3D.new()
+	hb.mesh = model("heli")["heli_body"]
+	heli.add_child(hb)
+	rotor = MeshInstance3D.new()
+	rotor.mesh = model("heli")["heli_rotor"]
+	rotor.position = Vector3(0, 1.8, -0.5)
+	heli.add_child(rotor)
+
+
+func _suv() -> void:
 	var s: Array = data.suv
 	var car := _place("suv", "near_suv", Vector3(s[0], ground(s[0], s[2]) + 0.02, s[2]), 0.16)
 	# settle the car on the slope
@@ -852,16 +867,6 @@ func _set_pieces() -> void:
 		if not cc in solids:
 			solids[cc] = []
 		solids[cc].append(Vector3(s[0] + f.x * k * 0.55, s[2] + f.z * k * 0.55, 1.25))
-	# patrol helicopter, far off
-	heli = Node3D.new()
-	add_child(heli)
-	var hb := MeshInstance3D.new()
-	hb.mesh = model("heli")["heli_body"]
-	heli.add_child(hb)
-	rotor = MeshInstance3D.new()
-	rotor.mesh = model("heli")["heli_rotor"]
-	rotor.position = Vector3(0, 1.8, -0.5)
-	heli.add_child(rotor)
 
 
 ## A point of the crossing on the ground: u meters past the fence, v meters along it from the gate.

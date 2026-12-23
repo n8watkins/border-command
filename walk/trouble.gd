@@ -682,7 +682,7 @@ func _child(b: Border, a: Border.Area, s: Scene, dt: float, yours: bool) -> void
 	s.kid_speed = 2.0 if goal.distance_to(s.kid) > 0.3 else 0.0
 	if s.kid_speed > 0:
 		s.kid_way = way.normalized()
-		s.kid += s.kid_way * minf(s.kid_speed * dt, way.length())
+		s.kid = Cars.walk(a, s.kid, s.kid_way * minf(s.kid_speed * dt, way.length()), s.kid + way)  # around the cars
 	else:
 		s.kid_way = (s.who[0].pos - s.kid).normalized()
 		if s.who[0].path.is_empty() and s.t > 14 and not yours:

@@ -100,6 +100,7 @@ func runner(b: Border, at: Vector2) -> Border.Group:
 	while b.areas.tx.line().is_empty():
 		run(b, 5)
 	var g: Border.Group = b.areas.tx.line()[0]
+	b.cars.abandon(g)  # whoever goes around the gate is on foot
 	g.state = "runner"
 	g.pos = at
 	g.path = [at + Vector2(-3, 0)] as Array[Vector2]

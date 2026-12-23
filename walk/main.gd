@@ -33,6 +33,7 @@ var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
 var traffic: Traffic  # people who come by car
+var drive: Drive  # you at the wheel
 
 var mode := "map"
 var here := "tx"
@@ -144,7 +145,10 @@ func _ready() -> void:
 	folk.build(self)
 	traffic = Traffic.new()
 	add_child(traffic)
+	drive = Drive.new()
+	add_child(drive)
 	traffic.build(self)
+	drive.build(self)
 	you = You.new()
 	add_child(you)
 	you.build(self)
@@ -559,6 +563,7 @@ func _leave_ground() -> void:
 	if not sim.driven:
 		chief_at[here] = world.uv(pos)
 		chief_turn = yaw
+	drive.out()
 	end_talk()
 	scenes.shut()
 	wheel = false
@@ -697,6 +702,8 @@ func ground_at(m: Vector2) -> Vector3:
 # ---------------------------------------------------------------- talking
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
+	if drive.on:
+		return drive.can_use()
 	var step_in := scenes.prompt()
 	if step_in or scenes.menu or scenes.cells.menu:
 		return step_in
@@ -704,7 +711,9 @@ func can_use() -> String:
 	if sea:
 		return sea
 	var p := folk.aimed(3.4)
-	if not p or p.mouth.playing:
+	if not p:
+		return drive.can_use()
+	if p.mouth.playing:
 		return ""
 	if p.tag is Border.Agent:
 		return "Talk to " + p.tag.name
@@ -717,7 +726,12 @@ func can_use() -> String:
 
 
 func use() -> void:
-	if halted() or wheel or talk_with or scenes.use():
+	if halted() or wheel or talk_with:
+		return
+	if drive.on:
+		drive.use()
+		return
+	if scenes.use():
 		return
 	if can_use() == "":
 		if not folk.aimed(3.4) or not folk.aimed(3.4).mouth.playing:
@@ -726,6 +740,9 @@ func use() -> void:
 	if shore.use():
 		return
 	var p := folk.aimed(3.4)
+	if not p:
+		drive.use()
+		return
 	if p.tag is Border.Agent:
 		var w := "bell" if p.woman else "ortiz"
 		chat[w] = chat[w] % 3 + 1
@@ -945,7 +962,14 @@ func _key(k: int, down: bool) -> void:
 		KEY_M:
 			go_map()
 		KEY_F:
-			torch_on = not torch_on
+			if drive.on:
+				drive.lamps = not drive.lamps
+				traffic.stir()
+			else:
+				torch_on = not torch_on
+		KEY_V:
+			if drive.on:
+				drive.behind = not drive.behind
 		KEY_TAB:
 			if mode == "ground":
 				rise()
@@ -1095,7 +1119,8 @@ func _process(dt: float) -> void:
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
 		yard.tick(dt)
-		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
+		torch.visible = mode == "ground" and torch_on and not drive.on and world.dark > 0.3
+		drive.tick(dt)
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
 	else:
@@ -1160,6 +1185,9 @@ func _move(dt: float) -> void:
 		jog = Input.is_physical_key_pressed(KEY_SHIFT)
 	if sim.trouble.you_down > 0:
 		want = Vector2.ZERO
+	if drive.on:
+		drive.move(want, drive.brake if auto else Input.is_physical_key_pressed(KEY_SPACE), dt)
+		return
 	if want.length() > 1:
 		want = want.normalized()
 	var sp := JOG if jog else WALK
@@ -1226,6 +1254,14 @@ func _apart(p: Vector2, c: Vector2, r: float) -> Vector2:
 
 
 func _camera(dt: float) -> void:
+	if drive.on:
+		drive.camera(dt)
+		smear = Vector2.ZERO
+		flare = 0.0
+		post.set_shader_parameter("flare", 0.0)
+		post.set_shader_parameter("smear", smear)
+		post.set_shader_parameter("t", fmod(clock, 60.0))
+		return
 	# the camera is strapped to a vest: it lags behind the turn and overshoots a little
 	var target := Vector2(look.x + wrapf(yaw - look.x, -PI, PI), pitch)
 	var stiff := lerpf(900.0, 170.0, sway)
@@ -1359,6 +1395,9 @@ func _shot(q: PackedStringArray) -> void:
 	if q.size() > 8:  # and this weather: kind:level+kind:level
 		_hold_weather(q[1], q[8])
 	traffic.stage(what, float(q[3]) - 7.0, float(q[4])) if what.begins_with("cars ") else traffic.parked.clear()  # in front of you
+	if what.begins_with("queue"):  # so many cars in the lanes
+		sim.cars.fill(sim, sim.areas[q[1]], int(what.get_slice(" ", 1)))
+	drive.out()
 	if what == "report":  # the end of the first day, played by the rules as they stand
 		sim.clock = Border.DAY * sim.day - 1.0
 		for i in 20:
@@ -1404,6 +1443,8 @@ func _shot(q: PackedStringArray) -> void:
 	else:
 		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
+		if what.begins_with("drive"):
+			drive.stage(what, float(q[3]), float(q[4]), deg_to_rad(float(q[5])))
 		if what.begins_with("trouble"):  # where you stand is then measured from the scene
 			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		elif what.begins_with("jail"):
@@ -1539,11 +1580,15 @@ func _smooth() -> void:
 
 
 func _bench() -> void:
-	for q in [["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
+	for q in [["tx", "queue"], ["tx", "queue above"], ["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
 		if args.bench and q[0] != args.bench:  # --bench=ca for one area only
 			continue
 		if q[1] == "ground":
 			await _stand(q[0], -8, -3, -80, -3)
+		elif q[1] == "queue":  # beside a full queue
+			_hold_weather("tx", "clear")
+			sim.cars.fill(sim, sim.areas.tx, 14)
+			await _stand("tx", 6, -9.0, -35, -3)
 		elif q[1] == "beach":  # back along the beach at the bluff and the crossing
 			await _stand(q[0], -40, 128, 160, 0)
 		else:

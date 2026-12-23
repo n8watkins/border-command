@@ -511,6 +511,12 @@ func _draw_marks() -> void:
 		var at := shop.spot if shop.spot >= 0 else hover
 		if at >= 0:
 			_show_range(k, at, shop, used)
+	var area: Border.Area = game.sim.areas[k]
+	var n := Cars.waiting(area)
+	if n and Cars.has(k):  # over the queue, a little behind the booths
+		var p := _screen(Vector2(14.0, Cars.AT[k].lanes[0]), 3.0)
+		if p != Vector2.INF:
+			_chip(p, "%d car%s waiting" % [n, "" if n == 1 else "s"], Color(Desk.INK, 0.82), Desk.AMBER if area.waiting() > 9 else Desk.PAPER, used)
 	for i in Works.SPOTS[k].size():
 		var at := Works.spot_at(k, i)
 		var q := works().on_spot(k, i)
