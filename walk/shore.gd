@@ -493,6 +493,12 @@ func _odd(g: RefCounted) -> bool:
 	return g is Border.Group and g.wet and g.wet.kin and g.wet.kin.odd and not g.wet.kin.done and g.state == "ashore"
 
 
+## You talk to them once they have reached the place where they sit down. On the dock there is no room for the child to
+## step aside, nor for an agent to stand with it.
+func _settled(g: RefCounted) -> bool:
+	return _odd(g) and g.path.is_empty()
+
+
 ## What E would do at the water. Empty when it has nothing to do with the sea.
 func can_use() -> String:
 	if not game.here in kits:
@@ -501,7 +507,7 @@ func can_use() -> String:
 	if g:
 		return "Throw a line" if g.state == "swim" else ""
 	var p: Person = game.folk.aimed(3.4)
-	if p and _odd(p.tag):
+	if p and _settled(p.tag):
 		return "Talk to them"
 	return "Give them a blanket" if p and _cold(p.tag) else ""
 
@@ -520,7 +526,7 @@ func use() -> bool:
 		_warm(p.tag)
 		game.hud.words("YOU: Here, take this. You are safe now.", 3.0)
 		return true
-	if not p or not _odd(p.tag):
+	if not p or not _settled(p.tag):
 		return false
 	if _cold(p.tag, true):
 		_warm(p.tag)
@@ -1196,6 +1202,9 @@ func test(check: Callable, run: Callable) -> void:
 		_look_to(game.folk.body_of(g).eyes())
 		run.call(1)
 		_look_to(game.folk.body_of(g).eyes())
+		g.path.append(g.pos + Vector2(3, 0))
+		check.call(can_use() == "", "%s: you let them walk up from the water first" % k)
+		g.path.clear()
 		check.call(can_use() == "Talk to them", "%s: you can ask about the child (%s)" % [k, can_use()])
 		game.use()
 		for n in [4, 5, 7]:

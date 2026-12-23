@@ -331,17 +331,20 @@ func _trouble() -> void:
 	check(up.trouble.tape and up.trouble.tape[0].you and "grabbed" in up.trouble.tape[0].text, "they do it your way, and it counts as yours")
 	var force := {}
 	for rule: String in Trouble.RULES:
-		var b := Border.new(33)
-		b.trouble.rule = rule
-		for i in 6:
-			run(b, 100)
-			b.trouble.rule = rule
 		var sum := {"force": 0, "much": 0, "scenes": 0}
-		for k: String in Border.AREAS:
-			for q: String in sum:
-				sum[q] += b.trouble.day[k][q]
+		var mild := true
+		for seed_ in [33, 34]:  # one game alone is a handful of scenes, too few to compare the rules by
+			var b := Border.new(seed_)
+			b.trouble.rule = rule
+			for i in 6:
+				run(b, 100)
+				b.trouble.rule = rule
+			for k: String in Border.AREAS:
+				for q: String in sum:
+					sum[q] += b.trouble.day[k][q]
+			mild = mild and b.trouble.tape.filter(func(q: Dictionary) -> bool: return not "grabbed" in q.text and q.over >= 0).is_empty()
 		force[rule] = sum
-		check(b.trouble.tape.filter(func(q: Dictionary) -> bool: return rule == "calm" and not "grabbed" in q.text and q.over >= 0).is_empty(), "%s: %d scenes, force %d times, too much %d times" % [rule, sum.scenes, sum.force, sum.much])
+		check(mild or rule != "calm", "%s: %d scenes, force %d times, too much %d times" % [rule, sum.scenes, sum.force, sum.much])
 	var career := Border.new(1)  # and a whole career, dealing with it yourself in Texas
 	(load("res://balance.gd") as Script).play(career, "judge")
 	check(career.stakes.over.good, "careful judgment: %s, the public %d, Washington %d" % [career.stakes.over.title, career.public, career.washington])
