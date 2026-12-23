@@ -1,7 +1,7 @@
 extends Node3D
 ## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
 ## mode "map" is the country, "area" the view from above, "ground" your eyes.
-## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench   --tour   --run=<seconds the border runs first>
+## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --tour   --run=<seconds the border runs first>
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
 const EYE := 1.42  # chest-mounted camera
@@ -392,8 +392,8 @@ func land(at := Vector2.INF) -> void:
 	# nobody lands beyond the fence, inside the booth or on a desk
 	if p.x > -1.2 and p.x < 1.5:
 		p.x = -1.6
-	p.x = clampf(p.x, -30, 22)
-	p.y = clampf(p.y, -40, 60)
+	var far: Array = World.LIMITS[here].land
+	p = world.dry(p.clamp(far[0], far[1]))
 	if p.x > -6.8 and p.x < -2 and absf(p.y) < 2.8:
 		p = Vector2(-7.4, p.y)
 	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
@@ -457,6 +457,8 @@ func meet_press(k: String) -> void:
 func command(what: String, who: Border.Agent, at: Vector2) -> void:
 	if what == "follow" and mode != "ground":
 		return
+	if what == "spot":
+		at = world.dry(at)
 	sim.order(here, who, what, at)
 	var said := shout("order_" + what)
 	var g: Border.Agent = who if who else sim.areas[here].agents[ok_n % 4]
@@ -525,7 +527,7 @@ func ground_at(m: Vector2) -> Vector3:
 	var d := cam.project_ray_normal(m)
 	for i in 600:
 		p += d * 0.4
-		if p.y < world.ground(p.x, p.z):
+		if p.y < world.surface(p.x, p.z):
 			break
 	return p
 
@@ -841,15 +843,17 @@ func _overhead(dt: float) -> void:
 		var f := Vector2(-sin(turn_), cos(turn_))
 		var r := Vector2(cos(turn_), sin(turn_))
 		focus += (f * w.y + r * w.x) * dt * height * 0.75
-		focus = focus.clamp(Vector2(-60, -80), Vector2(46, 150))
+		var far: Array = World.LIMITS[here].focus
+		focus = focus.clamp(far[0], far[1])
 	height = lerpf(height, height_to, 1.0 - exp(-dt * 4.5))
 	var tilt := lerpf(deg_to_rad(27), deg_to_rad(50), smoothstep(NEAR, 60.0, height))
 	tilt = clampf(tilt + lean, deg_to_rad(12), deg_to_rad(86))
 	world.sun.directional_shadow_max_distance = maxf(230.0, height * 2.2)
-	var at := world.at(focus.x, focus.y) + Vector3(0, 1.0, 0)
+	var at := world.at(focus.x, focus.y)
+	at.y = world.surface(at.x, at.z) + 1.0
 	cam.basis = Basis.from_euler(Vector3(-tilt, turn_, 0))
 	cam.position = at + cam.basis.z * height
-	cam.position.y = maxf(cam.position.y, world.ground(cam.position.x, cam.position.z) + 2.5)
+	cam.position.y = maxf(cam.position.y, world.surface(cam.position.x, cam.position.z) + 2.5)
 	cam.fov = 48
 
 
@@ -870,7 +874,8 @@ func _move(dt: float) -> void:
 	var was := world.uv(pos)
 	var p := Vector2(pos.x, pos.z) + vel * dt
 	# the fence stops you; the open gate is the way through
-	p.y = clampf(p.y, -205.0, 9.0)
+	var far: Dictionary = World.LIMITS[here]
+	p.y = clampf(p.y, -far.walk[1], -far.walk[0])
 	var l := world.line(-p.y)
 	var gateway: bool = absf(was.y) < 4.3 and world.leaf_at > 0.9
 	if gateway and absf(was.x) < 0.7:
@@ -879,7 +884,8 @@ func _move(dt: float) -> void:
 		p.x = minf(p.x, l.y - 0.48)
 	elif was.x > 0 and not gateway:
 		p.x = maxf(p.x, l.y + 0.48)
-	p.x = clampf(p.x, l.x - 30.0, l.y + (33.0 if here == "fl" else 44.0))
+	p.x = clampf(p.x, l.x - far.left, l.y + far.right)
+	p = world.footing(Vector2(pos.x, pos.z), p)
 	for cx in range(-1, 2):
 		for cz in range(-1, 2):
 			for o in world.solids.get(Vector2i(floori(p.x / 4) + cx, floori(p.y / 4) + cz), []):
@@ -1119,12 +1125,20 @@ func _tour() -> void:
 
 
 func _bench() -> void:
-	for q in [["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["tx", "area"], ["ca", "area"], ["fl", "area"]]:
+	for q in [["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
+		if args.bench and q[0] != args.bench:  # --bench=ca for one area only
+			continue
 		if q[1] == "ground":
 			await _stand(q[0], -8, -3, -80, -3)
+		elif q[1] == "beach":  # back along the beach at the bluff and the crossing
+			await _stand(q[0], -40, 128, 160, 0)
 		else:
 			await enter(q[0])
 			map_zoom = 1.0
+			if q[1] == "shore":
+				focus = Vector2(-60, 90)
+				height_to = FAR
+				await _frames(200)
 		await _frames(50)
 		var a := Time.get_ticks_usec()
 		var worst := 0
@@ -1136,6 +1150,39 @@ func _bench() -> void:
 			last = n
 		print("BENCH %s %s fps=%.1f worst_ms=%.1f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
+
+
+## From the gate down the patrol road to the ocean, and everything that should stop you there.
+func _beach_test(check: Callable, run: Callable) -> void:
+	var sea := world.water
+	pos = world.at(-9.5, 14)
+	var steps := 0
+	while world.ground(pos.x, pos.z) > sea + 0.1 and steps < 3500:
+		var ahead := world.line(-pos.z + 5.0).x  # keep to the road
+		yaw = atan2(pos.x - ahead, 5.0)
+		run.call(1)
+		steps += 1
+	var line: Array = world.data.shore.line
+	var here_ := world.uv(pos)
+	var off := INF
+	for q: Array in line:
+		off = minf(off, here_.distance_to(Vector2(q[0], q[1])))
+	check.call(off < 6.0, "ca: you can walk from the gate to the water (%d seconds, %.1f m from the waterline in the data)" % [steps / 20, off])
+	run.call(900)
+	var deep := sea - world.ground(pos.x, pos.z)
+	check.call(deep > 0.5 and deep < World.WADE + 0.1, "ca: deep water stops you (%.2f m)" % deep)
+	yaw = -PI / 2
+	run.call(400)
+	check.call(world.uv(pos).x < -0.4 and world.uv(pos).x > -1.5, "ca: the fence stops you in the surf (%.2f)" % world.uv(pos).x)
+	var q: Array = line[line.size() / 2]
+	pos = world.at(q[0] + q[2] * 20.0, q[1] + q[3] * 20.0)
+	yaw = atan2(-q[2], q[3])
+	run.call(900)
+	check.call(world.ground(pos.x, pos.z) < sea + 7.0, "ca: the bluff is too steep to climb")
+	for end: Vector2 in World.LIMITS.ca.land:  # and nobody comes down in the ocean
+		land(end)
+		check.call(world.ground(pos.x, pos.z) > sea - World.WADE, "ca: you land where you can stand")
+	check.call(line.all(func(p: Array) -> bool: return absf(world.at(p[0], p[1]).y - sea) < 0.15), "ca: the waterline in the data is where the water is")
 
 
 ## Goes through every view and control the way a player would. The rules themselves are tested in border_test.gd.
@@ -1179,6 +1226,8 @@ func _selftest() -> void:
 		pos = world.at(-1.4, 0)
 		run.call(60)
 		check.call(world.uv(pos).x > 1.0, "%s: the open gate lets you through" % k)
+		if k == "ca":
+			_beach_test(check, run)
 		auto_move = Vector2.ZERO
 		rise()
 		run.call(20)
