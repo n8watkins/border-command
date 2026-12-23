@@ -7,7 +7,7 @@ const ORANGE := Color(0.93, 0.27, 0.05)
 const TEAL := Color(0.05, 0.42, 0.44)
 const DOCK_Y := -1.5
 const CHIN := {"adult": 1.45, "child": 1.13}
-const SEAT_Z := {"landing": [-1.5, -0.35, 0.85], "guard": [1.75, 2.35, -1.9]}
+const SEAT_Z := {"landing": [-0.95, 0.15, 1.15], "guard": [1.75, 2.35, -1.9]}
 const FLOOR_Y := {"landing": 0.13, "guard": 0.24}
 const VOICES := {"mother": "WOMAN", "elder": "OLDER MAN", "youth": "YOUNG MAN", "worker": "MAN"}
 const SAYS := {"mother": "This is my child. We only want to get warm.", "elder": "The child is with me. We only want to get warm.",
@@ -136,7 +136,7 @@ func where(g: Border.Group, i: int, q: Vector2, fwd: Vector2, dt: float) -> Vect
 		speed = 0
 		var n: MeshInstance3D = _node(w.on) if w.on else null
 		var kind := "guard" if w.on and w.on.kind == "guard" else "landing"
-		var seat := Vector3((0.36 if i else -0.36) if g.looks.size() > 1 else (0.3 if w.seat % 2 else -0.3), FLOOR_Y[kind], SEAT_Z[kind][w.seat % 3])
+		var seat := Vector3((0.27 if i else -0.27) if g.looks.size() > 1 else (0.2 if w.seat % 2 else -0.2), FLOOR_Y[kind], SEAT_Z[kind][w.seat % 3])
 		return n.transform * seat if n else at(q)
 	if w.kin and i == 1 and g.state == "ashore":  # stepping aside and back at walking pace
 		var to: Vector2 = w.kin.spot if w.kin.apart else q
@@ -197,7 +197,7 @@ func pose(p: Person, g: Border.Group, i: int, spot: Vector3, dt: float) -> void:
 	var wet: bool = g.state in ["aboard", "swim", "towed"]
 	_wear(p, "vest", g.looks[i] == "child" and (wet or g.state == "ashore" and w.tended < 1.0), ORANGE)
 	if g.kind == "care" and i == 0:
-		_wear(p, "badge", true, TEAL)
+		_wear(p, "badge", g.state == "carer" or g.state == "leaving", TEAL)
 	_wear(p, "wrap", not wet and w.tended >= 1.0 and g.state in ["ashore", "caught", "minded"], Color.WHITE)
 	if g.state == "aboard":
 		p.position = spot
@@ -293,7 +293,7 @@ func _wear(p: Person, what: String, on: bool, col: Color) -> void:
 		hold_.bone_name = "Spine2"
 		p.sk.add_child(hold_)
 		var n := MeshInstance3D.new()
-		n.mesh = _wrap_mesh(small) if what == "wrap" else _vest_mesh(small, col)
+		n.mesh = _wrap_mesh(small) if what == "wrap" else _badge_mesh() if what == "badge" else _vest_mesh(small, col)
 		n.transform = p.sk.get_bone_global_rest(p.sk.find_bone("Spine2")).affine_inverse()
 		hold_.add_child(n)
 		has[what] = n
@@ -454,7 +454,7 @@ func _line(a: Vector3, b: Vector3, sag: float) -> void:
 		var along := (b - a) if i == 0 else (p - last)
 		last = p
 		var view: Vector3 = game.cam.global_position - p
-		var side := along.cross(view).normalized() * maxf(0.011, view.length() * 0.0011)
+		var side := along.cross(view).normalized() * maxf(0.007, view.length() * 0.0011)
 		rope.surface_set_normal(view.normalized())
 		rope.surface_add_vertex(p - side)
 		rope.surface_set_normal(view.normalized())
@@ -639,6 +639,8 @@ func tags() -> Array:
 			s = "Story does not add up"
 		elif g.state == "ashore" and g.wet.cold > 0.3:
 			s = "Cold"
+		elif g.state == "carer":
+			s = "Care worker"
 		if s:
 			var p := _chest(g) if g.state in ["swim", "towed"] else at(g.pos)
 			out.append([p + Vector3(0, 0.9 if g.state in ["swim", "towed"] else 2.0, 0), s, g.state == "swim"])
@@ -931,7 +933,6 @@ func _dock(w: World) -> void:
 		_box(st, Vector3(d.size.x + 0.05, DOCK_Y - 0.25 - i * 0.3, 0), Vector3(0.05, 0.035, 0.46), Color(0.66, 0.67, 0.66))
 	# the ramp, with cleats and rails
 	var q := Sea.RAMP
-	var run := q.size.x + 0.5
 	var from := Vector3(q.position.x - d.position.x - 0.15, 0.05, 0)
 	var to := Vector3(q.end.x - d.position.x + 0.35, DOCK_Y + 0.05, 0)
 	var slope := Basis(Vector3.BACK, atan2(to.y - from.y, to.x - from.x))
@@ -946,7 +947,19 @@ func _dock(w: World) -> void:
 		for i in 4:
 			var foot := from.lerp(to, 0.02 + i * 0.32) + Vector3(0, 0, z)
 			_tube(st, [foot, foot + Vector3(0, 1.02, 0)], 0.026, func(_i: int, _j: int) -> Color: return Color(0.86, 0.66, 0.10), 8)
-	assert(run > 0)
+	# the paving of the quay goes on under the sea, so a bottom of mud covers it
+	var mud := MeshInstance3D.new()
+	var flat := PlaneMesh.new()
+	flat.size = Vector2(700, 900)
+	mud.mesh = flat
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.10, 0.15, 0.13)
+	m.roughness = 1.0
+	m.disable_receive_shadows = true
+	mud.material_override = m
+	mud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mud.position = Vector3(w.at(35.8, 38).x + 350.0, -6.8, w.at(35.8, 38).z)
+	w.add_child(mud)
 	var n := MeshInstance3D.new()
 	n.mesh = _done(st, _paint(0.85, 0.25))
 	n.position = Vector3(o.x, 0, o.z)
@@ -959,9 +972,9 @@ func _vest_mesh(small: bool, col: Color) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lo := 0.76 if small else 1.03
-	var hi := 1.06 if small else 1.38
-	var rx := 0.185 if small else 0.235
-	var rz := 0.155 if small else 0.205
+	var hi := 1.09 if small else 1.42
+	var rx := 0.165 if small else 0.215
+	var rz := 0.145 if small else 0.19
 	var mid := 0.0 if small else 0.0
 	var rows := []
 	var ys := [lo, lo + 0.015, lo + 0.09, lo + 0.105, lo + 0.19, lo + 0.205, hi - 0.015, hi]
@@ -978,10 +991,21 @@ func _vest_mesh(small: bool, col: Color) -> ArrayMesh:
 			return Color(0.10, 0.10, 0.11)  # the zipper
 		return Color(0.86, 0.87, 0.84) if i == 4 else col, 1)
 	for s: float in [-1.0, 1.0]:
-		var x := s * (0.095 if small else 0.125)
+		var x := s * (0.085 if small else 0.115)
 		var up_ := 1.165 if small else 1.51
-		_tube(st, [Vector3(x, hi - 0.03, mid - rz * 0.86), Vector3(x, up_ - 0.03, mid - rz * 0.62), Vector3(x, up_, mid), Vector3(x, up_ - 0.03, mid + rz * 0.70), Vector3(x, hi - 0.03, mid + rz * 0.86)], 0.026, func(_i: int, _j: int) -> Color: return col, 6)
+		_tube(st, [Vector3(x, hi - 0.03, mid - rz * 0.86), Vector3(x, up_ - 0.03, mid - rz * 0.62), Vector3(x, up_, mid), Vector3(x, up_ - 0.03, mid + rz * 0.70), Vector3(x, hi - 0.03, mid + rz * 0.86)], 0.038 if small else 0.046, func(_i: int, _j: int) -> Color: return col, 6)
 	return _done(st, _paint(0.8, 0.3))
+
+
+## The care worker's card, on a band around the neck.
+func _badge_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s: float in [-1.0, 1.0]:
+		_tube(st, [Vector3(s * 0.07, 1.47, 0.05), Vector3(s * 0.085, 1.46, -0.03), Vector3(s * 0.07, 1.38, -0.125), Vector3(s * 0.045, 1.28, -0.16), Vector3(0, 1.16, -0.165)], 0.008, func(_i: int, _j: int) -> Color: return TEAL, 6)
+	_box(st, Vector3(0, 1.10, -0.168), Vector3(0.085, 0.12, 0.006), Color(0.93, 0.94, 0.92))
+	_box(st, Vector3(0, 1.142, -0.170), Vector3(0.085, 0.034, 0.006), TEAL)
+	return _done(st, _paint(0.6, 0.4))
 
 
 ## A foil blanket around the shoulders, open in front.
@@ -1025,7 +1049,7 @@ func stage(what: String, k: String) -> void:
 	c.guard = null
 	c.carer = null
 	c.next = 9999
-	var o := b.sea.launch(b, a, "landing" if what == "sea_boat" else "adrift", 1)
+	var o := b.sea.launch(b, a, "landing" if what in ["sea_boat", "sea_land"] else "adrift", 1)
 	_star = a.groups.filter(func(g: Border.Group) -> bool: return g.wet and g.wet.kin)[0]
 	while not _star.wet.kin.odd or not _star.wet.kin.real:
 		_star.wet.kin = b.sea._kin(c.rng, _star)
@@ -1040,6 +1064,9 @@ func stage(what: String, k: String) -> void:
 					return
 			"sea_swim":
 				if o.t > 14:
+					return
+			"sea_land":
+				if o.state == "ashore" and o.t > 0.5:
 					return
 			"sea_tow":
 				if _star.state == "towed" and far < (13.0 if k == "ca" else 9.0) or _star.state == "ashore":
