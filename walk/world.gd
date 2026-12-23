@@ -159,7 +159,7 @@ func _simple_light() -> void:
 	env.tonemap_exposure = 1.12
 	env.adjustment_contrast = 1.0
 	env.fog_density = 0.0032
-	env.fog_sun_scatter = 0.32
+	env.fog_sun_scatter = 0.2
 	env.fog_light_energy = 0.9
 	env.fog_aerial_perspective = 0.3
 	env.fog_sky_affect = 0.22

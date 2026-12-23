@@ -649,6 +649,9 @@ func _input(e: InputEvent) -> void:
 	if auto or not ready_:
 		return
 	if mode == "ground" and not hud.menu_open:
+		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
+		if OS.has_feature("web") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.is_pressed() and (e is InputEventKey and e.physical_keycode != KEY_ESCAPE or e is InputEventMouseButton and e.button_index <= MOUSE_BUTTON_MIDDLE):
+			set_mouse()
 		if e is InputEventMouseMotion:
 			if wheel:
 				wheel_pick = (wheel_pick + e.relative).limit_length(130)

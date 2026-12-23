@@ -95,6 +95,8 @@ func setup(who_: String, woman_: bool, model := "") -> void:
 	sk.get_parent().add_child(anim)
 	anim.add_animation_library("", library())
 	anim.playback_default_blend_time = 0.35
+	if World.simple():
+		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	limbs = Limbs.new()
 	sk.add_child(limbs)
 	mouth = AudioStreamPlayer3D.new()
@@ -127,6 +129,27 @@ func say(stream: AudioStream) -> float:
 
 func eyes() -> Vector3:
 	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin + Vector3(0, 0.08, 0)
+
+
+var _owed := 0.0
+var _turn := randi() % 6
+
+
+## A browser has one thread for everything, so there the joints of people far away move every second or third frame,
+## and of people out of the picture every sixth. Everyone still walks at full smoothness.
+func _process(dt: float) -> void:
+	if anim == null or anim.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL or not is_visible_in_tree():
+		return
+	_owed += dt
+	_turn += 1
+	var cam := get_viewport().get_camera_3d()
+	var far := cam.global_position.distance_to(global_position) * cam.fov / 75.0
+	var every := 1 if far < 7.0 else 2 if far < 16.0 else 3
+	if far > 4.0 and not cam.is_position_in_frustum(global_position + Vector3(0, 1, 0)):
+		every = 6
+	if _turn % every == 0:
+		anim.advance(_owed)
+		_owed = 0.0
 
 
 ## Follow the border: be at this place, face this way, at this speed. stand is what to do when not walking.
