@@ -98,6 +98,7 @@ class Group:
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
+	var file: Papers.File  # what they show and tell; see Papers.of()
 
 
 class Area:
@@ -146,6 +147,7 @@ var _id := 0
 var stakes: Stakes
 var trouble: Trouble
 var works: Works
+var checks: Papers
 
 signal happened(area: String, what: String, who: RefCounted)
 
@@ -174,6 +176,7 @@ func _init(seed_ := 0) -> void:
 	trouble = Trouble.new(seed_)
 	works = Works.new()
 	stakes.works = works
+	checks = Papers.new(seed_)
 	stakes.day_start(self)
 
 
@@ -203,7 +206,7 @@ func _day_over() -> void:
 	var led: Array = _led.values()
 	# the worst first, then what happened most
 	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
-	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self)}
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": checks.day_end(self)}
 	for k in AREAS:
 		report.count[k] = {}
 		for c in areas[k].count:
@@ -295,6 +298,7 @@ func decide(area: String, g: Group, verdict: String) -> void:
 	if g.state in ["line", "check", "coming"]:
 		g.talking = false
 		_settle(areas[area], g, verdict, true)
+		checks.judge(self, area, g, verdict)
 
 
 func answer(area: String, choice: String) -> void:
@@ -452,8 +456,9 @@ func _line_up(a: Area) -> void:
 		if g.lane >= 0 and g.state in ["check", "caught"]:
 			lanes[g.lane] = false
 	var n := 0
+	var first := true  # whoever you are talking to does not hold up the people behind them
 	for g in l:
-		if g.state == "line" and a.open and not g.talking and n == 0 and g.speed < 0.05:
+		if g.state == "line" and a.open and not g.talking and first and g.speed < 0.05:
 			var free := -1
 			for i in lanes.size():
 				if lanes[i] and _staff(a, i):
@@ -463,7 +468,7 @@ func _line_up(a: Area) -> void:
 				g.state = "check"
 				g.lane = free
 				g.t = 0
-				_send(g, [Vector2(0.4, LANES[free].y), LANES[free]])
+				_send(g, ([Vector2(3.0, LANES[free].y)] if n else []) + [Vector2(0.4, LANES[free].y), LANES[free]])
 				continue
 		# the line bends along the fence once it is long, so it stays in sight
 		var spot := Vector2(3.0 + n * 2.1, 0.0) if n < 8 else Vector2(19.0 - (n - 8) * 2.1, 3.2)
@@ -471,6 +476,8 @@ func _line_up(a: Area) -> void:
 			g.state = "line"
 		if g.pos.distance_to(spot) > 0.3 and not g.talking and g.pos.x < 25.0:
 			g.path = [spot] as Array[Vector2]
+		if not g.talking:
+			first = false
 		n += 1
 
 
@@ -514,9 +521,11 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				g.t += dt
 				if g.t > Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0):
 					var v: String = rules[g.kind]
-					if g.papers == "forged" and a.rng.randf() < (0.92 if careful else 0.35):
-						v = "process"
-					_settle(a, g, v, false)
+					if v == "in":
+						v = checks.agent_check(self, a, g)
+					if v == "detain" and checks.detain(self, a.key, g, s) == "":
+						return
+					_settle(a, g, "process" if v == "detain" else v, false)
 		"tent":
 			if g.path.is_empty():
 				g.t += dt
@@ -552,7 +561,9 @@ func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
 		"in":
 			g.state = "leaving"
 			_send(g, _through(g, [Vector2(-9.5, 4), Vector2(-9.5, 70)]))
-			if g.papers == "forged":
+			if g.papers == "forged" and by_you and g.file and g.file.shown:
+				pass  # you had the papers in your hands; what you missed comes out later
+			elif g.papers == "forged":
 				_feel(0, -1.6)
 				_note(a.key, "Papers that passed the check turned out to be forged.", -1)
 				if a.rng.randf() < 0.4:
@@ -851,7 +862,7 @@ func _note(area: String, text: String, tone: int) -> void:
 
 
 func _is_report(text: String) -> bool:
-	return ["Police:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
+	return ["Police:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "Records office:", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
 
 
 ## One word for how an area is doing, for the map: calm, busy, trouble.

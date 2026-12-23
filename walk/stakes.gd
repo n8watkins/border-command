@@ -212,7 +212,10 @@ func step(b: Border, dt: float) -> void:
 		q.at -= dt
 		if q.at <= 0:
 			_later.erase(q)
-			_follow_up(b, q.what, q.area)
+			if q.what == "papers":
+				b.checks.tell(b, q)
+			else:
+				_follow_up(b, q.what, q.area)
 	# the shut-gate order counts the seconds that gate was shut in its hours
 	if order.get("id", "") == "shut":
 		var h := b.hour()

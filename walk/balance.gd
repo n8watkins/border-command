@@ -5,10 +5,11 @@ extends SceneTree
 ## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
 ## builder and spender are balanced and buy things: builder only what still leaves enough for the day, spender whatever there is money for.
 ## careless is nothing with a builder's purchases, to see that money does not save someone who does not look after the border.
+## papers and hunch are balanced too, and look through papers at the Texas gate in person: asking about what is odd, or detaining for it at once.
 
-const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "builder", "spender", "careless"]
+const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch", "builder", "spender", "careless"]
 ## What builder buys, in this order, as the money allows: [item, spot, level].
-const PLAN := [["tower", 3, 1], ["agent", -1, 1], ["tower", 3, 2], ["tower", 3, 3], ["lane", -1, 1], ["tower", 1, 1], ["mast", 1, 1]]
+const PLAN := [["tower", 3, 1], ["tower", 3, 2], ["agent", -1, 1], ["tower", 3, 3], ["tower", 1, 1]]
 
 
 func _init() -> void:
@@ -61,6 +62,9 @@ static func act(b: Border, style: String) -> void:
 	if style == "spender":
 		_spend(b)
 		style = "balanced"
+	if style in ["papers", "hunch"]:
+		_papers(b, style == "papers")
+		style = "balanced"
 	for k: String in Border.AREAS:
 		var a: Border.Area = b.areas[k]
 		if not b.press_ready(a):
@@ -104,6 +108,37 @@ static func _trouble(b: Border, style: String) -> void:
 		t.act(b, s, "spray" if s.tried.has("grab") and s.heat >= 2 else "grab")
 	else:
 		t.act(b, s, "talk")
+
+
+## Someone at the Texas gate who looks through one person's papers after the other.
+static func _papers(b: Border, ask: bool) -> void:
+	var a: Border.Area = b.areas.tx
+	b.player_area = "tx"
+	for g in a.groups:
+		if not g.talking:
+			continue
+		if g.state != "line":
+			g.talking = false
+			continue
+		b.player = g.pos + Vector2(-1.2, 0.6)
+		if b.clock - float(g.get_meta("since")) < (25.0 if ask else 10.0):
+			return
+		var c := b.checks
+		var f := c.show(b, g)
+		for q: String in f.words:
+			c.question(f, q)
+		for q: Array in Papers.oddities(f, Papers.today(b)):
+			c.mark(f, q[0])
+			if ask:
+				c.explain(f, q[0])
+		if f.unexplained().is_empty() or c.detain(b, "tx", g):
+			b.decide("tx", g, b.rules[g.kind] if f.unexplained().is_empty() else "process")
+		return
+	for g in a.line():
+		if g.state == "line" and g.pos.x < 6.0:
+			g.talking = true
+			g.set_meta("since", b.clock)
+			return
 
 
 ## Whatever Washington says, as hard as it can be done.

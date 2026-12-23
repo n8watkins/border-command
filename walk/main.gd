@@ -27,6 +27,7 @@ var hud: Hud
 var desk: Desk
 var you: You
 var scenes: Scenes  # trouble at the line
+var sheet: PapersUi  # someone's papers, held up in front of you
 
 var mode := "map"
 var here := "tx"
@@ -137,12 +138,17 @@ func _ready() -> void:
 	scenes = Scenes.new()
 	add_child(scenes)
 	scenes.build(self)
+	sheet = PapersUi.new()
+	add_child(sheet)
+	sheet.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
 	ready_ = true
 	if auto:
 		_run_auto()
+	elif args.has("meet"):
+		sheet.meet()
 
 
 func _build(k: String) -> void:
@@ -214,6 +220,7 @@ func _rehearse() -> void:
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	scenes.warm = true
+	sheet.rehearse()
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
 	var i := 0
@@ -374,7 +381,7 @@ func halted() -> bool:
 
 func set_mouse() -> void:
 	if not auto:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() else Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() and not sheet.on else Input.MOUSE_MODE_VISIBLE
 
 
 ## Fog and soft shading are for eye level; from above you want to see clearly.
@@ -694,8 +701,9 @@ func use() -> void:
 	talk_with.talking = true
 	you.do("right", "palm", 1.6)
 	var g := talk_with
+	sheet.prepare(g)
 	after(shout("you_hello") + 0.15, func() -> void:
-		if talk_with == g:
+		if talk_with == g and not sheet.answering():
 			_reply(_tale(g)))
 	_choices()
 
@@ -716,12 +724,12 @@ func _choices() -> void:
 	var fact: String = {"family": "A family", "asylum": "Asking for asylum", "worker": "Here for work", "visitor": "Visiting"}[g.kind]
 	fact += ". Your rule: %s." % Border.VERDICT_NAMES[sim.rules[g.kind]].to_lower()
 	if g.asked:
-		fact += "\n" + {"good": "The papers check out.", "forged": "The numbers on the papers don't match.", "none": "No official papers."}[g.papers]
+		fact += "\n" + sheet.seen(g)
 	if g.thirst > 0.55:
 		fact += "\nLooks dehydrated."
 	var list := [["1", "Let them in"], ["2", "Send to processing"], ["3", "Turn them back"]]
-	if not g.asked:
-		list.append(["4", "Ask about papers"])
+	if sim.checks.of(sim, g) and g.state != "down":
+		list.append(["4", "Look at the papers again" if g.asked else "Show me your papers"])
 	if g.thirst > 0.25 and not talk_gave:
 		list.append(["5", "Give them water"])
 	hud.choices(fact, list + [["E", "Leave it to your agents"]])
@@ -764,11 +772,8 @@ func choose(n: int) -> void:
 				sim.decide(area, g, v))
 		4:
 			if not g.asked:
-				g.asked = true
-				after(shout("you_ask") + 0.15, func() -> void:
-					if talk_with == g:
-						_reply("%s_%s_ask_%s" % [g.kind, g.looks[0], "y" if g.honest else "n"])
-						_choices())
+				shout("you_ask")
+			sheet.open(g)
 		5:
 			if g.thirst > 0.25 and not talk_gave:
 				talk_gave = true
@@ -782,6 +787,7 @@ func choose(n: int) -> void:
 
 
 func end_talk() -> void:
+	sheet.close()
 	if talk_with:
 		talk_with.talking = false
 		talk_with = null
@@ -1248,6 +1254,10 @@ func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
 func _shot(q: PackedStringArray) -> void:
 	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
+	var papers := what if what.begins_with("papers") else ""
+	if papers:  # talk to someone first, then see papers_ui.gd
+		what = "talk"
+		end_talk()
 	if what == "press":
 		sim.areas[q[1]].press_wait = 0
 		sim._call_press(sim.areas[q[1]], "turned")
@@ -1321,6 +1331,8 @@ func _shot(q: PackedStringArray) -> void:
 				last_look = look
 				await _frames(2)
 				use()
+	if papers:
+		await sheet.stage(papers)
 	await _frames(int(args.get("warm", "60")))
 	if OS.has_feature("web"):  # the test page takes the picture itself
 		print("SHOT ", q[0], " people ", folk.people.size())
@@ -1597,12 +1609,11 @@ func _selftest() -> void:
 	use()
 	run.call(20)
 	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
-	choose(4)
-	run.call(80)
-	check.call(g.asked, "you can ask for papers")
+	await sheet.selftest(check, run)
 	choose(1)
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
+	await sheet.selftest_detain(check, run)
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()
