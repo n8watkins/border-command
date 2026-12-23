@@ -1,7 +1,7 @@
 extends SceneTree
 ## Plays whole careers without drawing them, in a few simple ways, to see that each ends as it should.
-## godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed> [days]
-## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening.
+## godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed> [hard] [days]
+## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening, "hard" plays hard mode (see mode.gd).
 ## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
 ## builder and spender are balanced and buy things: builder a sensible mix, cameras only its towers, spender everyone there is to hire and then whatever the fund pays for.
 ## careless is nothing with a builder's purchases, to see that money does not save someone who does not look after the border.
@@ -17,9 +17,10 @@ const SIDES := {"tx": {"long": 3, "short": 1}, "ca": {"long": 1, "short": 0}, "f
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
-	var trace := a.size() > 3
+	var trace := "days" in a
+	var mode: String = "hard" if "hard" in a else Mode.FIRST
 	for s in range(int(a[1]), int(a[2]) + 1):
-		var b := Border.new(s)
+		var b := Border.new(s, mode)
 		play(b, a[0], trace)
 		var h: Array = b.stakes.history
 		var kept := h.filter(func(q: Dictionary) -> bool: return q.kept).size()

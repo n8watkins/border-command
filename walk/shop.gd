@@ -431,7 +431,7 @@ func selftest(check: Callable, run: Callable) -> void:
 	run.call(5)
 	check.call(works().hired(b, "tx").is_empty() and desk.crew_rows.get_child_count() == 5, "and are off the list")
 	shut()
-	game.restart()
+	game.begin(Mode.FIRST)
 	run.call(30)
 	await game.enter("tx")
 	run.call(40)
