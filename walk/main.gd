@@ -1445,6 +1445,7 @@ func _selftest() -> void:
 	choose(1)
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
+	await scenes.selftest(check, run)
 	# the news in person
 	rise()
 	sim.areas.fl.press_wait = 0

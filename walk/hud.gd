@@ -337,6 +337,9 @@ func choices(fact: String, list: Array) -> void:
 ## Words in two rows, about as long as each other.
 func _two(words: PackedStringArray) -> Array:
 	var best := []
+	var at := " ".join(words).split(": ")
+	if at.size() == 2:
+		return [at[0], at[1]]
 	for i in range(1, words.size() + 1):
 		var q := [" ".join(words.slice(0, i)), " ".join(words.slice(i))]
 		if not best or maxi(q[0].length(), q[1].length()) < maxi(best[0].length(), best[1].length()):

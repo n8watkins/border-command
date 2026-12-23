@@ -45,7 +45,7 @@ const KINDS := {
 		"fine": {"last": 30.0, "see": "The thing in his hand is a water bottle.", "say": "This? This is my water bottle.", "was": "It was a water bottle."},
 		"bad": {"last": 44.0, "see": "A folding knife, closed, held low against his leg.", "say": "It is for fruit. Only for fruit.", "was": "It was a knife, and it is in a locker now."}},
 	"child": {"title": "A child runs to the gate", "tag": "Child running", "cast": 1, "men": false, "it": "a child",
-		"fine": {"last": 40.0, "see": "A small child, and a mother hurrying after.", "say": "I am sorry! He thought he saw his father.", "was": "The child is back with the mother."}},
+		"fine": {"last": 40.0, "see": "A small child, and a mother hurrying after.", "say": "I am sorry! There was a dog, and the little one just ran.", "was": "The child is back with the mother."}},
 	"shove": {"title": "Someone gets rough with an agent", "tag": "Rough with an agent", "cast": 1, "men": true, "it": "a man who had pushed an agent",
 		"fine": {"last": 20.0, "see": "He tripped, and is holding on to your agent.", "say": "Sorry, sorry! I lost my step.", "was": "He had only tripped."},
 		"bad": {"last": 44.0, "see": "He pushes your agent away with both hands.", "say": "Do not touch me! Do not touch me!", "was": "He had knocked an agent down."}},
@@ -97,6 +97,8 @@ class Scene:
 	func middle() -> Vector2:
 		if kid != Vector2.INF:
 			return kid
+		if hold >= 0:
+			return who[hold].pos
 		var m := Vector2.ZERO
 		for g in who:
 			m += g.pos / who.size()
@@ -170,7 +172,7 @@ func why_not(b: Border, s: Scene, how: String, i: int, by: Border.Agent = null) 
 	if how in ["spray", "taser"]:
 		for q in b.areas[s.area].groups:
 			if child(q) and q.pos.distance_to(g.pos) < (4.0 if how == "spray" else 1.6):
-				return "A child is too close"
+				return "Child too close"
 	if how == "taser" and s.taser > 0:
 		return "Loading, %d s" % ceili(s.taser)
 	var d := (b.player if by == null else by.pos).distance_to(s.kid if s.kid != Vector2.INF else g.pos)
@@ -701,7 +703,7 @@ func _end(b: Border, s: Scene, how: String) -> void:
 			day[s.area].little += 1
 			var rough := s.worst >= 2
 			var saw := s.mine or b.player_area == s.area and b.player.distance_to(s.spot) < 20.0
-			_feel(b, s, -1.2 if rough or s.fine else -0.5, 0.0 if s.fine else (-1.4 if rough else -0.8), saw)
+			_feel(b, s, -2.0 if rough or s.fine else -0.6, 0.0 if s.fine else (-1.6 if rough else -0.8), saw)
 			if s.fine:
 				_tell(s, "They were not stubborn. They were too weak to stand.", -1)
 			else:
@@ -781,15 +783,22 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 			g.heading = -way if i == 0 else way
 		"argue", "floored", "angry", "hands":
 			if s.who.size() > 1:
-				g.heading = (s.who[1 - i].pos - g.pos).normalized()
+				var gap := g.pos - s.who[1 - i].pos
+				g.heading = -gap.normalized()
+				if s.act[i] == "hands" and s.hold != i and gap.length() < 1.7:  # the other one steps back
+					g.pos += gap.normalized() * dt * 0.9
 			elif s.victim and s.act[i] == "angry":
 				g.heading = (s.victim.pos - g.pos).normalized()
 		"point":
 			g.heading = (s.who[0].pos - g.pos).normalized()
 		"thing":
 			g.heading = Vector2(-1, 0.3)
-		"held":  # with their back to whoever holds them
-			g.heading = (g.pos - (s.by.pos if s.by else b.player)).normalized()
+		"held":  # with their back to whoever holds them, at arm's length
+			var from := s.by.pos if s.by else b.player
+			var off := g.pos - from
+			g.heading = off.normalized()
+			if s.by == null and off.length() > 0.8 and off.length() < 2.6 and absf(g.pos.x) > 0.6:
+				g.pos -= off.normalized() * minf(dt * 1.6, off.length() - 0.8)
 		"film":
 			g.heading = Vector2(-1, 0.45).normalized()
 		_:
@@ -848,6 +857,8 @@ func _work(b: Border, a: Border.Area, g: Border.Agent, dt: float) -> Dictionary:
 	if s.stage == "held":
 		var h := s.who[s.hold]
 		var side := (g.pos - h.pos).normalized()
+		if g == s.by and s.t < 1.6 and s.act[s.hold] in ["sprayed", "shocked"]:  # a moment before anyone steps closer
+			return {"to": g.pos, "face": -side, "fast": false, "busy": "spray" if s.act[s.hold] == "sprayed" else "taser"}
 		return {"to": h.pos + side * (0.62 if g == s.by else 1.5), "face": -side, "fast": false, "busy": "hold" if g == s.by and s.act[s.hold] == "held" else "stand"}
 	# who to go for: whoever still stands and fights
 	var i := 0
@@ -883,7 +894,7 @@ func _work(b: Border, a: Border.Area, g: Border.Agent, dt: float) -> Dictionary:
 	s.eyes += dt
 	if s.eyes > 1.6 and not s.seen:
 		s.seen = true
-	if not s.seen and s.heat < 2 and rule != "hard":
+	if not s.seen and s.heat < 3 and rule != "hard":
 		return out
 	if s.seen and s.fine and g != s.sent and (rule != "hard" or s.temper < 0.7):
 		if s.kind == "refuse":  # water, and a hand up
@@ -928,7 +939,7 @@ func _plan(b: Border, s: Scene, g: Border.Agent) -> String:
 				how = "taser" if s.heat >= 2 else ("grab" if not s.tried.has("grab") else "spray")
 	if how in ["spray", "taser"]:
 		var no := why_not(b, s, how, 0, g)
-		if no in ["A child is too close", "Never on a child"] or no.begins_with("Loading"):
+		if no in ["Child too close", "Never on a child"] or no.begins_with("Loading"):
 			how = "grab"
 	return how
 

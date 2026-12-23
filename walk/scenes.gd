@@ -95,6 +95,7 @@ var _news_n := {}
 var _toast := ""
 var _toast_left := 0.0
 var _slow := 0.0
+var _held := 0.0  # how far your hands have closed on someone
 
 
 func build(g: Node3D) -> void:
@@ -208,9 +209,15 @@ func _props() -> void:
 		var can := _tube("spray_" + who, 0.019, 0.115, Color(0.045, 0.045, 0.05))
 		_tube("", 0.0195, 0.022, Color(0.85, 0.16, 0.08), Vector3(0, 0.045, 0), can)
 		_box_mesh("", Vector3(0.018, 0.018, 0.034), Color(0.07, 0.07, 0.075), Vector3(0, 0.068, -0.008), can)
-		var gun := _box_mesh("taser_" + who, Vector3(0.036, 0.046, 0.150), Color(0.96, 0.78, 0.06), Vector3.ZERO)
-		_box_mesh("", Vector3(0.030, 0.105, 0.040), Color(0.05, 0.05, 0.055), Vector3(0, -0.066, 0.050), gun)
-		_box_mesh("", Vector3(0.040, 0.040, 0.034), Color(0.05, 0.05, 0.055), Vector3(0, 0, -0.088), gun)
+		var gun := _box_mesh("taser_" + who, Vector3(0.030, 0.034, 0.140), Color(0.90, 0.70, 0.04))
+		var dark := Color(0.05, 0.05, 0.055)
+		_box_mesh("", Vector3(0.020, 0.012, 0.120), Color(0.90, 0.70, 0.04), Vector3(0, 0.021, -0.006), gun)
+		_box_mesh("", Vector3(0.026, 0.100, 0.038), dark, Vector3(0, -0.058, 0.040), gun)  # the grip
+		_box_mesh("", Vector3(0.034, 0.036, 0.034), dark, Vector3(0, 0, -0.084), gun)  # the cartridge
+		_box_mesh("", Vector3(0.026, 0.030, 0.006), dark, Vector3(0, 0, 0.072), gun)  # the back, with a small green light
+		_box_mesh("", Vector3(0.006, 0.006, 0.003), Color(0.2, 0.9, 0.35), Vector3(0, 0.006, 0.076), gun)
+		for e: float in [-0.008, 0.008]:
+			_box_mesh("", Vector3(0.004, 0.007, 0.010), dark, Vector3(e, 0.030, 0.045), gun)
 	var sheets := _box_mesh("papers", Vector3(0.15, 0.002, 0.21), Color(0.93, 0.92, 0.87))
 	for i in 3:
 		_box_mesh("", Vector3(0.15, 0.002, 0.21), Color(0.90, 0.89, 0.84), [Vector3(0.5, 0.0, 0.3), Vector3(-0.35, 0.0, 0.55), Vector3(0.2, 0.0, -0.45)][i], sheets).rotation.y = i * 1.3
@@ -447,12 +454,12 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 				h.curl = Vector3(0.3, 0.45, 0.5)
 		"film":
 			rw = 1.0
-			r.at = on.call(0.07, 1.46, 0.38)
+			r.at = on.call(0.09, 1.52, 0.42)
 			r.fingers = way.call(-0.25, 0.9, 0.25)
 			r.thumb = way.call(-0.9, -0.25, 0.1)
 			r.elbow = way.call(0.7, -1.0, 0)
 			r.curl = Vector3(0.35, 0.45, 0.5)
-			_hold("phone", r, 0.055, Basis.IDENTITY)
+			_hold("phone", p, r, Vector3(0.095, 0.0, 0.034))
 		"thing":
 			rw = 1.0
 			r.at = on.call(0.30, 0.98, 0.20)
@@ -462,9 +469,9 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 			r.curl = Vector3(0.6, 0.75, 0.8)
 			var s: Trouble.Scene = game.sim.trouble.scenes.get(game.here)
 			if s and s.fine:
-				_hold("bottle", r, 0.085, Basis.IDENTITY, 0.035)
+				_hold("bottle", p, r, Vector3(0.080, 0.035, 0.045))
 			else:
-				_hold("knife", r, 0.10, Basis.IDENTITY)
+				_hold("knife", p, r, Vector3(0.10, 0.02, 0.034))
 		"point":
 			if o:
 				rw = 1.0
@@ -501,25 +508,33 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 					l.thumb = Vector3.UP
 					l.elbow = way.call(-0.7, -1.0, 0)
 					l.curl = Vector3(0.4, 0.7, 0.8)
-				_grip(b.act + "_a", r)
+				_grip(b.act + "_a", p)
 	l.w = move_toward(l.w, lw, dt * 4.0)
 	r.w = move_toward(r.w, rw, dt * 4.0)
 
 
-## Puts a thing into a hand that has reached its place.
-func _hold(name_: String, r: Limbs.Reach, along: float, turn: Basis, side := 0.0) -> void:
+## Puts a thing into a hand that has reached its place. An arm can be too short for where the hand should go,
+## so the thing follows the wrist itself. in_ is how far it sits from the wrist: along the fingers, toward the thumb, into the palm.
+func _hold(name_: String, p: Person, r: Limbs.Reach, in_: Vector3) -> void:
 	if r.w < 0.75:
 		return
+	var wrist: BoneAttachment3D = p.sk.get_node_or_null("Wrist")
+	if not wrist:
+		wrist = BoneAttachment3D.new()
+		wrist.name = "Wrist"
+		p.sk.add_child(wrist)
+		wrist.bone_name = "R Hand"
+		return  # it finds its place with the next frame
 	var f := r.fingers.normalized()
 	var t := (r.thumb - f * r.thumb.dot(f)).normalized()
-	var basis_ := Basis(t.cross(-f), t, -f)
+	var across := t.cross(-f)
 	var pr: Node3D = props[name_]
 	pr.visible = true
-	pr.global_transform = Transform3D(basis_ * turn, r.at + f * along + t * side - basis_.x * 0.028)
+	pr.global_transform = Transform3D(Basis(across, t, -f), wrist.global_position + f * in_.x + t * in_.y - across * in_.z)
 
 
-func _grip(name_: String, r: Limbs.Reach) -> void:
-	_hold(name_, r, 0.085, Basis.IDENTITY, 0.02 if name_.begins_with("spray") else 0.055)
+func _grip(name_: String, p: Person) -> void:
+	_hold(name_, p, p.limbs.right, Vector3(0.080, 0.020, 0.036) if name_.begins_with("spray") else Vector3(0.095, 0.050, 0.034))
 
 
 # ---------------------------------------------------------------- every frame
@@ -649,7 +664,7 @@ func _things(dt: float, s: Trouble.Scene) -> void:
 				var at: Vector3 = cloud.from.lerp(cloud.to, far * (0.72 + 0.38 * u)) + off + wind * maxf(age, 0.0) * 0.6
 				var size: float = (0.05 + 0.50 * far + 0.18 * maxf(age, 0.0)) if age > 0 else 0.0
 				puffs.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * maxf(size, 0.001)), at))
-				puffs.set_instance_color(i, Color(0.96, 0.72, 0.42, 0.42 * clampf(age * 12.0, 0.0, 1.0) * (1.0 - smoothstep(0.8, 1.9, age))))
+				puffs.set_instance_color(i, Color(0.98, 0.80, 0.55, 0.40 * clampf(age * 12.0, 0.0, 1.0) * (1.0 - smoothstep(0.8, 1.9, age))))
 	spark.visible = false
 	if zap:
 		zap.t += dt
@@ -685,8 +700,18 @@ func _you(dt: float, s: Trouble.Scene) -> void:
 	if s and s.stage == "held" and s.by == null and s.hold >= 0 and s.act[s.hold] == "held" and _near(s, 1.9):
 		you.do("right", "grab", 0.2)
 		you.do("left", "grab", 0.2)
+		var o: Person = game.folk.body_of(s.who[s.hold])
+		if o:  # your hands on his arms
+			for q: Array in [[you.body.limbs.left, -0.25, 1.14], [you.body.limbs.right, 0.25, 1.14]]:
+				var h: Limbs.Reach = q[0]
+				var at := o.global_transform * Vector3(q[1], q[2], 0.10)
+				if at.distance_to(game.cam.position) < 0.95:
+					_held = minf(1.0, _held + dt * 2.0)
+					h.at = h.at.lerp(at, smoothstep(0.0, 1.0, _held))
+	else:
+		_held = 0.0
 	if you.right in ["spray", "taser"]:
-		_grip(you.right + "_b", you.body.limbs.right)
+		_grip(you.right + "_b", you.body)
 
 
 ## Being knocked down, on top of where the vest camera is. Called after the camera has been placed.
@@ -985,6 +1010,8 @@ func _draw_marks() -> void:
 	elif cam.is_position_behind(w):
 		return
 	var r := Rect2(p + Vector2(-size.x / 2 - 9, -44 if not ground else -28), Vector2(size.x + 18, 26))
+	if not ground and (r.intersects(game.desk.side.get_rect()) or box.visible and r.intersects(box.get_rect())):
+		return
 	marks.draw_rect(r, Color(Desk.INK, 0.80))
 	marks.draw_rect(Rect2(r.position, Vector2(3, r.size.y)), c)
 	marks.draw_string(font, r.position + Vector2(10, 19), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, c)
@@ -1031,8 +1058,17 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 		for g in a.agents:  # out of the picture until they are needed
 			if g != s.victim and g.pos.distance_to(s.middle()) < 9.0:
 				g.pos = Vector2(-4.0, -1.0 + g.id)
+		if q.size() > 3 and "grab" in q[3]:  # closer than you can land
+			var close := s.middle() + off
+			game.pos = game.world.at(close.x, close.y)
 	else:
 		game.focus = s.middle()
+	s.turn = off.angle() + PI / 2 if off else 0.5  # two people side by side, not one behind the other
+	cloud = {}
+	zap = {}
+	game.hud.note_left = 0.0
+	game.you.right_t = 0.0
+	game.you.left_t = 0.0
 	s.yours = 60.0
 	var watch := func(sec: float) -> void:
 		var to: float = game.clock + sec
@@ -1066,9 +1102,9 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 			if "@" in one:
 				by = a.agents[(s.victim.id + 1) % 4 if s.victim else 1]
 				by.pos = s.who[0].pos + Vector2(-0.35, 1.0).normalized() * {"talk": 1.5, "grab": 0.7, "spray": 2.3, "taser": 3.4}[how]
-				by.task = "trouble"
-				s.sent = by
-				await watch.call(0.4)
+				by.order = "auto"
+				s.seen = true
+				t.send(b, s, by, how)
 			for i in 200:  # until the dice say what the picture needs
 				var before: int = t._rng[game.here].state
 				var hit: bool = t._rng[game.here].randf() < t.chance(b, s, how, 0, by)
@@ -1079,7 +1115,85 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 			if by == null:
 				go(how)
 			else:
-				t.act(b, s, how, 0, by)
+				for i in 60:
+					if not s.shot and s.stage == "on":
+						await watch.call(0.1)
+				continue
 			await watch.call(Trouble.HOW[how].time + 0.12)
 	await watch.call(secs)
 	frozen = true
+
+
+## Every control for trouble at the line, the way a player would use it. The rules are tested in border_test.gd.
+func selftest(check: Callable, run: Callable) -> void:
+	var t: Trouble = game.sim.trouble
+	var words := func() -> String:
+		return " ".join(game.hud.talk_rows.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()).map(func(n: Node) -> String: return (n.get_child(1) as Label).text))
+	await stage("trouble:film:fine:look:0.2", Vector2(-1.4, 1.2), 0, -4)
+	frozen = false
+	run.call(1)
+	check.call(game.can_use() == "Step in", "you can step in when something is going on (%s)" % game.can_use())
+	game._key(KEY_E, true)
+	run.call(2)
+	check.call(menu and game.hud.talk_box.visible and "Pepper spray" in words.call() and "Taser" in words.call(), "E shows what you can do")
+	game._key(KEY_1, true)
+	run.call(40)
+	check.call(t.here("tx") != null and t.here("tx").asked and "They say" in game.hud.talk_fact.text, "you can ask, and hear their side")
+	game._key(KEY_2, true)
+	run.call(5)
+	check.call(t.here("tx") == null and not menu, "and say it is fine")
+	await stage("trouble:child:fine::3", Vector2(-1.5, 1.2), 0, -10)
+	frozen = false
+	run.call(1)
+	game._key(KEY_E, true)
+	run.call(2)
+	var said: String = words.call()
+	check.call(menu and not "Grab" in said and not "spray" in said and not "Taser" in said, "with a child there is nothing but words to choose")
+	for k: int in [KEY_4, KEY_5, KEY_6]:
+		game._key(k, true)
+	check.call(t.here("tx").doing.is_empty() and t.here("tx").shot.is_empty(), "and no key does anything else")
+	shut()
+	await stage("trouble:fight:bad:look:0.2", Vector2(1.7, 1.6), 0, -6)
+	frozen = false
+	run.call(1)
+	game._key(KEY_Q, true)
+	check.call(game.wheel and wheel_on and game.wheel_names().size() == 6 and "Taser" in game.wheel_names()[5], "Q shows the same in a circle")
+	game.wheel_pick = Vector2.from_angle(TAU * 5 / 6 - PI / 2) * 100
+	for i in 200:  # so that it hits
+		var was: int = t._rng.tx.state
+		if t._rng.tx.randf() < 0.5:
+			t._rng.tx.state = was
+			break
+	game._key(KEY_Q, false)
+	run.call(20)
+	var s := t.here("tx")
+	check.call(s != null and s.stage == "held" and s.act[s.hold] == "shocked", "and the taser works from the wheel")
+	run.call(20)
+	check.call(bent.get(game.folk.body_of(s.who[s.hold])) != null and bent[game.folk.body_of(s.who[s.hold])].lie > 0.9, "he lies on the ground")
+	game._key(KEY_E, true)
+	run.call(2)
+	check.call("Turn them back" in words.call(), "then you decide what happens to him")
+	var g := s.who[s.hold]
+	game._key(KEY_3, true)
+	run.call(60)
+	check.call(g.verdict == "back" and g.state == "leaving" and t.here("tx") == null, "and he goes")
+	run.call(60)
+	check.call(bent.is_empty(), "everybody stands up straight again")
+	game.rise()
+	run.call(40)
+	await stage("trouble:argue:bad::0.1", Vector2.ZERO, 0, 0)
+	frozen = false
+	run.call(5)
+	check.call(box.visible and box_rows.get_child_count() == 7, "from above there is a panel with what you can order")
+	t.here("tx").yours = 0.0
+	(box_rows.get_child(2) as Button).pressed.emit()
+	check.call(t.here("tx").sent != null and t.here("tx").sent.task == "trouble", "a button sends an agent")
+	game._key(KEY_T, true)
+	run.call(20)
+	check.call(game.mode == "ground" and _near(t.here("tx"), 6.0), "and T takes you there")
+	run.call(700)
+	check.call(not t.scenes.has("tx") or t.here("tx") == null or t.here("tx").t < 30.0, "the agents settle it")
+	t.scenes.erase("tx")
+	for q: Border.Group in game.sim.areas.tx.groups:
+		if q.state == "trouble":
+			q.state = "caught"
