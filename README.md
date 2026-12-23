@@ -8,7 +8,8 @@ People keep arriving, your agents handle them by your rules, and you can step in
 
 ## In the browser
 
-The game also runs in a browser, from the same project.
+Play it at https://bordercommand.n8builds.dev, on a computer with a keyboard and a mouse.
+It is the same project as the PC version.
 Build it with `tools-src/web.sh`, start `python3 tools-src/web_serve.py`, and open `http://localhost:8060/`.
 It needs WebGL 2 and a desktop graphics card, and has only been tried in Chrome on Windows.
 
@@ -90,6 +91,7 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
 | `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
+| `online.py` | The public site from the browser version: big files compressed and in pieces, for `wrangler deploy` (see `wrangler.jsonc`) |
 | `shots.sh` | Screenshots without a graphics card or a window |
 
 Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; neither is in git.
