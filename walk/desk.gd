@@ -549,6 +549,8 @@ func _draw_tags() -> void:
 		var r := Rect2(p + Vector2(-size.x / 2 - 7, -25), Vector2(size.x + 14, 21))
 		while used.any(func(o: Rect2) -> bool: return o.intersects(r)):
 			r.position.y -= 23  # agents standing together get a stack of names
+		if game.scenes.box.visible and r.intersects(game.scenes.box.get_rect()):
+			continue  # not over the words of an open panel
 		used.append(r)
 		over.draw_rect(r, Color(AMBER, 0.95) if on else Color(INK, 0.78))
 		over.draw_string(hud.font, r.position + Vector2(7, 15), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK if on else TEAL)
