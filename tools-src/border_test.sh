@@ -6,4 +6,5 @@ timeout 20 $G --headless --path walk --check-only -s res://border.gd 2>&1 | grep
 for p in rules stakes ends trouble 1 2 3; do
 	timeout 50 $G --headless --path walk -s res://border_test.gd -- $p 2>&1 | grep -E "PASS|FAIL|BORDER|rror|   at|     " | sed "s/^/[$p] /" &
 done
+timeout 55 $G --headless --path walk -s res://papers_test.gd 2>&1 | grep -E "PASS|FAIL|BORDER|rror|   at" | sed "s/^/[papers] /" &
 wait

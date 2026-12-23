@@ -55,6 +55,8 @@ func open(r: Dictionary) -> void:
 	var scenes: Dictionary = r.get("trouble", {})
 	if scenes.get("scenes", 0):
 		rows.add_child(_wrap(Trouble.summary(scenes), 15, Color(1.0, 0.72, 0.64) if scenes.much or scenes.little else Desk.PAPER))
+	if r.has("papers"):
+		rows.add_child(_wrap(Papers.summary(r.papers), 15))
 	for k: String in Border.AREAS:
 		if books.strain[k]:
 			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))
