@@ -51,6 +51,7 @@ const FIXES := {
 	"forged": "Check papers carefully",
 	"force": "Agents use less force from now on",
 	"unsafe": "Agents step in sooner from now on",
+	"jail": "Let go everyone held without good reason",
 }
 
 
@@ -77,7 +78,7 @@ class Group:
 	var looks: Array = []
 	var papers := "none"  # good, forged, none
 	var honest := true
-	var state := "coming"  # coming, line, check, tent, leaving, runner, caught, down, asking, trouble
+	var state := "coming"  # coming, line, check, tent, leaving, runner, caught, down, asking, trouble, custody, care
 	var place := 0  # lower stands further ahead in line
 	var pos := Vector2.ZERO
 	var heading := Vector2(-1, 0)
@@ -336,6 +337,8 @@ func _fix(a: Area) -> void:
 			trouble.set_rule(self, "calm" if trouble.rule == "fair" else "fair")
 		"unsafe":
 			trouble.set_rule(self, "fair" if trouble.rule == "calm" else "hard")
+		"jail":
+			trouble.jail.release_wrong(self, a.key)
 
 
 ## What you promise the news takes two agents for a while, so the gate keeps going. Then they use their own judgment again.
@@ -477,6 +480,9 @@ func _staff(a: Area, lane: int) -> Agent:
 func _group(a: Area, g: Group, dt: float) -> void:
 	if g.state == "trouble":
 		trouble.move(self, g, dt)
+		return
+	if g.state in ["custody", "care"]:
+		trouble.jail.move(self, g, dt)
 		return
 	_walk(g, dt, RUN if g.state == "runner" else WALK)
 	match g.state:
@@ -726,7 +732,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			else:
 				g.order = "auto"
 				g.task = ""
-		"trouble":
+		"trouble", "jail":
 			var q := trouble.work(self, a, g, dt)
 			to = q.to
 			face = q.face
@@ -827,7 +833,7 @@ func _note(area: String, text: String, tone: int) -> void:
 
 
 func _is_report(text: String) -> bool:
-	return ["Police:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Records office:", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
+	return ["Police:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "Records office:", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
 
 
 ## One word for how an area is doing, for the map: calm, busy, trouble.

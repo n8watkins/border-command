@@ -22,6 +22,7 @@ var hud: Hud
 var desk: Desk
 var you: You
 var scenes: Scenes  # trouble at the line
+var sheet: PapersUi  # someone's papers, held up in front of you
 
 var mode := "map"
 var here := "tx"
@@ -132,6 +133,9 @@ func _ready() -> void:
 	scenes = Scenes.new()
 	add_child(scenes)
 	scenes.build(self)
+	sheet = PapersUi.new()
+	add_child(sheet)
+	sheet.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
@@ -209,6 +213,7 @@ func _rehearse() -> void:
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	scenes.warm = true
+	sheet.rehearse()
 	await _frames(4)
 	sim.clock = 15 * Border.HOUR  # and once more in the dark, with your flashlight on
 	await _frames(4)
@@ -356,7 +361,7 @@ func halted() -> bool:
 
 func set_mouse() -> void:
 	if not auto:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() else Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() and not sheet.on else Input.MOUSE_MODE_VISIBLE
 
 
 ## Fog and soft shading are for eye level; from above you want to see clearly.
@@ -600,7 +605,7 @@ func ground_at(m: Vector2) -> Vector3:
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
 	var step_in := scenes.prompt()
-	if step_in or scenes.menu:
+	if step_in or scenes.menu or scenes.cells.menu:
 		return step_in
 	var p := folk.aimed(3.4)
 	if not p or p.mouth.playing:
@@ -639,6 +644,7 @@ func use() -> void:
 	talk_with.talking = true
 	you.do("right", "palm", 1.6)
 	var g := talk_with
+	sheet.prepare(g)
 	after(shout("you_hello") + 0.15, func() -> void:
 		if talk_with == g:
 			_reply(_tale(g)))
@@ -661,12 +667,12 @@ func _choices() -> void:
 	var fact: String = {"family": "A family", "asylum": "Asking for asylum", "worker": "Here for work", "visitor": "Visiting"}[g.kind]
 	fact += ". Your rule: %s." % Border.VERDICT_NAMES[sim.rules[g.kind]].to_lower()
 	if g.asked:
-		fact += "\n" + {"good": "The papers check out.", "forged": "The numbers on the papers don't match.", "none": "No official papers."}[g.papers]
+		fact += "\n" + sheet.seen(g)
 	if g.thirst > 0.55:
 		fact += "\nLooks dehydrated."
 	var list := [["1", "Let them in"], ["2", "Send to processing"], ["3", "Turn them back"]]
-	if not g.asked:
-		list.append(["4", "Ask about papers"])
+	if sim.checks.of(sim, g) and g.state != "down":
+		list.append(["4", "Look at the papers again" if g.asked else "Show me your papers"])
 	if g.thirst > 0.25 and not talk_gave:
 		list.append(["5", "Give them water"])
 	hud.choices(fact, list + [["E", "Leave it to your agents"]])
@@ -709,11 +715,8 @@ func choose(n: int) -> void:
 				sim.decide(area, g, v))
 		4:
 			if not g.asked:
-				g.asked = true
-				after(shout("you_ask") + 0.15, func() -> void:
-					if talk_with == g:
-						_reply("%s_%s_ask_%s" % [g.kind, g.looks[0], "y" if g.honest else "n"])
-						_choices())
+				shout("you_ask")
+			sheet.open(g)
 		5:
 			if g.thirst > 0.25 and not talk_gave:
 				talk_gave = true
@@ -727,6 +730,7 @@ func choose(n: int) -> void:
 
 
 func end_talk() -> void:
+	sheet.close()
 	if talk_with:
 		talk_with.talking = false
 		talk_with = null
@@ -764,7 +768,7 @@ func _key(k: int, down: bool) -> void:
 	if k == KEY_ESCAPE and down:
 		if talk_with and not hud.menu_open:
 			end_talk()
-		elif scenes.menu and not hud.menu_open:
+		elif (scenes.menu or scenes.cells.menu) and not hud.menu_open:
 			scenes.shut()
 		elif desk.placing:
 			desk.placing = false
@@ -813,6 +817,8 @@ func _key(k: int, down: bool) -> void:
 				pace = 1.0 if pace == 0 else 0.0
 		KEY_T:
 			scenes.visit()
+		KEY_J:
+			scenes.cells.open = mode == "area" and not scenes.cells.open
 		KEY_6:
 			if mode == "ground":
 				choose(n)
@@ -1129,6 +1135,10 @@ func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
 func _shot(q: PackedStringArray) -> void:
 	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
+	var papers := what if what.begins_with("papers") else ""
+	if papers:  # talk to someone first, then see papers_ui.gd
+		what = "talk"
+		end_talk()
 	if what == "press":
 		sim.areas[q[1]].press_wait = 0
 		sim._call_press(sim.areas[q[1]], "turned")
@@ -1171,13 +1181,18 @@ func _shot(q: PackedStringArray) -> void:
 		turn_ = deg_to_rad(float(q[6]))
 		if what == "pick":
 			desk.picked = sim.areas[here].agents[1]
+		desk.rules_box.visible = what == "rules"
 		if what.begins_with("trouble"):
 			await scenes.stage(what, Vector2.ZERO, 0, 0)
+		elif what.begins_with("jail"):
+			await scenes.cells.stage(what, Vector2.ZERO, 0, 0)
 	else:
 		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
 		if what.begins_with("trouble"):  # where you stand is then measured from the scene
 			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
+		elif what.begins_with("jail"):
+			await scenes.cells.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		match what:
 			"note":  # something arrives while you are standing there
 				sim.stakes.ask(sim, "hospital", here)
@@ -1197,6 +1212,8 @@ func _shot(q: PackedStringArray) -> void:
 				last_look = look
 				await _frames(2)
 				use()
+	if papers:
+		await sheet.stage(papers)
 	await _frames(int(args.get("warm", "60")))
 	if OS.has_feature("web"):  # the test page takes the picture itself
 		print("SHOT ", q[0], " people ", folk.people.size())
@@ -1439,12 +1456,11 @@ func _selftest() -> void:
 	use()
 	run.call(20)
 	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
-	choose(4)
-	run.call(80)
-	check.call(g.asked, "you can ask for papers")
+	await sheet.selftest(check, run)
 	choose(1)
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
+	await sheet.selftest_detain(check, run)
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()

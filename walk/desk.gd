@@ -12,11 +12,11 @@ const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(10
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
 const TOP := 118  # where things start under the top bar
-const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "": "thinking"}
+const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "jail": "taking someone in", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
 	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?",
-	"force": Scenes.PRESS.ask_force, "unsafe": Scenes.PRESS.ask_unsafe}
+	"force": Scenes.PRESS.ask_force, "unsafe": Scenes.PRESS.ask_unsafe, "jail": Scenes.PRESS.ask_jail}
 
 var game: Node3D
 var hud: Hud
@@ -30,6 +30,7 @@ var side_title: Label
 var crew_rows: VBoxContainer
 var order_rows: VBoxContainer
 var gate_button: Button
+var jail_button: Button
 var rules_box: PanelContainer
 var rule_buttons := {}
 var care_buttons: Array[Button] = []
@@ -282,6 +283,8 @@ func _side() -> void:
 	v.add_child(_title("Gate"))
 	gate_button = _button("", func() -> void: game.sim.set_open(game.here, not game.sim.areas[game.here].open))
 	v.add_child(gate_button)
+	jail_button = _button("", func() -> void: game.scenes.cells.open = not game.scenes.cells.open)
+	v.add_child(jail_button)
 	# the two areas you are not looking at
 	var o := HBoxContainer.new()
 	o.name = "others"
@@ -550,6 +553,8 @@ func _draw_tags() -> void:
 			c = RED
 		elif g.state == "asking":
 			s = "News"
+		elif g.state == "custody" and g.pos.x > Jail.FRONT:
+			s = "Detained"
 		elif g.state == "line" and g.thirst > 0.6:
 			s = "Thirsty"
 		if not s:
@@ -712,3 +717,5 @@ func _area(a: Border.Area) -> void:
 		_style(order_rows.get_child(i), (placing and i == 4) or (not placing and same and Border.ORDERS[i] == now))
 	gate_button.text = "G  Close the gate" if a.open else "G  Open the gate"
 	_style(gate_button, not a.open, RED)
+	jail_button.text = "J  Jail: %d of %d" % [game.sim.trouble.jail.of_area(game.here).size(), Jail.PLACES]
+	_style(jail_button, game.scenes.cells.open)

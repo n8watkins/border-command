@@ -55,6 +55,8 @@ const SHAPE := {
 	"hold": [0.12, 0.15, -0.10, 0.15, 0.10, 0.01, 0.0],
 	"taser": [0.10, 0.22, -0.18, 0.22, 0.16, 0.02, 0.0],
 	"spray": [0.08, 0.22, -0.18, 0.22, 0.16, 0.02, 0.0],
+	"escort": [0.06, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	"cuffed": [0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
 }
 ## The captured move underneath.
 const CLIP := {"argue": "angry", "angry": "angry", "stand": "look", "talk": "talk", "hands": "listen"}
@@ -62,11 +64,13 @@ const WHO := {"mother": "WOMAN", "elder": "OLDER MAN", "youth": "YOUNG MAN", "wo
 ## What you say when you step in.
 const YOU := {"ask": "What is going on here?", "leave": "It's fine. Carry on.", "talk": ["Easy. Look at me. Let's sort this out.", "Everybody take a step back. Talk to me."],
 	"run": "Stop! Stay where you are!", "child": "Hey there. Are you looking for someone?", "grab": "That's enough. Hands behind your back.", "spray": "Back off! Pepper spray!", "taser": "Taser! Taser!",
-	"line": "All right. Back to your place in line.", "process": "Go to the tent past the gate. They'll hear you there.", "back": "You are done here today. Turn around."}
-const PRESS := {"ask_force": "We have the bodycam pictures. Why did that take so much force?", "ask_unsafe": "Someone got hurt while your agents stood by. Why did nobody step in?"}
+	"line": "All right. Back to your place in line.", "process": "Go to the tent past the gate. They'll hear you there.", "back": "You are done here today. Turn around.", "jail": "You're being detained. Hands behind your back, please."}
+const PRESS := {"ask_force": "We have the bodycam pictures. Why did that take so much force?", "ask_unsafe": "Someone got hurt while your agents stood by. Why did nobody step in?",
+	"ask_jail": "You kept someone in a cell for nothing. How did that happen?"}
 const CLOUD := 26
 
 var game: Node3D
+var cells: Cells  # the jail
 var frozen := false  # a staged picture holds still
 var warm := false  # behind the loading screen, draw one of everything so nothing stops the game later
 var menu := false  # the choices are open
@@ -100,6 +104,9 @@ var _held := 0.0  # how far your hands have closed on someone
 
 func build(g: Node3D) -> void:
 	game = g
+	cells = Cells.new()
+	add_child(cells)
+	cells.build(g)
 	layer_ = CanvasLayer.new()
 	layer_.layer = 2
 	add_child(layer_)
@@ -136,6 +143,7 @@ func build(g: Node3D) -> void:
 
 
 func reset() -> void:
+	cells.reset()
 	menu = false
 	scene = null
 	wheel_on = false
@@ -218,6 +226,10 @@ func _props() -> void:
 		_box_mesh("", Vector3(0.006, 0.006, 0.003), Color(0.2, 0.9, 0.35), Vector3(0, 0.006, 0.076), gun)
 		for e: float in [-0.008, 0.008]:
 			_box_mesh("", Vector3(0.004, 0.007, 0.010), dark, Vector3(e, 0.030, 0.045), gun)
+	for i in Jail.PLACES:  # two rings and what is between them
+		var c := _tube("cuffs%d" % i, 0.036, 0.020, Color(0.72, 0.74, 0.78))
+		_tube("", 0.036, 0.020, Color(0.72, 0.74, 0.78), Vector3(0, 0.065, 0), c)
+		_box_mesh("", Vector3(0.014, 0.050, 0.020), Color(0.45, 0.47, 0.50), Vector3(0, 0.032, 0.02), c)
 	var sheets := _box_mesh("papers", Vector3(0.15, 0.002, 0.21), Color(0.93, 0.92, 0.87))
 	for i in 3:
 		_box_mesh("", Vector3(0.15, 0.002, 0.21), Color(0.90, 0.89, 0.84), [Vector3(0.5, 0.0, 0.3), Vector3(-0.35, 0.0, 0.55), Vector3(0.2, 0.0, -0.45)][i], sheets).rotation.y = i * 1.3
@@ -254,7 +266,11 @@ func _props() -> void:
 	add_child(mm)
 	for i in 2:
 		var w := _tube("wire%d" % i, 0.0028, 1.0, Color(0.80, 0.86, 0.92))
-		(w.mesh as CylinderMesh).material = _mat(Color(0.80, 0.86, 0.92), true)
+		var wm: StandardMaterial3D = _mat(Color(0.80, 0.86, 0.92), true)
+		wm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA  # an agent behind you may shoot past your ear
+		wm.distance_fade_min_distance = 0.25
+		wm.distance_fade_max_distance = 1.2
+		(w.mesh as CylinderMesh).material = wm
 		wires.append(w)
 	spark = MeshInstance3D.new()
 	var sq := QuadMesh.new()
@@ -292,6 +308,11 @@ func clip(act: String) -> String:
 func agent_act(g: Border.Agent) -> String:
 	if g.floored > 0:
 		return "sprayed" if g.busy == "sprayed" else "floored"
+	if g.task == "jail" and g.target:
+		if g.pos.distance_to(g.target.pos) > 1.1:
+			return ""
+		var h: Jail.Held = game.sim.trouble.jail.find(g.target)
+		return "escort" if h and h.stage == "walk" else "hold"
 	return g.busy if g.task == "trouble" and g.speed < 0.5 else ""
 
 
@@ -349,6 +370,8 @@ func _bodies(dt: float) -> void:
 
 ## The person this one is busy with.
 func _other(p: Person) -> Person:
+	if p.tag is Border.Agent and p.tag.task == "jail":
+		return game.folk.body_of(p.tag.target) if p.tag.target else null
 	var s: Trouble.Scene = game.sim.trouble.scenes.get(game.here)
 	if not s:
 		return null
@@ -397,7 +420,7 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 				h.thumb = way.call(-q[1], 0.1, 0.0)
 				h.elbow = way.call(q[1], -1.0, 0)
 				h.curl = Vector3(0.2, 0.15, 0.2)
-		"hold":
+		"hold", "escort":
 			if o:
 				lw = 1.0
 				rw = 1.0
@@ -408,7 +431,7 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 					h.thumb = way.call(-signf(q[1]) * 0.7, 0.7, 0)
 					h.elbow = way.call(signf(q[1]), -1.0, 0)
 					h.curl = Vector3(0.7, 0.8, 0.9)
-		"held":
+		"held", "cuffed":
 			lw = 1.0
 			rw = 1.0
 			for q: Array in [[l, -1.0], [r, 1.0]]:
@@ -418,6 +441,11 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 				h.thumb = way.call(0.0, 0.5, -0.4)
 				h.elbow = way.call(q[1] * 0.9, 0.1, -0.8)
 				h.curl = Vector3(0.4, 0.5, 0.6)
+			if b.act == "cuffed":
+				for i in Jail.PLACES:
+					if not props["cuffs%d" % i].visible:
+						_hold("cuffs%d" % i, p, r, Vector3(-0.012, 0.0, 0.0))
+						break
 		"sprayed":
 			lw = 1.0
 			rw = 1.0
@@ -541,6 +569,7 @@ func _grip(name_: String, p: Person) -> void:
 func tick(dt: float) -> void:
 	for k in props:
 		props[k].visible = warm
+	cells.tick(dt)
 	if warm:
 		var at: Vector3 = game.cam.position - game.cam.global_basis.z * 3.0
 		for k in props:
@@ -748,7 +777,7 @@ func aimed() -> Array:
 func prompt() -> String:
 	var q := aimed()
 	if menu or not q:
-		return ""
+		return cells.prompt() if not menu else ""
 	return "Decide about them" if q[0].stage == "held" else "Step in"
 
 
@@ -758,8 +787,8 @@ func use() -> bool:
 		shut()
 		return true
 	var q := aimed()
-	if not q:
-		return false
+	if cells.menu or not q:
+		return cells.use()
 	scene = q[0]
 	menu = true
 	scene.yours = maxf(scene.yours, 12.0)
@@ -769,6 +798,7 @@ func use() -> bool:
 
 
 func shut() -> void:
+	cells.shut()
 	if menu:
 		menu = false
 		_rows = []
@@ -779,7 +809,7 @@ func shut() -> void:
 func options(s: Trouble.Scene, i: int) -> Array:
 	var t: Trouble = game.sim.trouble
 	if s.stage == "held":
-		return [["1", "line", "Back in line", true], ["2", "process", "Send to processing", true], ["3", "back", "Turn them back", true]]
+		return [["1", "line", "Back in line", true], ["2", "process", "Send to processing", true], ["3", "back", "Turn them back", true], ["4", "jail"] + _jail_row(s)]
 	var kid := Trouble.child(s.who[i])
 	var out := [["1", "ask", "Ask what is going on", not s.asked], ["2", "leave", "It's fine, leave them be", true]]
 	for how: String in (["talk"] if kid else Trouble.HOW.keys()):
@@ -789,6 +819,13 @@ func options(s: Trouble.Scene, i: int) -> Array:
 			c = 0.7
 		out.append([str(out.size() + 1), how, ("Kneel down and talk" if kid else Trouble.HOW[how].name) + (": " + no.to_lower() if no and no != "Wait" else ("" if kid else [": long shot", ": could work", ": good odds"][0 if c < 0.4 else (1 if c < 0.68 else 2)])), no == ""])
 	return out
+
+
+## Handcuffs, or why not: [words, can it be done].
+func _jail_row(s: Trouble.Scene, above := false) -> Array:
+	var t: Trouble = game.sim.trouble
+	var no := t.jail.why_not(game.sim, s.area, s.who[s.hold], s.by, t.reason(s), above)
+	return ["Handcuffs, and to jail" + (": " + no.to_lower() if no else " for " + Jail.WHY[t.reason(s)]), no == ""]
 
 
 func facts(s: Trouble.Scene) -> String:
@@ -834,6 +871,8 @@ func _show() -> void:
 
 ## A number key. True when the choices here are open.
 func choose(n: int) -> bool:
+	if cells.choose(n):
+		return true
 	if not menu:
 		return false
 	var o := options(scene, _target())
@@ -861,6 +900,12 @@ func go(what: String) -> void:
 			t.leave(game.sim, s)
 		"line", "process", "back":
 			you.do("right", {"line": "point", "process": "point", "back": "halt"}[what], 2.0)
+			tell("", line)
+			shut()
+			t.decide(game.sim, s, what)
+		"jail":
+			you.do("right", "grab", 1.4)
+			you.do("left", "grab", 1.4)
 			tell("", line)
 			shut()
 			t.decide(game.sim, s, what)
@@ -905,12 +950,16 @@ func wheel_pick(i: int) -> void:
 # ---------------------------------------------------------------- from above
 func _panel(s: Trouble.Scene) -> void:
 	var up: bool = game.mode == "area" and not game.zooming and not game.desk.rules_box.visible and not game.desk.capital.visible
-	box.visible = up and (s != null or _toast_left > 0)
+	box.visible = up and (s != null or _toast_left > 0 or cells.open)
 	if not box.visible:
 		return
 	var text := ""
 	var rows := []
-	if not s:
+	if cells.open:
+		box_title.text = cells.title()
+		text = cells.text()
+		rows = cells.rows_above()
+	elif not s:
 		box_title.text = "It is over"
 		text = _toast
 	else:
@@ -918,6 +967,9 @@ func _panel(s: Trouble.Scene) -> void:
 		if s.stage == "held":
 			text = facts(s)
 			rows = [["Back in line", "line"], ["Send to processing", "process"], ["Turn them back", "back"]]
+			var j := _jail_row(s, true)
+			if j[1]:
+				rows.append([j[0], "jail"])
 		else:
 			text = facts(s).trim_prefix(s.title()).trim_prefix(".").strip_edges().replace("Look closer, or ask.", "Hard to tell from up here. Send someone, or go there.")
 			var who: String = game.desk.picked.name if game.desk.picked else "the nearest agent"
@@ -942,6 +994,13 @@ func _panel(s: Trouble.Scene) -> void:
 
 
 func from_above(what: String) -> void:
+	if cells.open:
+		if what == "jail":
+			cells.open = false
+		else:
+			cells.from_above(what)
+		_slow = 0.0
+		return
 	var t: Trouble = game.sim.trouble
 	var s: Trouble.Scene = t.here(game.here)
 	if not s:
@@ -951,7 +1010,7 @@ func from_above(what: String) -> void:
 			visit()
 		"leave":
 			t.leave(game.sim, s)
-		"line", "process", "back":
+		"line", "process", "back", "jail":
 			t.decide(game.sim, s, what)
 		_:
 			t.send(game.sim, s, game.desk.picked, what)
@@ -983,7 +1042,7 @@ func tone(s: Trouble.Scene) -> Color:
 ## A tag over it. On the ground it sticks to the edge of the picture while you look elsewhere.
 func _draw_marks() -> void:
 	var s: Trouble.Scene = game.sim.trouble.here(game.here) if game.here else null
-	if not s or menu or game.wheel or game.fly < 1.0:
+	if not s or menu or cells.menu or game.wheel or game.fly < 1.0:
 		return
 	var ground: bool = game.mode == "ground"
 	var m := s.middle()
@@ -1093,6 +1152,9 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 		elif how == "wheel":
 			game.open_wheel()
 			game.wheel_pick = Vector2(70, 60)
+		elif how == "jail":
+			scene = s
+			go("jail")
 		elif how == "drop":
 			t._drop(s)
 		elif how == "shoved":
@@ -1179,8 +1241,46 @@ func selftest(check: Callable, run: Callable) -> void:
 	check.call(g.verdict == "back" and g.state == "leaving" and t.here("tx") == null, "and he goes")
 	run.call(60)
 	check.call(bent.is_empty(), "everybody stands up straight again")
+	await stage("trouble:fight:bad:look:0.2", Vector2(1.1, 0.6), 0, -6)
+	frozen = false
+	run.call(1)
+	t._rng.tx.seed = 3
+	s = t.here("tx")
+	s.stage = "held"  # the grab itself has its own test
+	s.t = 0.0
+	s.hold = 0
+	s.act[0] = "held"
+	run.call(2)
+	game._key(KEY_E, true)
+	run.call(2)
+	check.call("Handcuffs, and to jail" in words.call(), "you can put someone who was stopped in handcuffs")
+	g = s.who[0]
+	game._key(KEY_4, true)
+	run.call(3)
+	check.call(g.state == "custody" and bent.has(game.folk.body_of(g)) and props.cuffs0 != null, "and they stand in handcuffs")
+	run.call(900)
+	check.call(t.jail.find(g) != null and t.jail.find(g).stage == "in", "an agent has brought them to a cell")
+	game.land(Vector2(-13.4, -3.2))
+	game.fly = 1.0
+	game.yaw = PI / 2
+	game.look = Vector2(game.yaw, 0)
+	game.last_look = game.look
+	run.call(3)
+	check.call(game.can_use() == "Look into the cells", "you can look into the cells (%s)" % game.can_use())
+	game._key(KEY_E, true)
+	run.call(2)
+	check.call("Let out" in words.call(), "and see who is there")
+	game._key(KEY_1, true)
+	run.call(2)
+	check.call(t.jail.find(g) == null, "and let them out")
 	game.rise()
 	run.call(40)
+	game._key(KEY_J, true)
+	run.call(20)
+	check.call(box.visible and "Jail" in box_title.text, "J shows the jail from above")
+	game._key(KEY_J, true)
+	run.call(20)
+	check.call(not cells.open, "and closes it")
 	await stage("trouble:argue:bad::0.1", Vector2.ZERO, 0, 0)
 	frozen = false
 	run.call(5)

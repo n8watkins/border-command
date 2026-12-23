@@ -28,6 +28,7 @@ var hits: Array[Dictionary] = []  # what can be clicked, last drawn on top: {"ki
 var photos := {}  # body -> Texture2D, null while it is being taken
 var t := 0.0
 var _xf := Transform2D()
+var _heard := ""  # the last caption, spoken before or while you read
 
 
 func build(g_: Node3D) -> void:
@@ -43,6 +44,22 @@ func build(g_: Node3D) -> void:
 
 
 # ---------------------------------------------------------------- opening and closing
+## As soon as you talk to someone, so the photo is ready when you ask, whoever is on it.
+func prepare(who: Border.Group) -> void:
+	g = who
+	f = game.sim.checks.of(game.sim, g)
+	if f:
+		photo(body())
+
+
+## What you know so far, for the talk.
+func seen(who: Border.Group) -> String:
+	if not who.file or who.file.marks.is_empty():
+		return "You have seen the papers."
+	var n := who.file.unexplained().size()
+	return "You have seen the papers. %s" % ("Everything you marked was explained." if n == 0 else "%d %s without an explanation." % [n, "thing" if n == 1 else "things"])
+
+
 func open(who: Border.Group) -> void:
 	g = who
 	f = game.sim.checks.show(game.sim, g)
@@ -54,8 +71,8 @@ func open(who: Border.Group) -> void:
 	refused = ""
 	at = ""
 	t = 0.0
-	if said == "" or f.heard.size() == 1:
-		_says(f.words.age)
+	_heard = game.hud.note_text.text
+	_says(f.words.age)
 	photo(body())
 	game.hud.visible = false
 	game.you.visible = false
@@ -151,6 +168,12 @@ func _process(dt: float) -> void:
 	if game.talk_with != g or not g.state in ["line", "check", "coming"]:
 		close()
 		return
+	# their story, when they are still telling it as you open the papers
+	var line: String = game.hud.note_text.text
+	if line != _heard:
+		_heard = line
+		if ": " in line:
+			said = line.get_slice(": ", 1)
 	var p: Person = game.folk.body_of(g)
 	if p:
 		# closer in, so the face is about as large as the photo
@@ -587,3 +610,126 @@ func _sure() -> void:
 	_button("do", "cuff", "9", "Put the handcuffs on", Rect2(x, 546, 532, 44), true, Color(1.0, 0.62, 0.55))
 	_button("do", "wait", "Esc", "Not yet", Rect2(x, 598, 532, 44))
 	sure = true
+
+
+# ---------------------------------------------------------------- automatic runs
+## Gives the person you talk to papers of this kind: truth is good, mistake or false, odd one of Papers.ODD or empty.
+func dress(kind: String, truth: String, odd: String) -> void:
+	g.kind = kind
+	g.honest = truth != "false"
+	g.papers = "none" if kind in ["family", "asylum"] else ("good" if g.honest else "forged")
+	for i in 8000:
+		f = Papers.make(g, Papers.today(game.sim), i)
+		if f.truth == truth and (odd == "" or f.clues.size() == 1 and f.clues[0].id == odd):
+			break
+	g.file = f
+
+
+## A picture of the sheet: papers:<truth>:<oddity>:<step>[:<kind>]. Steps: open, ask, marked, detain.
+func stage(what: String) -> void:
+	var q := what.split(":")
+	var kind: String = q[4] if q.size() > 4 else ("family" if q[2] == "child" else "worker")
+	if game.talk_with == null:
+		print("ERROR: nobody to talk to")
+		return
+	g = game.talk_with
+	if Trouble.child(g) != (kind == "family") or g.looks[0] != {"worker": "worker", "family": "mother"}.get(kind, g.looks[0]):
+		for x: Border.Group in game.sim.areas[game.here].groups:  # someone who looks the part, in the same place
+			if x != g and x.kind == kind and x.state in ["line", "coming"]:
+				g.talking = false
+				var spot := g.pos
+				g.pos = x.pos
+				x.pos = spot
+				x.path.clear()
+				x.state = "line"
+				x.talking = true
+				g = x
+				game.talk_with = x
+				break
+	game.after(0.0, func() -> void: pass)
+	dress(kind if Trouble.child(g) == (kind == "family") else g.kind, q[1], q[2])
+	for i in 10:
+		await get_tree().process_frame
+	open(g)
+	if q[3] != "open":
+		for x: String in Papers.ASK:
+			if x in f.words:
+				use("ask", x)
+		for c in f.clues:
+			use("field", c.fields[0])
+	if q[3] in ["ask", "detain"]:
+		use("do", "explain")
+	if q[3] == "detain":
+		use("do", "detain")
+
+
+## With someone in front of you: open, ask, mark, explain, and back to the talk. By key and by mouse.
+func selftest(check: Callable, run: Callable) -> void:
+	dress(g.kind, "mistake", "number")
+	game.choose(4)
+	run.call(10)
+	page.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check.call(on and visible and g.asked and not game.hud.visible, "4 shows you their papers")
+	check.call(not game.halted(), "and the border goes on meanwhile")
+	var seen_ := hits.map(func(h: Dictionary) -> String: return h.id)
+	check.call(fields().all(func(x: String) -> bool: return x in seen_) and "detain" in seen_, "everything on them can be clicked (%d things)" % hits.size())
+	check.call(hits.all(func(h: Dictionary) -> bool: return Rect2(Vector2.ZERO, page.size).encloses(h.xf * h.rect)), "and nothing is off the screen")
+	for k in [KEY_4, KEY_5, KEY_6, KEY_7]:
+		key(k)
+	check.call(f.heard.size() >= 5, "4 to 7 ask the questions")
+	key(KEY_TAB)
+	check.call(at == "card.photo", "Tab points at the first thing")
+	key(KEY_SPACE)
+	check.call(f.marks == ["card.photo"], "Space marks it")
+	key(KEY_SPACE)
+	var field: String = f.clues[0].fields[0]
+	for h in hits:
+		if h.id == field:
+			var spot: Vector2 = h.xf * h.rect.get_center()
+			check.call(hit(spot).id == field, "the mouse finds the same place")
+			use(hit(spot).kind, hit(spot).id)
+			break
+	check.call(f.marks == [field], "a click marks it")
+	key(KEY_E)
+	check.call(f.proofs.size() == 1 and f.mark_state(field) == "proof" and said == f.clues[0].excuse, "E asks about it, and an honest mistake is explained")
+	key(KEY_9)
+	check.call(sure, "9 asks whether you are sure")
+	key(KEY_ESCAPE)
+	check.call(on and not sure, "Esc takes that back")
+	key(KEY_ESCAPE)
+	check.call(not on and game.talk_with == g and game.hud.visible and "explained" in game.hud.talk_fact.text, "and gives the papers back")
+	game.choose(4)
+	run.call(2)
+	check.call(on and f.marks == [field], "looking again keeps your marks")
+	key(KEY_ESCAPE)
+
+
+## The next one lies, and is detained.
+func selftest_detain(check: Callable, run: Callable) -> void:
+	var a: Border.Area = game.sim.areas[game.here]
+	var tries := 0
+	var fits := func(x: Border.Group) -> bool: return x.state == "line" and x.kind in Papers.MISTAKE and not Trouble.child(x)
+	while not a.line().any(fits) and tries < 60:
+		run.call(40)
+		tries += 1
+	g = a.line().filter(fits)[0]
+	g.talking = true
+	game.pos = game.world.at(g.pos.x - 1.4, g.pos.y - 0.6)
+	run.call(3)
+	game.talk_with = g
+	dress(g.kind, "false", "stamp")
+	game.choose(4)
+	run.call(5)
+	use("field", f.clues[0].fields[0])
+	key(KEY_E)
+	check.call(on and f.proofs.is_empty() and f.mark_state(f.clues[0].fields[0]) == "none", "someone who lies has nothing to show for it")
+	key(KEY_9)
+	key(KEY_9)
+	check.call(not on and g.state == "custody" and game.talk_with == null, "9 twice puts the handcuffs on (%s)" % (refused if refused else "done"))
+	check.call(game.sim.trouble.jail.find(g) != null and game.sim.trouble.jail.find(g).good, "and there is a reason for it")
+	run.call(20)
+	game.sim.trouble.jail.held.clear()  # the jail has tests of its own
+	a.groups.erase(g)
+	run.call(5)

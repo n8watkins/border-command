@@ -136,7 +136,7 @@ func _worth() -> void:
 			b.decide("tx", g, q[1])
 		check(b.stakes.reports.size() == was, "%s, %s: nobody tells you at once" % [q[0], q[1]])
 		var trust := b.public
-		run(b, 3 * Border.HOUR)
+		run(b, 5 * Border.HOUR)
 		var said: Array = b.stakes.reports.filter(func(x: Dictionary) -> bool: return x.from in ["Records office", "Police"] and "at El Paso" in x.text)
 		check(said.size() == 1, "%s, %s: \"%s\"" % [q[0], q[1], said[0].text if said else "nothing"])
 		worth[" ".join(q).strip_edges()] = [b.checks.day.right - b.checks.day.wrong, b.public - trust]

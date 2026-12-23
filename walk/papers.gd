@@ -433,24 +433,19 @@ func agent_check(b: Border, a: Border.Area, g: Border.Group) -> String:
 		day.delayed += 1
 		return "process"
 	day.stopped += 1
-	return "detain" if (found.size() > 1 or b.careful) and r.randf() < 0.4 else "process"
+	# on their own they never take a parent away from a child
+	return "detain" if (found.size() > 1 or b.careful) and not Trouble.child(g) and r.randf() < 0.4 else "process"
 
 
 # ---------------------------------------------------------------- what comes of it
-## Why you cannot detain them. Empty when you can.
-func why_not(b: Border, area: String, g: Border.Group, by: Border.Agent = null) -> String:
-	if g.looks.all(func(l: String) -> bool: return l.begins_with("child")):
-		return "Never a child"
-	return ""
-
-
 ## Handcuffs, and off to the jail. Returns why it was refused, or nothing. by is null for yourself.
+## The jail looks for the reason you wrote down: without evidence there is none, even when they lied.
 func detain(b: Border, area: String, g: Border.Group, by: Border.Agent = null) -> String:
-	var no := why_not(b, area, g, by)
+	var no := b.trouble.arrest(b, area, g, by, "false_papers")
 	if no:
 		return no
-	b._settle(b.areas[area], g, "process", false)
-	if by == null:
+	if by == null and g.file and g.file.shown:
+		b.trouble.jail.find(g).good = not g.file.evidence().is_empty()
 		judge(b, area, g, "detain")
 	return ""
 
@@ -471,19 +466,18 @@ func judge(b: Border, area: String, g: Border.Group, v: String) -> void:
 			_later(b, area, "Police", "Someone you let in at %s had false papers: %s." % [at, why], -1, -0.4, -1.2, "forged")
 		elif v == "detain" and ev.is_empty():
 			day.wrong += 1
-			_later(b, area, "Records office", "You held someone at %s without writing down a reason. They had to be let go, although %s." % [at, why], -1, -1.6, -0.4)
+			_later(b, area, "Records office", "You held someone at %s without writing down a reason. They had to be let go, although %s." % [at, why], -1, 1.0, 0.0)  # the jail takes the trust; this gives some of it back
 		else:
 			day.right += 1
 			if v == "detain":
-				_later(b, area, "Records office", "You were right to hold someone at %s: %s." % [at, why], 1, 0.5, 0.8)
+				_later(b, area, "Records office", "You were right to hold someone at %s: %s." % [at, why], 1, 0.3, 0.0)
 			elif ev:
 				_later(b, area, "Records office", "False papers stopped at %s: %s." % [at, why], 1, 0.2, 0.5)
 		return
 	match v:
 		"detain":
 			day.wrong += 1
-			b.stakes.push(area, "media", 6.0)
-			_later(b, area, "Records office", "You held someone at %s whose papers were good%s." % [at, ": " + why if why else ""], -1, -3.0, -0.6)
+			_later(b, area, "Records office", "You held someone at %s whose papers were good%s." % [at, ": " + why if why else ""], -1, 0.0, 0.0)
 		"back":
 			day.wrong += 1
 			if f.truth == "mistake":
@@ -497,11 +491,7 @@ func judge(b: Border, area: String, g: Border.Group, v: String) -> void:
 ## It comes out a while later, but always before the day's report.
 func _later(b: Border, area: String, from: String, text: String, tone: int, public: float, washington: float, press := "") -> void:
 	var left := Border.DAY * b.day - b.clock - 2.0
-	b.stakes._later.append({"at": clampf(f_wait(b), 0.5, maxf(0.5, left)), "what": "papers", "area": area, "from": from, "text": text, "tone": tone, "public": public, "washington": washington, "press": press})
-
-
-func f_wait(b: Border) -> float:
-	return b.stakes.rng.randf_range(0.8, 2.5) * Border.HOUR
+	b.stakes._later.append({"at": clampf(b.stakes.rng.randf_range(0.8, 2.5) * Border.HOUR, 0.5, maxf(0.5, left)), "what": "papers", "area": area, "from": from, "text": text, "tone": tone, "public": public, "washington": washington, "press": press})
 
 
 ## Called by stakes.gd when it is time.
