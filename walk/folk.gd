@@ -67,6 +67,10 @@ func sync(dt: float) -> void:
 			stand = "check" if fmod(game.sim.clock + g.id * 3.0, 9.0) < 5.0 else "listen"
 		elif g.busy == "help":
 			stand = "crouch" if g.target and g.target.state == "down" else "talk"
+		var act: String = game.scenes.agent_act(g)
+		if act:
+			game.scenes.bend(p, act, p.fresh)
+			stand = game.scenes.clip(act)
 		p.look_spot = Vector3.INF
 		if g.target and "g%d_0" % g.target.id in people:
 			p.look_spot = people["g%d_0" % g.target.id].eyes()
@@ -83,6 +87,16 @@ func sync(dt: float) -> void:
 				off = Vector2(1.0, 0.4)
 			var at := g.pos + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
 			var stand := ""
+			var face := fwd
+			var speed := g.speed
+			if g.state == "trouble":
+				var q: Array = game.scenes.pose(g, i, at, fwd)
+				at = q[0]
+				face = q[1]
+				speed = q[2]
+				stand = q[3]
+				if i == 0:
+					game.scenes.bend(p, game.scenes.act_of(game.sim.trouble.of(g), g), p.fresh)
 			match g.state:
 				"down":
 					stand = "crouch"
@@ -95,7 +109,7 @@ func sync(dt: float) -> void:
 			p.look_spot = Vector3.INF
 			if i == 1 and g.kind == "press":
 				p.look_spot = you
-			_show(p, w.at(at.x, at.y), fwd, g.speed, stand, dt, you)
+			_show(p, w.at(at.x, at.y), face, speed, stand, dt, you)
 	for k in people.keys():
 		if not k in seen:
 			_give(k)

@@ -12,10 +12,11 @@ const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(10
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
 const TOP := 118  # where things start under the top bar
-const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "": "thinking"}
+const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
-	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?"}
+	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?",
+	"force": Scenes.PRESS.ask_force, "unsafe": Scenes.PRESS.ask_unsafe}
 
 var game: Node3D
 var hud: Hud
@@ -32,6 +33,7 @@ var gate_button: Button
 var rules_box: PanelContainer
 var rule_buttons := {}
 var care_buttons: Array[Button] = []
+var force_buttons := {}  # how much force agents may use
 var others := {}
 var bars := {}
 var clock: Label
@@ -332,6 +334,14 @@ func _rules() -> void:
 		var b := _button(["Quick", "Careful"][i], func() -> void: game.sim.set_careful(i == 1))
 		care_buttons.append(b)
 		g.add_child(b)
+	g.add_child(Control.new())
+	var tl := hud.label(15)
+	tl.text = "In trouble "
+	g.add_child(tl)
+	for r: String in Trouble.RULES:
+		var b := _button(Trouble.RULE_NAMES[r], func() -> void: game.sim.trouble.set_rule(game.sim, r))
+		force_buttons[r] = b
+		g.add_child(b)
 
 
 func _ask() -> void:
@@ -494,6 +504,8 @@ func _status(k: String) -> String:
 		return "News crew here" if game.sim.press_ready(a) else "News crew coming"
 	if a.groups.any(func(g: Border.Group) -> bool: return g.state == "down" and not g.helped):
 		return "Someone collapsed"
+	if game.sim.trouble.here(k) and game.sim.trouble.here(k).heat:
+		return Trouble.KINDS[game.sim.trouble.here(k).kind].tag.replace("\"", "")
 	if not a.open:
 		return "Gate closed"
 	var towns: String = game.sim.stakes.mood_of(k)
@@ -613,6 +625,8 @@ func tick(dt: float) -> void:
 			_style(rule_buttons[k][r], sim.rules[k] == r, {"in": TEAL, "process": AMBER, "back": RED}[r])
 	for i in 2:
 		_style(care_buttons[i], sim.careful == (i == 1))
+	for r: String in force_buttons:
+		_style(force_buttons[r], sim.trouble.rule == r, {"calm": TEAL, "fair": AMBER, "hard": RED}[r])
 	for k: String in cards:
 		var a: Border.Area = sim.areas[k]
 		var l: Label = cards[k].find_child("s", true, false)

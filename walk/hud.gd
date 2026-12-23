@@ -334,10 +334,23 @@ func choices(fact: String, list: Array) -> void:
 	talk_box.reset_size.call_deferred()
 
 
+## Words in two rows, about as long as each other.
+func _two(words: PackedStringArray) -> Array:
+	var best := []
+	for i in range(1, words.size() + 1):
+		var q := [" ".join(words.slice(0, i)), " ".join(words.slice(i))]
+		if not best or maxi(q[0].length(), q[1].length()) < maxi(best[0].length(), best[1].length()):
+			best = q
+	return best
+
+
 func _draw_wheel() -> void:
 	var c := wheel.size / 2
 	var pick: int = game.wheel_choice()
-	var n: int = Border.ORDERS.size()
+	var names: Array = game.wheel_names()
+	var n := names.size()
+	if n == 0:
+		return
 	var half := PI / n
 	wheel.draw_circle(c, 220, Color(INK, 0.66), true, -1, true)
 	for i in n:
@@ -351,13 +364,13 @@ func _draw_wheel() -> void:
 				pts.append(c + Vector2.from_angle(a + half - half * 2 * k / 24.0) * 78)
 			wheel.draw_colored_polygon(pts, Color(AMBER, 0.92))
 		wheel.draw_line(c + Vector2.from_angle(a + half) * 78, c + Vector2.from_angle(a + half) * 218, Color(PAPER, 0.25), 1.5, true)
-		var words: PackedStringArray = String(Border.ORDER_NAMES[Border.ORDERS[i]]).split(" ")
-		var rows: Array = [" ".join(words.slice(0, words.size() - 1)), words[words.size() - 1]]
+		var words: PackedStringArray = String(names[i]).split(" ")
+		var rows: Array = _two(words)
 		for r in 2:
 			var w := font.get_string_size(rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-			wheel.draw_string(font, c + Vector2.from_angle(a) * 150 + Vector2(-w / 2, -3 + r * 21), rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK if on else PAPER)
+			wheel.draw_string(font, c + Vector2.from_angle(a) * 150 + Vector2(-w / 2, -3 + r * 21), rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK if on else Color(PAPER, 1.0 if game.wheel_can(i) else 0.4))
 	wheel.draw_circle(c, 76, Color(INK, 0.8), true, -1, true)
-	var who: String = game.wheel_who.name if game.wheel_who else "Everyone"
+	var who: String = "Step in" if game.scenes.wheel_on else (game.wheel_who.name if game.wheel_who else "Everyone")
 	var ww := font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	wheel.draw_string(font, c + Vector2(-ww / 2, 7), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, AMBER)
 
