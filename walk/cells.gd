@@ -239,6 +239,8 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 	var k: String = game.here
 	var a: Border.Area = b.areas[k]
 	b.trouble.on = false
+	for h in _list():
+		jail().let_go(b, h)
 	var got: Array[Jail.Held] = []
 	var want := {"in": [false, false, true]}.get(q[1], [q[1] == "care"]) as Array
 	for kid: bool in want:
