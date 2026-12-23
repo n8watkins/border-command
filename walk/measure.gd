@@ -26,6 +26,7 @@ var secs := 5.0
 
 func run(what: String) -> void:
 	Gauge.on = true
+	Gauge.tell = true
 	secs = float(game.args.get("sec", "5"))
 	for part: String in game.args.get("without", "").split("+", false):
 		_without(part)

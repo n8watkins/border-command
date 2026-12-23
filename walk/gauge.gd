@@ -5,6 +5,7 @@ extends RefCounted
 static var on := false
 static var spent := {}  # part -> microseconds since the last clear
 static var frames := 0
+static var tell := false  # the speed test wants every part that takes more than 20 ms at once
 static var _from := 0
 
 
@@ -18,6 +19,8 @@ static func lap(part: String) -> void:
 	if on:
 		var now := Time.get_ticks_usec()
 		spent[part] = spent.get(part, 0) + now - _from
+		if tell and now - _from > 20000:
+			print("MEASURE note long: %s took %d ms" % [part, (now - _from) / 1000])
 		_from = now
 
 
