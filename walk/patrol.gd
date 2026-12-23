@@ -219,7 +219,7 @@ func leave(k: String, a: Border.Area) -> Vector2:
 	r.car.turn = 0.0
 	r.car.brake = false
 	r.car.open = 1.2
-	var out := r.car.door()
+	var out := r.car.place(-r.car.size().wide / 2 - 0.62, r.car.size().seats[0][1] + 0.85)  # behind the open door, not in its swing
 	if signf(out.x) != signf(r.car.mid().x) or a.cars.any(func(o: Cars.Car) -> bool: return Cars.touch(out, Vector2(1, 0), {"len": 0.6, "wide": 0.6}, o.mid(), o.dir, o.size())):
 		out = r.car.place(r.car.size().wide / 2 + 0.62, r.car.size().seats[0][1])
 	return out

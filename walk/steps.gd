@@ -210,6 +210,8 @@ func _others(dt: float) -> void:
 	var people: Dictionary = game.folk.people
 	for k: String in people:
 		var p: Person = people[k]
+		if not p.tag or p.tag is Border.Group and p.tag.seated:  # they are driving
+			continue
 		var at := p.position
 		var was: Vector3 = _was_at.get(p, at)
 		_was_at[p] = at
