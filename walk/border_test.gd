@@ -30,6 +30,8 @@ func _init() -> void:
 		_ends()
 	elif part and part[0] == "trouble":
 		_trouble()
+	elif part and part[0] == "weather":
+		_weather()
 	else:
 		_rules()
 	if not done:
@@ -445,6 +447,117 @@ func _jail() -> void:
 	b.trouble.scenes.tx.yours = 0.0
 	run(b, 80)
 	check(b.trouble.day.tx.jailed == 1 and b.trouble.jail.of_area("tx").size() == 1 and b.trouble.jail.of_area("tx")[0].good, "agents do the same by themselves")
+
+
+## What the weather does over the days, and the little it changes.
+func _weather() -> void:
+	var b := Border.new(51)
+	var w := b.weather
+	var most := {}
+	var jump := 0.0
+	var was := {}
+	for i in 7 * 24 * 60:  # a whole career, minute by minute
+		w.step(i * Border.HOUR / 60.0)
+		for k: String in Border.AREAS:
+			var q := w.now(k)
+			for kind: String in q:
+				most[k + kind] = maxf(most.get(k + kind, 0.0), q[kind])
+				jump = maxf(jump, absf(q[kind] - was.get(k + kind, q[kind])))
+				was[k + kind] = q[kind]
+	check(jump < 0.05, "weather eases in and out, also from one day to the next (%.3f at most in a minute)" % jump)
+	var own := {"tx": ["heat", "dust"], "ca": ["fog", "rain"], "fl": ["storm", "wind"]}
+	for k: String in own:
+		check(Weather.KINDS.all(func(kind: String) -> bool: return (most[k + kind] > 0.6) == (kind in own[k])), "%s has its own weather and no other: %s" % [k, ", ".join(own[k])])
+	check(most.txwet == 0.0 and most.cawet > 0.4 and most.flwet > 0.7, "rain leaves the ground wet, dust does not")
+	var clear := 0
+	for s in 60:
+		var o := Weather.new(s + 1)
+		for i in 7 * 24:
+			o.step(i * Border.HOUR)
+			clear += Border.AREAS.filter(func(k: String) -> bool: return o.kind(k) == "").size()
+	var share := clear / (60.0 * 7 * 24 * 3)
+	check(share > 0.6 and share < 0.95, "most of the time it is clear (%d%%)" % roundi(share * 100))
+	var x := Weather.new(5)
+	var y := Weather.new(5)
+	x.step(9.0 * Border.DAY)
+	y.step(1.4 * Border.DAY)
+	x.step(1.4 * Border.DAY)
+	check(x.now("fl") == y.now("fl") and x.forecast(3) == y.forecast(3), "the same seed brings the same weather, whatever was asked before")
+	check(Weather.new(6).forecast(2) != Weather.new(7).forecast(2) or Weather.new(6).forecast(3) != Weather.new(7).forecast(3), "another seed brings another")
+	# it has its own dice: nobody else comes because of it
+	var still := Border.new(52)
+	var wild := Border.new(52)
+	for k: String in Border.AREAS:
+		still.weather.fixed[k] = {}
+		wild.weather.fixed[k] = {"dust": 1.0, "wind": 1.0, "wet": 1.0}  # nothing that slows the line
+	still.set_open("tx", false)
+	wild.set_open("tx", false)
+	run(still, 40)
+	run(wild, 40)
+	check(still.areas.tx.rng.state == wild.areas.tx.rng.state and still.areas.tx.groups.map(func(g: Border.Group) -> Array: return [g.kind, g.papers, g.tale]) == wild.areas.tx.groups.map(func(g: Border.Group) -> Array: return [g.kind, g.papers, g.tale]), "the same people come in any weather")
+	# what it changes
+	var cool := Border.new(53)
+	var hot := Border.new(53)
+	for q: Border in [cool, hot]:
+		q.set_open("tx", false)
+		for g: Border.Agent in q.areas.tx.agents:
+			q.order("tx", g, "spot", Vector2(-20, 20))
+	cool.weather.fixed.tx = {}
+	hot.weather.fixed.tx = {"heat": 1.0}
+	run(cool, 45)
+	run(hot, 45)
+	var dry := func(q: Border) -> float: return q.areas.tx.line().reduce(func(n: float, g: Border.Group) -> float: return n + g.thirst, 0.0)
+	check(dry.call(hot) > dry.call(cool) + 0.1, "heat makes people thirsty faster (%.2f against %.2f)" % [dry.call(hot), dry.call(cool)])
+	var r := Border.Group.new()
+	r.state = "runner"
+	var guard: Border.Agent = cool.areas.tx.agents[0]
+	for g: Border.Agent in cool.areas.tx.agents:
+		g.pos = Vector2(-40, -200)
+	guard.pos = Vector2(-2, 0)
+	guard.task = "patrol"
+	r.pos = Vector2(-2, 28)
+	var seen := cool._seen(cool.areas.tx, r)
+	cool.weather.fixed.tx = {"dust": 1.0}
+	cool.weather.step(cool.clock)
+	check(seen and not cool._seen(cool.areas.tx, r), "dust hides someone at the fence who was in plain sight")
+	var took := []
+	for sky: Dictionary in [{}, {"storm": 1.0}]:
+		var q := Border.new(54)
+		q.trouble.on = false
+		q.weather.fixed.fl = sky
+		var one: Border.Group
+		for i in 3000:
+			q.tick(0.1)
+			for g: Border.Group in q.areas.fl.groups:
+				if not one and g.state == "check":
+					one = g
+			if one and one.state != "check":
+				break
+			if one and one.path.is_empty():
+				one.set_meta("s", one.get_meta("s", 0.0) + 0.1)
+		took.append(one.get_meta("s"))
+	check(took[1] > took[0] + 2.0 and took[1] < took[0] * 1.5, "a storm makes the line slower, not still (%.0f s for papers against %.0f)" % [took[1], took[0]])
+	# an agent outside the fence finds the way back through the gate to a spot far along it
+	var back := Border.new(56)
+	var out: Border.Agent = back.areas.tx.agents[1]
+	out.pos = Vector2(6, -1)
+	back.order("tx", out, "spot", Vector2(-9, -20))
+	run(back, 40)
+	check(out.pos.distance_to(Vector2(-9, -20)) < 0.6, "nobody hangs on the gatepost on the way back in")
+	# and it is told
+	var t := Border.new(55)
+	check(t.log.any(func(l: Dictionary) -> bool: return l.text.begins_with("Forecast: California sea fog until")), "the first morning has a forecast")
+	run(t, Border.DAY + 5)
+	check(t.log.any(func(l: Dictionary) -> bool: return l.text.begins_with("Day 2 starts. Forecast:")), "and so has the next")
+	var told := []
+	t = Border.new(55)
+	for i in int(Border.DAY / 5) - 1:
+		run(t, 5)
+		for l: Dictionary in t.log:
+			if l.area and l.text.trim_suffix(".") in Weather.LINES.values() and not [l.area, l.t] in told:
+				told.append([l.area, l.t])
+	check(told.size() >= 4 and told.size() <= 6, "each change is told once (%d in a day)" % told.size())
+	done = true
 
 
 ## The first one in Texas's line who fits.
