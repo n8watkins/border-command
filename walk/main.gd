@@ -32,6 +32,7 @@ var scenes: Scenes  # trouble at the line
 var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
+var meet: Meet  # who you point at
 
 var mode := "map"
 var here := "tx"
@@ -151,6 +152,9 @@ func _ready() -> void:
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
+	meet = Meet.new()
+	add_child(meet)
+	meet.build(self)
 	yard = Yard.new()
 	add_child(yard)
 	yard.build(self)
@@ -237,6 +241,7 @@ func _rehearse() -> void:
 	sheet.rehearse()
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
+	meet.rehearse(folk.people["stock mother"])
 	var i := 0
 	for k: String in folk.people:
 		if k.begins_with("stock "):
@@ -257,6 +262,7 @@ func _rehearse() -> void:
 	torch.visible = false
 	scenes.warm = false
 	skies.rehearse = false
+	meet.forget()
 	ready_ = false
 	folk.clear()
 	go_map()
@@ -690,35 +696,31 @@ func ground_at(m: Vector2) -> Vector3:
 # ---------------------------------------------------------------- talking
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
-	var step_in := scenes.prompt()
-	if step_in or scenes.menu or scenes.cells.menu:
-		return step_in
-	var sea := shore.can_use()
-	if sea:
-		return sea
-	var p := folk.aimed(3.4)
-	if not p or p.mouth.playing:
-		return ""
-	if p.tag is Border.Agent:
-		return "Talk to " + p.tag.name
-	var g: Border.Group = p.tag
-	if g.state == "runner":
-		return "Stop them" if sim.driven else ""
-	if g.kind == "press":
-		return "Answer the news" if g.state == "asking" and g.path.is_empty() else ""
-	return "Talk to them" if g.state in ["line", "check", "coming", "down"] else ""
+	return meet.at().do
 
 
 func use() -> void:
-	if halted() or wheel or talk_with or scenes.use():
+	if halted() or wheel or talk_with:
 		return
-	if can_use() == "":
-		if not folk.aimed(3.4) or not folk.aimed(3.4).mouth.playing:
+	if scenes.menu or scenes.cells.menu:
+		scenes.use()
+		return
+	var to := meet.at()
+	if to.do == "":
+		if not to.p or not to.p.mouth.playing:
 			hud.hint(desk.flags.hint())
 		return
-	if shore.use():
-		return
-	var p := folk.aimed(3.4)
+	match to.kind:
+		"scene":
+			scenes.use()
+			return
+		"cells":
+			scenes.cells.use()
+			return
+		"shore":
+			shore.use()
+			return
+	var p: Person = to.p
 	if p.tag is Border.Agent:
 		var w := "bell" if p.woman else "ortiz"
 		chat[w] = chat[w] % 3 + 1
@@ -1084,6 +1086,7 @@ func _process(dt: float) -> void:
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		shore.sync(dt)
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		meet.tick(real)
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
 		yard.tick(dt)
@@ -1120,7 +1123,7 @@ func _trace() -> void:
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
 		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
-		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": can_use() if mode == "ground" else "", "talk": talk_with != null}))
+		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "talk": talk_with != null}))
 
 
 func _overhead(dt: float) -> void:
@@ -1404,8 +1407,8 @@ func _shot(q: PackedStringArray) -> void:
 			"wheel":
 				open_wheel()
 				wheel_pick = Vector2(95, 10)
-			"talk", "press":
-				while what == "talk" and not sim.areas[here].line().any(func(g: Border.Group) -> bool: return g.state == "line"):
+			"talk", "press", "point":
+				while what != "press" and not sim.areas[here].line().any(func(g: Border.Group) -> bool: return g.state == "line"):
 					sim.tick(0.1)
 				var l: Array[Border.Group] = sim.areas[here].line().filter(func(g: Border.Group) -> bool: return g.state == "line")
 				var g: Border.Group = sim.areas[here].press if what == "press" else l[0]
@@ -1415,7 +1418,8 @@ func _shot(q: PackedStringArray) -> void:
 				look = Vector2(yaw, pitch)
 				last_look = look
 				await _frames(2)
-				use()
+				if what != "point":
+					use()
 		if what.begins_with("sea"):
 			await shore.pose_shot(what, float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 	if papers:
@@ -1605,6 +1609,13 @@ func _selftest() -> void:
 		for look_: String in {"family": ["mother"], "asylum": ["elder", "youth"], "worker": ["worker"], "visitor": ["youth", "elder", "mother"]}[k]:
 			for end in ["0", "ask_y", "ask_n"]:
 				check.call("%s_%s_%s" % [k, look_, end] in lines, "%s %s has the line %s" % [k, look_, end])
+	if args.selftest == "people":  # only this part, for a quick look
+		await enter("tx")
+		run.call(40)
+		await meet.selftest(check, run)
+		print("SELFTEST PEOPLE ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
+		get_tree().quit(0 if bad.is_empty() else 1)
+		return
 	run.call(20)
 	check.call(mode == "map" and desk.map.visible and world.get_parent() == null, "you start on the map")
 	for k: String in Border.AREAS:
@@ -1708,6 +1719,7 @@ func _selftest() -> void:
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
 	await sheet.selftest_detain(check, run)
+	await meet.selftest(check, run)
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()

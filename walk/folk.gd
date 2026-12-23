@@ -71,6 +71,7 @@ func sync(dt: float) -> void:
 		seen[key] = true
 		var p: Person = people[key] if key in people else _take(key, "bell" if g.woman else ["ortiz", "cole"][g.id / 2 % 2])
 		p.tag = g
+		p.part = 0
 		var stand := ""
 		if g.busy == "check":
 			stand = "check" if fmod(game.sim.clock + g.id * 3.0, 9.0) < 5.0 else "listen"
@@ -92,6 +93,7 @@ func sync(dt: float) -> void:
 			seen[key] = true
 			var p: Person = people[key] if key in people else _take(key, body(g, i))
 			p.tag = g
+			p.part = i
 			var off: Vector2 = BESIDE[i]
 			if g.kind == "press" and i == 1:
 				off = Vector2(1.0, 0.4)
@@ -157,6 +159,6 @@ func aimed(far: float) -> Person:
 
 func body_of(tag: RefCounted) -> Person:
 	for k in people:
-		if people[k].tag == tag and not k.ends_with("_1"):
+		if people[k].tag == tag and people[k].part == 0:
 			return people[k]
 	return null

@@ -501,15 +501,19 @@ func _settled(g: RefCounted) -> bool:
 
 ## What E would do at the water. Empty when it has nothing to do with the sea.
 func can_use() -> String:
+	return at_hand(game.folk.aimed(Meet.FAR))[1]
+
+
+## The same with who it is about: [body, words]. p is who you point at.
+func at_hand(p: Person) -> Array:
 	if not game.here in kits:
-		return ""
+		return [p, ""]
 	var g := _swimmer()
 	if g:
-		return "Throw a line" if g.state == "swim" else ""
-	var p: Person = game.folk.aimed(3.4)
+		return [game.folk.body_of(g), "Throw a line" if g.state == "swim" else ""]
 	if p and _settled(p.tag):
-		return "Talk to them"
-	return "Give them a blanket" if p and _cold(p.tag) else ""
+		return [p, "Talk to them"]
+	return [p, "Give them a blanket" if p and _cold(p.tag) else ""]
 
 
 func use() -> bool:

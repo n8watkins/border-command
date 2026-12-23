@@ -754,7 +754,7 @@ func shake(cam: Camera3D) -> void:
 
 
 # ---------------------------------------------------------------- on the ground
-## The person in a scene you are looking at, as [scene, index]. Empty when there is none.
+## The person in a scene you are looking at, as [scene, index, body]. Empty when there is none.
 func aimed() -> Array:
 	var s: Trouble.Scene = game.sim.trouble.here(game.here)
 	if not s or game.sim.trouble.you_down > 0 or not _near(s, 14.0 if s.kind == "child" or "run" in s.act else 9.0):
@@ -770,16 +770,9 @@ func aimed() -> Array:
 			var d: Vector3 = p.position + Vector3(0, up, 0) - game.cam.position
 			var f: float = d.normalized().dot(-game.cam.basis.z)
 			if f > (0.80 if d.length() < 3.0 else 0.93) and f > top:
-				best = [s, i]
+				best = [s, i, p]
 				top = f
 	return best
-
-
-func prompt() -> String:
-	var q := aimed()
-	if menu or not q:
-		return cells.prompt() if not menu else ""
-	return "Decide about them" if q[0].stage == "held" else "Step in"
 
 
 ## E. True when it was about a scene.
