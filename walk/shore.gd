@@ -1119,7 +1119,10 @@ func pose_shot(what: String, u: float, v: float, turn: float, tilt: float) -> vo
 		if _star.wet.kin.apart:
 			break
 		game.sim.tick(0.1)
-	await game._frames(90)
+	for i in 900:  # until the child has walked over
+		if beside.get(_star.id, Vector2.INF).distance_to(_star.wet.kin.spot) < 0.1:
+			break
+		await game._frames(2)
 	game.choose(6)
 	if what == "sea_decide":
 		game.choose(5)

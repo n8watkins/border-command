@@ -565,9 +565,13 @@ func _wait(b: Border, a: Border.Area, g: Border.Group, dt: float) -> void:
 	var w: Wet = g.wet
 	b._walk(g, dt, 0.95)
 	w.cold = maxf(0.0, w.cold - dt * 0.003)
-	if not g.path.is_empty() or g.talking:
+	if not g.path.is_empty():
 		return
 	g.speed = 0
+	if g.talking:  # to you, so they look at you
+		if b.player.distance_to(g.pos) > 0.3:
+			g.heading = (b.player - g.pos).normalized()
+		return
 	if w.kin and w.kin.want_apart:  # you left it to your agents
 		_together(g)
 	if not w.kin or not w.kin.apart:
