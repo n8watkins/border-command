@@ -28,7 +28,7 @@
   ],
   "always": [
     [["M"], "Map"],
-    [["G"], "Open or close the gate"],
+    [["G"], "Open or close the gate, at a crossing"],
     [["Space"], "Stop the clock, from above"],
     [["Esc"], "Pause, settings and this page"]
   ],

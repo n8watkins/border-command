@@ -227,24 +227,20 @@
     }
   };
   const whole = {};
-  /** Asks for the files before the engine is even there; the engine then finds them under their old names.
-      The code comes first and the rest right behind it, all pieces at once, so the browser prepares the code meanwhile. */
+  /** Asks for every piece at once, before the engine is even there. The engine then finds the files under their old names. */
   const start = () => {
-    let first = Promise.resolve();
-    for (const name of [...names].sort((a, b) => b.endsWith(".wasm") - a.endsWith(".wasm"))) {
-      const after = first, here = [];
+    for (const name of names) {
       const parts = (PARTS ? PARTS[name].map((p) => "data/" + p) : [name]).map((url) => {
         const heap = [];
         let ring = null, end = false, broken = null;
         const bell = () => ring?.();
-        here.push(after.then(() => pull(url, (x) => (heap.push(x), bell()))).then(() => (end = true), (e) => (broken = e)).then(bell));
+        pull(url, (x) => (heap.push(x), bell())).then(() => (end = true), (e) => (broken = e)).then(bell);
         return async () => {
           while (!heap.length && !end && !broken) await new Promise((r) => (ring = r));
           if (broken && !heap.length) throw broken;
           return heap.shift();
         };
       });
-      first = Promise.all(here);
       let body = new ReadableStream({
         async pull(c) {
           while (parts.length) {

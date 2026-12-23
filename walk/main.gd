@@ -85,6 +85,7 @@ var sway := 0.7
 var effects := 0.85
 var mouse := 1.0
 var upside := 1.0  # -1 when the mouse looks the other way up and down
+var rehearsing := false  # behind the start screen: leave the mouse and the keys to that
 var options: Options
 var front: Front  # the start screen in a browser, and the music
 
@@ -238,6 +239,7 @@ func _warm(w: World) -> void:
 
 ## People, your own arms and the bodycam picture need the same: stand at the gate for a moment, then start over.
 func _rehearse() -> void:
+	rehearsing = true
 	desk.load_text("Getting the people ready")
 	hud.visible = false
 	for i in 400:
@@ -269,6 +271,7 @@ func _rehearse() -> void:
 	scenes.warm = false
 	skies.rehearse = false
 	ready_ = false
+	rehearsing = false
 	folk.clear()
 	go_map()
 	map_zoom = 0
@@ -418,7 +421,7 @@ func halted() -> bool:
 
 
 func set_mouse() -> void:
-	if not auto:
+	if not auto and not rehearsing:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() and not sheet.on else Input.MOUSE_MODE_VISIBLE
 
 
@@ -854,7 +857,7 @@ func end_talk() -> void:
 
 # ---------------------------------------------------------------- input
 func _input(e: InputEvent) -> void:
-	if auto or not ready_:
+	if auto or not ready_ or rehearsing:
 		return
 	if mode == "ground" and not halted():
 		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
