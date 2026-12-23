@@ -286,7 +286,7 @@ func _rehearse() -> void:
 
 func restart() -> void:
 	chief_at.clear()
-	sim = Border.new()
+	sim = Border.new(5 if auto else 0)  # a test gets the same people every time
 	folk.clear()
 	go_map()
 	map_zoom = 0
