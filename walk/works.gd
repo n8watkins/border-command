@@ -334,17 +334,22 @@ func _arrive(b: Border, k: String, who: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- what it sees
-## How far a tower sees right now, or how far a mast throws its light, when nothing is in the way.
-func reach(q: Thing, night: bool) -> float:
+## How far a tower sees, or how far a mast throws its light, when nothing is in the way. `clear` is what the weather leaves of it.
+func reach(q: Thing, night: bool, clear := 1.0) -> float:
 	if q.level == 0:
 		return 0.0
 	var l := level_of(q.item, q.level)
-	return l.get("range", 0.0) * (l.get("dark", 1.0) if night else 1.0)
+	return l.get("range", 0.0) * (l.get("dark", 1.0) if night else 1.0) * clear
+
+
+## How much of its range the weather leaves right now, 0 to 1. Fog and dust are in the way of a camera; a lamp still lights its circle.
+func clear_for(b: Border, k: String, item: String) -> float:
+	return b.weather.sight(k) if item == "tower" else 1.0
 
 
 ## Does it reach this place, or is that too far off, behind containers or under the edge of the bluff?
-func covers(k: String, q: Thing, at: Vector2, night: bool) -> bool:
-	return q.level > 0 and Sight.sees(k, q.at, at, reach(q, night))
+func covers(k: String, q: Thing, at: Vector2, night: bool, clear := 1.0) -> bool:
+	return q.level > 0 and Sight.sees(k, q.at, at, reach(q, night, clear))
 
 
 ## Is this place in the light of a mast? Only counts at night.
@@ -354,7 +359,17 @@ func lit(k: String, at: Vector2) -> bool:
 
 ## Does this tower see this place right now? In the light of a mast a camera needs no night vision.
 func watches(b: Border, k: String, q: Thing, at: Vector2) -> bool:
-	return q.item == "tower" and covers(k, q, at, b.dark() and not lit(k, at))
+	return q.item == "tower" and covers(k, q, at, b.dark() and not lit(k, at), clear_for(b, k, q.item))
+
+
+## How far a camera of this level sees now, while fog or dust is in its way: "Fog: sees 14 m now". Empty in clear air.
+func weather_line(b: Border, k: String, level: int) -> String:
+	var left := clear_for(b, k, "tower")
+	if left > 0.95:
+		return ""
+	var l := level_of("tower", level)
+	var air := b.weather.now(k)
+	return "%s: sees %d m now" % ["Dust" if air.dust > air.fog else "Fog", roundi(l.range * (l.dark if b.dark() else 1.0) * left)]
 
 
 ## The tower that sees this place, if any.

@@ -498,7 +498,7 @@ func _draw_marks() -> void:
 				_ring(Works.spot_at(k, i), 1.7, Desk.AMBER if on else Color(Desk.PAPER, 0.5 if closed else 1.0), 3.0 if on else 2.0, closed, 0.35 if on else (0.0 if closed else 0.15))
 		for q: Works.Thing in works().things[k]:
 			if q.spot >= 0 and q.level and q.spot != shop.spot:
-				_ring(place(q), works().reach(q, game.sim.dark()), Color(Desk.TEAL if q.item == "tower" else Desk.AMBER, 0.55), 1.5, false, 0.0, true)
+				_ring(place(q), works().reach(q, game.sim.dark(), works().clear_for(game.sim, k, q.item)), Color(Desk.TEAL if q.item == "tower" else Desk.AMBER, 0.55), 1.5, false, 0.0, true)
 		var at := shop.spot if shop.spot >= 0 else hover
 		if at >= 0:
 			_show_range(k, at, shop, used)
@@ -538,17 +538,18 @@ func _show_range(k: String, i: int, shop: Shop, used: Array[Rect2]) -> void:
 	var l := Works.level_of(item, maxi(1, q.level) if q else 1)
 	var at := Works.spot_at(k, i)
 	var c := Desk.TEAL if item == "tower" else Desk.AMBER
-	_ring(at, l.range, c, 3.0, false, 0.10, true)
+	var far: float = l.range * works().clear_for(game.sim, k, item)  # fog and dust make it smaller
+	_ring(at, far, c, 3.0, false, 0.10, true)
 	var say := func(r: float, s: String) -> void:
 		var p := _screen(at + Vector2(Sight.reach(k, at, at + Vector2(1, 0), r), 0), 0.3)
 		if p != Vector2.INF:
 			_chip(p + Vector2(0, 13), s, Color(Desk.INK, 0.82), c, used)
 	if item == "tower" and l.dark < 1.0:
-		_ring(at, l.range * l.dark, c, 2.0, true, 0.0, true)
-		say.call(l.range * l.dark, "%d m at night" % roundi(l.range * l.dark))
-		say.call(l.range, "%d m by day" % l.range)
+		_ring(at, far * l.dark, c, 2.0, true, 0.0, true)
+		say.call(far * l.dark, "%d m at night" % roundi(far * l.dark))
+		say.call(far, "%d m by day" % roundi(far))
 	else:
-		say.call(l.range, "%d m %s" % [l.range, "day and night" if item == "tower" else "of light"])
+		say.call(far, "%d m %s" % [roundi(far), "day and night" if item == "tower" else "of light"])
 
 
 ## Someone a camera has seen: a line from the tower, a ring, and an arrow at the edge when they are out of the picture.

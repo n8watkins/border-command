@@ -243,7 +243,8 @@ func refresh() -> void:
 		for it: String in ([want] if want else ["tower", "mast"]):
 			var no := w.why_not(b, k, it, spot)
 			list.append(_offer(it, no, "Build here", func() -> void: _buy(k, it)))
-		hint.text = Works.SPOTS[k][spot].say
+		var air := w.weather_line(b, k, 1) if item() == "tower" else ""
+		hint.text = Works.SPOTS[k][spot].say + (" %s." % air if air else "")
 	else:
 		if want:
 			hint.text = "Click a marked spot on the ground for the %s." % Works.ITEMS[want].name.to_lower()
@@ -297,7 +298,7 @@ func _built(k: String, q: Works.Thing) -> Array:
 	var no_do := Callable()
 	if q.level:
 		var l := Works.level_of(q.item, q.level)
-		out.append([name_, "Level %d of %d" % [q.level, Works.most_levels(q.item)] if Works.most_levels(q.item) > 1 else "", "%s. %s" % [l.name, l.does], ["", DIM], "", false, no_do, false])
+		out.append([name_, "Level %d of %d" % [q.level, Works.most_levels(q.item)] if Works.most_levels(q.item) > 1 else "", "%s. %s" % [l.name, l.does], [w.weather_line(b, k, q.level) if q.item == "tower" else "", Desk.AMBER], "", false, no_do, false])
 	if q.working():
 		var l := Works.level_of(q.item, q.level + 1)
 		out.append([l.name if q.level else name_, "", l.does, ["The crew is at work: ready in %s." % Yard.hours(q.left), Desk.AMBER], "", false, no_do, false])
@@ -319,10 +320,11 @@ func _people(k: String) -> void:
 		list.append(["%-10s %s" % [g.name, Desk.TASKS.get(g.task, "") if not no else no.to_lower()], no == "", func() -> void: w.let_go(b, k, g)])
 	for who: Dictionary in w.coming[k]:
 		list.append(["%-10s here in %s" % [who.name, Yard.hours(who.left)], false, Callable()])
-	crew_title.visible = spot < 0 and not list.is_empty()
+	var open := spot < 0 and want == ""  # there is no room for them below while you look for a spot
+	crew_title.visible = open and not list.is_empty()
 	for i in SMALL:
 		var q := small[i]
-		q.box.visible = spot < 0 and i < list.size()
+		q.box.visible = open and i < list.size()
 		if not q.box.visible:
 			continue
 		q.text.text = list[i][0]

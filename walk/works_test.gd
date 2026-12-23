@@ -19,10 +19,12 @@ func run(b: Border, sec: float) -> void:
 		b.tick(0.1)
 
 
-## Texas at this time, with money and with the agents kept far from everything.
+## Texas at this time, in clear air, with money and with the agents kept far from everything.
 func fresh(at := DAY_, seed_ := 5) -> Border:
 	var b := Border.new(seed_)
 	b.clock = at
+	b.weather.fixed.tx = {}
+	b.weather.step(at)
 	b.stakes.money = 900.0
 	b.works.fund = 900.0
 	for g in b.areas.tx.agents:
@@ -198,6 +200,23 @@ func _towers() -> bool:
 	check(seen([["tower", 3, 3]], far, NIGHT), "night vision does not")
 	var near := Vector2(10, 33)
 	check(not seen([["tower", 2, 1]], near, NIGHT) and seen([["tower", 2, 1], ["mast", 3, 1]], near, NIGHT), "in the light of a mast a plain camera sees them at night")
+	# fog and dust
+	for air: String in ["", "dust", "fog"]:
+		var b := fresh()
+		b.weather.fixed.tx = {air: 1.0} if air else {}
+		b.weather.step(b.clock)
+		var q := built(b, "tower", 3)
+		var g := runner(b, far)
+		b.clock = DAY_
+		run(b, 0.5)
+		check(g.spotted == (air == ""), "a camera %s someone 25 m away in %s" % ["misses" if air else "sees", air if air else "clear air"])
+		g.spotted = false
+		g.pos = Vector2(9, 33)
+		run(b, 0.5)
+		check(g.spotted, "and sees them from 14 m")
+		var said := b.works.weather_line(b, "tx", 1)
+		check(said == ("%s: sees 17 m now" % air.capitalize() if air else ""), "the panel says so (%s)" % (said if said else "nothing"))
+		check(is_equal_approx(b.works.reach(q, false, b.works.clear_for(b, "tx", "tower")), 26.0 * b.weather.sight("tx")) and b.works.clear_for(b, "tx", "mast") == 1.0, "its circle is as big as what it sees, and a lamp keeps its own")
 	# agents in the light of a mast
 	for lit: bool in [false, true]:
 		var b := fresh(NIGHT)
