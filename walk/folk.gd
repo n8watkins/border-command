@@ -168,6 +168,8 @@ func aimed(far: float) -> Person:
 	var flat := Vector2(fwd.x, fwd.z).normalized()
 	for k in people:
 		var p: Person = people[k]
+		if p.position.distance_squared_to(game.cam.global_position) > (far + 2.0) * (far + 2.0):
+			continue
 		var kid := p.who.begins_with("child")
 		var d: Vector3 = p.position + Vector3(0, 0.9 if kid else 1.35, 0) - game.cam.global_position
 		var long := d.length()

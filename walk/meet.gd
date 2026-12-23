@@ -106,6 +106,8 @@ func called(p: Person) -> String:
 		return known
 	if p.part == 0 and g.file and g.file.shown:
 		return "%s, %d" % ["Mother" if g.kind == "family" else g.file.card.name, g.file.say.age]
+	if g.acts.has(p.part) and g.acts[p.part].act in ["shocked", "sprayed"] and g.stun > 0:
+		return who + ", on the ground"
 	return who + (", " + DOES[g.state] if g.state in DOES else "")
 
 

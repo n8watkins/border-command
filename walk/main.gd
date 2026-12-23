@@ -1577,11 +1577,13 @@ func _smooth() -> void:
 
 
 func _bench() -> void:
-	for q in [["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
+	for q in [["tx", "ground"], ["tx", "line"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
 		if args.bench and q[0] != args.bench:  # --bench=ca for one area only
 			continue
 		if q[1] == "ground":
 			await _stand(q[0], -8, -3, -80, -3)
+		elif q[1] == "line":  # in front of the first in line, close enough to talk to them
+			await _stand(q[0], 0.9, 0.1, 30, 0)
 		elif q[1] == "beach":  # back along the beach at the bluff and the crossing
 			await _stand(q[0], -40, 128, 160, 0)
 		else:
@@ -1595,14 +1597,16 @@ func _bench() -> void:
 		var a := Time.get_ticks_usec()
 		var worst := 0
 		var last := a
-		var script := 0.0
 		for i in 240:
 			await get_tree().process_frame
 			var n := Time.get_ticks_usec()
 			worst = maxi(worst, n - last)
-			script += Performance.get_monitor(Performance.TIME_PROCESS)
 			last = n
-		print("BENCH %s %s fps=%.1f worst_ms=%.1f script_ms=%.2f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0, script / 0.24,
+		var script := Time.get_ticks_usec()
+		for i in 60:
+			_process(1.0 / 60.0)
+		script = Time.get_ticks_usec() - script
+		print("BENCH %s %s fps=%.1f worst_ms=%.1f script_ms=%.2f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0, script / 60000.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
 
 

@@ -345,15 +345,16 @@ func act_of(tag: RefCounted, i: int) -> Array:
 func _rings() -> void:
 	_used = 0
 	var f: Force = game.sim.force
-	for k: String in game.folk.people:
-		var p: Person = game.folk.people[k]
-		var tag := p.tag
-		if tag is Border.Group and tag.state == "custody" and p.part == 0 and tag.pos.x > Jail.FRONT + 0.3:
-			var h: Jail.Held = game.sim.trouble.jail.find(tag)
-			if h and h.g == tag:
+	for h: Jail.Held in game.sim.trouble.jail.of_area(game.here):  # only those who wear them, not everyone there is
+		if h.g.state == "custody" and h.g.pos.x > Jail.FRONT + 0.3:
+			var p: Person = game.folk.person(h.g, 0)
+			if p:
 				cuffs(p, 2 if h.on < 0 or h.on >= Jail.CUFF - 0.4 or h.stage != "wait" else (1 if h.on > 1.1 else 0))
-		elif tag is Border.Agent and tag.busy == "cuffed" and tag.floored > 0:
-			cuffs(p, 2)
+	for a: Border.Agent in game.sim.areas[game.here].agents if game.sim.areas.has(game.here) else []:
+		if a.floored > 0 and a.busy == "cuffed":
+			var p: Person = game.folk.body_of(a)
+			if p:
+				cuffs(p, 2)
 	if f.cuffing and game.mode == "ground":
 		var c := f.cuffing
 		var o: Person = _body(c.tag, c.i)
