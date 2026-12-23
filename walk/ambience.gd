@@ -48,6 +48,8 @@ var _duck := 1.0
 var _cover := 0.0
 var _under := 0  # 0 open sky, 1 under a roof, 2 in the jail
 var _near_agent: Person
+var _waiting := 0  # people in line at the gate
+var _recount := 0.0
 
 
 func build(g: Node3D) -> void:
@@ -76,6 +78,7 @@ func build(g: Node3D) -> void:
 
 func _arrive(k: String) -> void:
 	_area = k
+	_recount = 0.0
 	_streams.clear()
 	_queue.clear()
 	for p in beds:
@@ -115,6 +118,16 @@ func tick(dt: float) -> void:
 	if seen and game.here != _area:
 		_arrive(game.here)
 	_read()
+	if game.halted():  # main.gd has paused every player: starting one now would be heard behind the menu
+		if game.start.visible:  # choosing a new career: the place you left is gone
+			for p in beds:
+				p.stop()
+			_gain.fill(0.0)
+		return
+	_recount -= dt
+	if _recount <= 0.0 and seen:  # counting the line makes a list, so only now and then
+		_recount = 0.5
+		_waiting = mini(game.sim.areas[_area].waiting(), 12)
 	var ground: bool = game.mode == "ground"
 	var where: String = game.steps.cover(game.cam.position.x, game.cam.position.z) if ground else ""
 	_under = 2 if where == "room" else (1 if where == "roof" else 0)
@@ -126,7 +139,7 @@ func tick(dt: float) -> void:
 	_duck = lerpf(_duck, want_duck, 1.0 - exp(-dt * (10.0 if want_duck < _duck else 1.8)))  # down fast, back slowly
 	_targets(seen, ground)
 	for i in SLOTS:
-		_gain[i] = lerpf(_gain[i], target[i], 1.0 - exp(-dt * 1.6))
+		_gain[i] = lerpf(_gain[i], target[i], 1.0 - exp(-dt * (1.6 if seen else 6.0)))  # quickly off the map: the music is there (front.gd)
 		var p := beds[i]
 		var g := _gain[i] * _duck
 		if g > 0.0025:
@@ -183,9 +196,8 @@ func _targets(seen: bool, ground: bool) -> void:
 		target[LIFE] = clampf(1.0 - (ferry - 6.0) / 45.0, 0.08, 1.0) * db_to_linear(BED_DB.ferry) * out
 	else:
 		target[LIFE] = w.dark * clampf(1.0 - 2.0 * maxf(q.rain, maxf(q.storm, maxf(q.dust, q.wind - 0.3))), 0.0, 1.0) * db_to_linear(BED_DB.crickets) * out
-	var waiting: int = mini(game.sim.areas[_area].waiting(), 12)
 	var from_gate := here.distance_to(Vector2(4.0, 0.0))
-	target[GATE] = sqrt(waiting / 12.0) * clampf(1.2 - from_gate / 32.0, 0.0, 1.0) * db_to_linear(BED_DB.murmur) * (0.5 if _under == 2 else 1.0)
+	target[GATE] = sqrt(_waiting / 12.0) * clampf(1.2 - from_gate / 32.0, 0.0, 1.0) * db_to_linear(BED_DB.murmur) * (0.5 if _under == 2 else 1.0)
 	target[ROOF] = clampf(maxf(q.storm, q.rain * 0.6), 0.0, 1.0) * _cover * db_to_linear(BED_DB.roof)
 
 

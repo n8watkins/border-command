@@ -74,7 +74,7 @@ SETS = {
         "wood": ("463669", 6.5, 25, None), "metal": ("398937", 0, 40, None), "wet": ("452630", 0, 60, None), "water": ("106395", 0, 7, None),
         "sand": ("543714", 2, 34, None),
     },
-    "c": {  # crunchy
+    "c": {  # ordinary shoes, which visitors wear
         "dirt": ("452633", 0, 60, None), "gravel": ("530589", 0, 11.4, None), "hard": ("459964", 0, 19.8, None),
         "wood": ("150444", 0, 14, None), "metal": ("749712", 2.5, 22, None), "wet": ("149245", 1.5, 31, None), "water": ("553238", 2, 13, None),
         "sand": ("655366", 0, 10.4, None),
@@ -207,7 +207,7 @@ def voice(t, which):
         return t + 0.9 * band(t, 220, "low")
     if which == "b":  # soft and near: round edges, warm
         return fade(band(t, 4800, "low") + 0.5 * band(t, [180, 700], "band"), 0.012, 0.09)
-    return band(t, 140, "high") + 1.1 * band(t, 2600, "high")  # crunch
+    return fade(band(band(t, 130, "high"), 3600, "low"), 0.008, 0.08)  # ordinary shoes: light, with the hard edge off
 
 
 def takes(which, surface):

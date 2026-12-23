@@ -4,7 +4,7 @@ extends Node
 ## main.gd says when your foot comes down; the rest is watched from here. The place itself is in ambience.gd.
 ## The recordings are cut and leveled by tools-src/steps.py, which also writes their credits.
 
-const BOOTS := "a"  # your boots: "a" heavy, "b" softer and closer, "c" crunchy
+const BOOTS := "a"  # your boots: "a" heavy, "b" softer and closer, "c" ordinary shoes
 const AGENT_BOOTS := "b"
 const SHOES := "c"  # what visitors wear
 const SURFACES := ["dirt", "sand", "gravel", "hard", "wood", "metal", "wet", "water"]

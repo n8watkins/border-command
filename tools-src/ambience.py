@@ -88,8 +88,7 @@ def hum(seconds=8.0):
     rng = np.random.default_rng(7)
     y = sum(a * np.sin(2 * np.pi * f * t + p) for f, a, p in [(46.0, 1.0, 0.0), (69.0, 0.55, 1.0), (92.25, 0.4, 2.0), (138.0, 0.22, 0.5), (184.5, 0.12, 1.7)])
     y *= 1 + 0.22 * np.sin(2 * np.pi * 1.5 * t) + 0.1 * np.sin(2 * np.pi * 7.25 * t)
-    rumble = steps.band(steps.band(rng.standard_normal(len(t) + S), 260, "low", 4), 60, "high")[S:]
-    rumble = np.r_[rumble, rumble[: S // 2]]
+    rumble = steps.band(steps.band(rng.standard_normal(len(t) + S + S // 2), 260, "low", 4), 60, "high")[S:]
     return y + 4.0 * steps.loop(rumble, S // 2)
 
 
