@@ -28,6 +28,15 @@ func _take(key: String, look: String) -> Person:
 	return p
 
 
+## One body of everyone who can turn up, standing by. Loading one in the middle of the game would stop it for most of a second.
+func stock() -> void:
+	var all := ["bell", "ortiz", "cole", "reporter", "camera"]
+	for part: String in BODIES:
+		all.append_array(BODIES[part])
+	for look: String in all:
+		_take("stock " + look, look)
+
+
 func clear() -> void:
 	for k in people.keys():
 		_give(k)
