@@ -82,9 +82,10 @@ func open(r: Dictionary) -> void:
 		for q: Dictionary in led:
 			rows.add_child(_wrap("%s%s%s" % [Border.NAMES[q.area] + ": " if q.area else "", q.text, "  (%d times)" % q.n if q.n > 1 else ""], 14, Desk.PAPER if q.tone > 0 else Color(1.0, 0.72, 0.64)))
 	var ahead: Array = r.get("waves", {}).get("tomorrow", [])
+	rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
 	if ahead:
-		rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
 		_columns(ahead)
+	rows.add_child(_wrap(game.sim.weather.forecast(r.day + 1), 14))
 	_end_with("Start day %d" % (r.day + 1), close)
 
 

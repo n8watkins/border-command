@@ -9,6 +9,7 @@ uniform float fade = 1.0;
 uniform float glitch = 0.0;
 uniform float clean = 0.0;       // 1 while inspecting something
 uniform float t = 0.0;
+uniform vec2 shimmer = vec2(0.0, 0.5);  // heat: how much, and how high the horizon is
 
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -23,6 +24,11 @@ void fragment() {
 	vec2 uv = UV;
 	float line = h(vec2(floor(uv.y * 48.0), floor(t * 24.0)));
 	uv.x += glitch * step(0.82, line) * (line - 0.9) * 0.35;
+	if (shimmer.x > 0.01) {
+		float band = exp(-abs(uv.y - shimmer.y + 0.004) * 34.0) * shimmer.x;
+		uv.y += band * 0.0016 * (sin(uv.y * 520.0 - t * 9.0 + sin(uv.x * 37.0 + t * 1.7) * 2.0) + 0.6 * sin(uv.x * 170.0 + uv.y * 300.0 - t * 13.0));
+		uv.x += band * 0.0007 * sin(uv.y * 410.0 - t * 11.0);
+	}
 	float k = 0.34 * fx;
 	vec3 col = vec3(0.0);
 	float ca = 0.0024 * fx * (1.0 - 0.6 * clean);

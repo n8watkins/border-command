@@ -28,6 +28,7 @@ var over: Control  # name tags over the area
 var strip: Strip  # what is coming today
 var side: PanelContainer
 var side_title: Label
+var side_sky: Label  # the weather, when there is any
 var crew_rows: VBoxContainer
 var order_rows: VBoxContainer
 var gate_button: Button
@@ -270,6 +271,10 @@ func _side() -> void:
 	side.add_child(v)
 	side_title = _title("", 19)
 	v.add_child(side_title)
+	side_sky = hud.label(14)
+	side_sky.custom_minimum_size = Vector2(286, 0)
+	side_sky.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(side_sky)
 	crew_rows = VBoxContainer.new()
 	crew_rows.add_theme_constant_override("separation", 3)
 	v.add_child(crew_rows)
@@ -655,7 +660,7 @@ func tick(dt: float) -> void:
 	for k: String in cards:
 		var a: Border.Area = sim.areas[k]
 		var l: Label = cards[k].find_child("s", true, false)
-		l.text = "%s\n%d waiting, %d in processing" % [_status(k), a.waiting(), a.in_tent()]
+		l.text = "%s\n%d waiting, %d in processing\n%s" % [_status(k), a.waiting(), a.in_tent(), Weather.NAMES.get(sim.weather.kind(k), "Clear")]
 		others[k].get_parent().visible = k != game.here
 		others[k].text = "%s: %s" % [Border.NAMES[k], _status(k).to_lower()]
 		var c: Color = TONE[sim.state(k)]
@@ -720,6 +725,8 @@ func _lay() -> void:
 
 func _area(a: Border.Area) -> void:
 	side_title.text = "%s, %s" % [Border.NAMES[a.key], Border.TOWNS[a.key]]
+	side_sky.text = game.sim.weather.line(a.key)
+	side_sky.visible = side_sky.text != ""
 	if picked and not picked in a.agents:
 		picked = null
 	for i in 5:
