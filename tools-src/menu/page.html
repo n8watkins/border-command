@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Border Command</title>
+<meta name="description" content="Run the border in California, Texas and Florida, from the map down to your own two feet.">
+<meta name="theme-color" content="#14100e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23b8451f' d='M0 0h32v32H0z'/%3E%3Cpath stroke='%23f6ece6' stroke-width='4' d='M6 5v22M13 5v22M20 5v22M27 5v22'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="menu/still.jpg" fetchpriority="high">
+<style>/*CSS*/</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Border Command">Your browser cannot show this game.</canvas>
+
+<!-- The start screen. It is here before the game is, and everything on it works while the game loads. See menu.js. -->
+<main id="menu" data-view="menu">
+  <div class="back" aria-hidden="true">
+    <img class="still" src="menu/still.jpg" alt="">
+    <video class="film" muted playsinline loop preload="none" tabindex="-1"></video>
+    <div class="hold"></div>
+    <div class="shade"></div>
+  </div>
+
+  <h1>Border<br>Command</h1>
+
+  <section class="view" id="v-menu" aria-label="Menu">
+    <button class="item first" data-do="start">Start your first day</button>
+    <button class="item" data-do="how">How to play</button>
+    <button class="item" data-do="settings">Settings</button>
+  </section>
+
+  <section class="view" id="v-wait" aria-label="Loading">
+    <p class="lead" tabindex="-1">Your first day starts by itself, as soon as everything is here.</p>
+    <ul class="tips"></ul>
+    <button class="back-button" data-do="menu">Back</button>
+  </section>
+
+  <section class="view sheet" id="v-how" aria-labelledby="t-how">
+    <h2 id="t-how" tabindex="-1">How to play</h2>
+    <div class="columns"></div>
+    <div class="always"></div>
+    <button class="back-button" data-do="menu">Back</button>
+  </section>
+
+  <section class="view sheet" id="v-settings" aria-labelledby="t-settings">
+    <h2 id="t-settings" tabindex="-1">Settings</h2>
+    <div class="settings">
+      <label for="s-volume">Sound volume</label><input id="s-volume" type="range" min="0" max="1" step="0.05"><output for="s-volume"></output>
+      <span id="l-music">Music</span><div class="pick" role="group" aria-labelledby="l-music" data-set="music"><button data-to="true">On</button><button data-to="false">Off</button></div>
+      <label for="s-mouse">Mouse speed</label><input id="s-mouse" type="range" min="0.2" max="3" step="0.1"><output for="s-mouse"></output>
+      <span id="l-invert">Mouse up looks</span><div class="pick" role="group" aria-labelledby="l-invert" data-set="invert"><button data-to="false">Up</button><button data-to="true">Down</button></div>
+      <span id="l-picture">Picture</span><div class="pick" role="group" aria-labelledby="l-picture" data-set="picture"><button data-to="auto">Auto</button><button data-to="low">Low</button><button data-to="normal">Normal</button><button data-to="high">High</button></div>
+    </div>
+    <p class="small">Low runs best on an older computer. All of this is also in the game, under Esc.</p>
+    <button class="back-button" data-do="menu">Back</button>
+  </section>
+
+  <section class="view" id="v-phone" aria-label="Needs a computer">
+    <p class="lead">This game needs a keyboard and a mouse, so open it on a computer.</p>
+    <p class="small">Nothing has been downloaded. The game is <span class="size"></span> MB.</p>
+    <button class="back-button" data-do="anyway">Load it here anyway</button>
+  </section>
+
+  <section class="view" id="v-failed" role="alert">
+    <p class="lead"></p>
+    <button class="back-button" data-do="reload">Load the page again</button>
+  </section>
+
+  <footer>
+    <div class="load" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <p class="say" aria-live="polite">Loading</p>
+    <button class="sound" data-do="sound" aria-pressed="false"><svg viewBox="0 0 24 20" aria-hidden="true"><path class="box" d="M2 7h4l6-5v16l-6-5H2z"/><path class="on" d="M15.500 6.500q3 3.500 0 7M18.500 4q5 6 0 12"/><path class="off" d="M16 7l6 6M22 7l-6 6"/></svg><span>Music</span></button>
+  </footer>
+</main>
+<noscript><p style="position:fixed;inset:auto 0 0;padding:24px;background:#14100e;color:#f6ece6;font:16px sans-serif">This game needs JavaScript.</p></noscript>
+
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const HOWTO = /*HOWTO*/null;
+const PARTS = null;
+/*JS*/
+</script>
+</body>
+</html>
