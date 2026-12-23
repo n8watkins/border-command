@@ -177,6 +177,33 @@ func slipped(a: String) -> void:
 	push(a, "media", 1.5)
 
 
+## What happens at the water. "saved", "late" and "guard" are about the swimmers, the rest about an adult with a child.
+func sea(b: Border, a: String, what: String) -> void:
+	match what:
+		"saved":
+			b._feel(1.5, 0.2)
+			push(a, "media", -2.0)
+		"late":  # in time, but only just: they need a doctor
+			b._feel(0.5, 0.0)
+			push(a, "hospitals", 2.0)
+		"guard":  # the Coast Guard had to come, and the hospital took them in
+			b._feel(-2.5, -0.5)
+			push(a, "hospitals", 3.0)
+			money = maxf(0.0, money - 2.0)
+		"together":
+			b._feel(1.5, 0.0)
+		"right":
+			b._feel(3.0, 2.5)
+		"missed":
+			b._feel(-7.0, -6.0)
+			push(a, "media", 8.0)
+			_say(b, a, "Police", "Officers found a child who came in by boat with someone who was not a parent. The child is safe, with a care worker.", -1)
+		"wrong":
+			b._feel(-9.0, 0.0)
+			push(a, "media", 8.0)
+			_say(b, a, "Care worker", "The papers came through. The adult you sent away was the child's parent. They are together again.", -1)
+
+
 func answered(a: String, choice: String) -> void:
 	push(a, "media", {"stand": 3.0, "change": -8.0, "none": 10.0}.get(choice, 10.0))
 
@@ -211,7 +238,10 @@ func step(b: Border, dt: float) -> void:
 		q.at -= dt
 		if q.at <= 0:
 			_later.erase(q)
-			_follow_up(b, q.what, q.area)
+			if "kin" in q:
+				b.sea.follow_up(b, q.what, q.area, q.kin)
+			else:
+				_follow_up(b, q.what, q.area)
 	# the shut-gate order counts the seconds that gate was shut in its hours
 	if order.get("id", "") == "shut":
 		var h := b.hour()

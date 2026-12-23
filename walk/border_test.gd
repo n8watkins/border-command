@@ -26,6 +26,10 @@ func _init() -> void:
 		_alone(int(part[0]))
 	elif part and part[0] == "stakes":
 		_stakes()
+	elif part and part[0] == "sea":
+		_sea()
+	elif part and part[0] == "child":
+		_child()
 	elif part and part[0] == "ends":
 		_ends()
 	else:
@@ -177,6 +181,259 @@ func _ends() -> void:
 		check(good == (style == "balanced"), "%s: %s after %d days" % [style, q.stakes.over.title, q.day])
 
 	done = true
+
+## Every child who came by sea is either still here to be seen, or safe with a parent or a care worker.
+func children(b: Border) -> bool:
+	for k in b.sea.kins:
+		if k.end in ["family", "care"]:
+			continue
+		if k.end == "looking" and b.stakes._later.any(func(q: Dictionary) -> bool: return q.get("kin") == k):
+			continue
+		if not Border.AREAS.any(func(a: String) -> bool: return b.areas[a].groups.any(func(g: Border.Group) -> bool: return g.wet and g.wet.kin == k and "child" in g.looks)):
+			return false
+	return true
+
+
+## A border where nothing but the sea happens, so one boat can be followed.
+func quiet(s: int, rule := "process") -> Border:
+	var b := Border.new(s)
+	b.set_rule("family", rule)
+	for k in Border.AREAS:
+		b.areas[k].groups.clear()
+		b.areas[k].next = INF
+	for k in b.sea.coasts:
+		b.sea.coasts[k].next = INF
+	return b
+
+
+func family(b: Border, k: String) -> Border.Group:
+	for g in b.areas[k].groups:
+		if g.wet and g.wet.kin and g.looks.size() == 2:
+			return g
+	return null
+
+
+## A boat whose adult and child are what the test needs.
+func boat_with(b: Border, k: String, kind: String, real: bool, odd: bool) -> Border.Group:
+	for i in 400:
+		b.sea.launch(b, b.areas[k], kind, 1)
+		var g := family(b, k)
+		if g.wet.kin.real == real and g.wet.kin.odd == odd:
+			return g
+		b.areas[k].groups.clear()
+		b.sea.coasts[k].boats.clear()
+		b.sea.kins.clear()
+	return null
+
+
+## Boats, swimmers, and what agents do about them by themselves.
+func _sea() -> void:
+	check(not "tx" in Sea.COAST and not "tx" in Border.new(1).sea.coasts, "El Paso has no sea")
+	for k: String in Sea.COAST:
+		var saved := 0
+		var guard := 0
+		var slow := 0
+		for s in range(1, 7):
+			var b := quiet(s)
+			var a: Border.Area = b.areas[k]
+			b.sea.launch(b, a, "adrift")
+			var n := a.groups.size()
+			var in_water := a.groups.all(func(g: Border.Group) -> bool: return g.state == "swim" and Sea.off(k, g.pos) > 25)
+			if s == 1:
+				check(n >= 2 and in_water, "%s: a boat adrift, with %d groups swimming" % [k, n])
+			var t := 0
+			while a.groups.any(func(g: Border.Group) -> bool: return g.state in ["swim", "towed"]) and t < 600:
+				run(b, 1)
+				t += 1
+			slow = maxi(slow, t)
+			saved += a.count.rescued
+			guard += a.count.guard
+			run(b, 500)
+			if s == 1:
+				check(a.groups.is_empty() and b.sea.coasts[k].boats.is_empty() and a.agents.all(func(g: Border.Agent) -> bool: return g.task in ["gate", "patrol", "wait"]), "%s: agents deal with the boat alone and go back to work" % k)
+		print("     %s: agents alone brought in %d, the Coast Guard fetched %d groups, longest %d s" % [k, saved, guard, slow])
+		check(saved >= 6 and saved > guard * 2, "%s: agents alone reach most of them" % k)
+		# the same boats with every agent told to stay at the gate
+		var left := 0
+		for s in range(1, 7):
+			var b := quiet(s)
+			b.order(k, null, "gate")
+			b.sea.launch(b, b.areas[k], "adrift")
+			run(b, 420)
+			left += b.areas[k].count.guard
+			check(not b.areas[k].groups.any(func(g: Border.Group) -> bool: return g.state in ["swim", "towed"]), "%s: nobody is left in the water, seed %d" % [k, s])
+		check(left > guard, "%s: with nobody at the water the Coast Guard has to fetch more (%d against %d)" % [k, left, guard])
+		# agents who wait at the water are faster
+		var took := [0, 0]
+		for s in range(1, 5):
+			for i in 2:
+				var q := quiet(s)
+				if i == 0:
+					q.order(k, q.areas[k].agents[2], "spot", Sea.entry(k, Vector2(-30, 140) if k == "ca" else Vector2(42, 38)) + Sea.up(k) * 5)
+				run(q, 90)
+				if i == 0 and s == 1:
+					check(Sea.by_water(k, q.areas[k].agents[2].pos), "%s: an agent can be posted at the water" % k)
+				var trust := q.public
+				q.sea.launch(q, q.areas[k], "adrift")
+				for t in 300:
+					run(q, 1)
+					took[i] += 1
+					if q.areas[k].count.rescued:
+						break
+				if i == 0 and s == 1:
+					check(q.public > trust, "%s: bringing people in earns trust" % k)
+		check(took[0] < took[1] - (40 if k == "ca" else 0), "%s: and reaches people sooner (%d s against %d s)" % [k, took[0] / 4, took[1] / 4])
+		# a boat that lands people
+		var l := quiet(4)
+		var o := l.sea.launch(l, l.areas[k], "landing", 1)
+		run(l, 20)
+		check(o.pos.distance_to(o.goal) < 90 and l.areas[k].groups.all(func(g: Border.Group) -> bool: return g.state == "aboard" and g.pos == o.pos), "%s: a boat brings people in" % k)
+		run(l, 60)
+		check(not l.areas[k].groups.any(func(g: Border.Group) -> bool: return g.state == "aboard"), "%s: they get off at the shore" % k)
+		run(l, 700)
+		var c: Dictionary = l.areas[k].count
+		check(l.sea.coasts[k].boats.is_empty() and l.areas[k].groups.is_empty(), "%s: the boat leaves and everyone is dealt with (%s)" % [k, c])
+	# you can do it yourself
+	var y := quiet(5)
+	var g := boat_with(y, "ca", "adrift", true, false)
+	y.order("ca", null, "gate")
+	y.player_area = "ca"
+	y.player = g.wet.goal - Sea.up("ca") * 9
+	y.sea.throw_line(y, "ca", g)
+	check(g.state == "swim", "a line only reaches so far")
+	var t := 0
+	while g.pos.distance_to(y.player) > Sea.THROW and t < 200:
+		run(y, 1)
+		t += 1
+	y.sea.throw_line(y, "ca", g)
+	check(g.state == "towed", "you can throw a line to someone close enough")
+	y.player = Vector2(-9, 0)
+	run(y, 1)
+	check(g.state == "swim", "and they lose it when you walk off")
+	y.player = g.wet.goal - Sea.up("ca") * 9
+	y.sea.throw_line(y, "ca", g)
+	run(y, 40)
+	check(g.state == "ashore" and y.areas.ca.count.rescued == 2, "you bring them to shore")
+	# the bluff is only passed on the road, whoever walks it
+	var w := quiet(6)
+	var on: Border.Agent = w.areas.ca.agents[2]
+	w.order("ca", on, "spot", Vector2(-45, 122))
+	var road := true
+	for i in 1200:
+		w.tick(0.1)
+		var inside := Sea.off("ca", on.pos) < -46 and on.pos.y > 26
+		if inside and absf(on.pos.x - Sea._road(on.pos.y).x) > 5 and on.pos.x < -14:
+			road = false
+	check(road and on.pos.distance_to(Vector2(-45, 122)) < 1, "agents take the road down to the beach")
+	w.order("ca", on, "gate")
+	run(w, 170)
+	check(on.pos.distance_to(Vector2(-4, 0)) < 5, "and back up")
+	done = true
+
+
+## The adult and the child: fair clues, real families among them, and a child who is safe whatever you do.
+func _child() -> void:
+	var odd := {true: 0, false: 0}
+	var fair := true
+	var by_body := {}
+	var b := quiet(1)
+	for i in 600:
+		b.sea.launch(b, b.areas[["ca", "fl"][i % 2]], "adrift", 1)
+	for q in Border.AREAS:
+		for g: Border.Group in b.areas[q].groups:
+			var k: Sea.Kin = g.wet.kin
+			if not k:
+				continue
+			var wrong: int = Sea.QUESTIONS.filter(func(s: String) -> bool: return k.says[s][2] == 0).size()
+			fair = fair and (wrong == 0 if k.real else wrong >= 2) and k.says.size() == 4
+			if k.odd:
+				odd[k.real] += 1
+			var face := "%s%d" % [g.looks[0], Sea.child_skin(g)]
+			if not face in by_body:
+				by_body[face] = [0, 0]
+			by_body[face][0 if k.real else 1] += 1
+	check(fair, "a false parent has two answers or more that do not fit, a real one none")
+	check(odd[true] > 100 and odd[false] > 100, "of the stories that sound odd, %d are real families and %d are not" % [odd[true], odd[false]])
+	var spread := by_body.values().map(func(q: Array) -> float: return float(q[1]) / (q[0] + q[1]))
+	check(by_body.size() == 12 and spread.min() > 0.12 and spread.max() < 0.65, "how people look says nothing about it (%.2f to %.2f false in %d pairs)" % [spread.min(), spread.max(), by_body.size()])
+	# your decision
+	for real: bool in [true, false]:
+		for what: String in ["together", "split", "check"]:
+			var d := quiet(7, "in")
+			var g := boat_with(d, "ca", "landing", real, true)
+			d.player_area = "ca"
+			var t := 0
+			while not (g.state == "ashore" and g.path.is_empty()) and t < 200:
+				run(d, 1)
+				t += 1
+			g.talking = true
+			for q in Sea.QUESTIONS:
+				d.sea.ask(g, q)
+			d.sea.aside(d, g)
+			check(not g.wet.kin.apart, "the child is not left standing alone") if what == "split" else null
+			t = 0
+			while not g.wet.kin.apart and t < 150:
+				run(d, 1)
+				t += 1
+			var spot: Vector2 = g.wet.kin.spot
+			var k: Sea.Kin = g.wet.kin
+			if what == "split":
+				check(k.apart and d.areas.ca.agents.any(func(o: Border.Agent) -> bool: return o.pos.distance_to(spot) < 1.5), "an agent stands beside the child")
+			var p := d.public
+			d.sea.judge(d, "ca", g, what)
+			var q := d.public
+			run(d, 420)
+			check(k.end == ("family" if real else "care"), "%s and you say %s: the child ends up with %s" % ["a real parent" if real else "not the parent", what, k.end])
+			if real and what == "split":
+				check(d.public < p - 1.0 and d.stakes.reports.any(func(q: Dictionary) -> bool: return "together again" in q.text), "splitting a real family costs public trust, and they are brought back together")
+			elif not real and what == "together":
+				check(d.public < p - 0.5 and d.areas.ca.count.care == 1, "letting a false parent go costs trust, and the child is found")
+			elif not real and what == "split":
+				check(q > p, "finding out earns trust")
+	# whole days of boats, played as badly as it can be done
+	var ways := {
+		"nobody at the water": func(x: Border, _i: int) -> void:
+			for k in Border.AREAS:
+				if x.areas[k].agents[0].order != "gate":
+					x.order(k, null, "gate"),
+		"gates shut and all turned back": func(x: Border, _i: int) -> void:
+			for k in Border.KINDS:
+				x.set_rule(k, "back")
+			for k in Border.AREAS:
+				x.set_open(k, false),
+		"everyone let in unseen": func(x: Border, _i: int) -> void:
+			for k in Border.KINDS:
+				x.set_rule(k, "in"),
+		"decisions at random": func(x: Border, i: int) -> void:
+			for k: String in Sea.COAST:
+				for g: Border.Group in x.areas[k].groups.duplicate():
+					if g.wet and g.state == "ashore" and g.wet.kin and i % 3 == 0:
+						x.sea.judge(x, k, g, ["together", "split", "check"][(i / 3) % 3])
+					elif g.wet and g.state in ["ashore", "line", "check"] and i % 5 == 0:
+						x.decide(k, g, Border.VERDICTS[(i / 5) % 3])
+			x.order(["ca", "fl"][i % 2], null, Border.ORDERS[i % 5], Vector2(-20, -30)),
+	}
+	for name_: String in ways:
+		var x := Border.new(31)
+		x.stakes.over = {}
+		var kept := true
+		for i in 480:
+			x.public = 60
+			x.washington = 60
+			for k: String in Sea.COAST:
+				x.sea.coasts[k].next = minf(x.sea.coasts[k].next, 60)
+				if i < 400 and i % 40 == 0 and x.sea.coasts[k].boats.is_empty():
+					x.sea.launch(x, x.areas[k], "", 1)
+				x.stakes.strain[k] = 0
+			ways[name_].call(x, i)
+			run(x, 3)
+			kept = kept and children(x)
+		var ends := x.sea.kins.map(func(k: Sea.Kin) -> String: return k.end)
+		check(kept and x.sea.kins.size() >= 7, "%s: no child is ever lost (%d with family, %d with a care worker, %d still here)" % [name_, ends.count("family"), ends.count("care"), ends.count("") + ends.count("looking")])
+		check(x.sea.kins.all(func(k: Sea.Kin) -> bool: return k.end != "family" or k.real), "%s: and none stays with a false parent" % name_)
+		check(x.sea.kins.all(func(k: Sea.Kin) -> bool: return k.end != "" or x.areas.ca.groups.size() + x.areas.fl.groups.size() > 0), "%s: nobody vanished" % name_)
+	done = true
+
 
 func _rules() -> void:
 	# watching one area does not change the others: same seed, same result
