@@ -4,12 +4,13 @@
 cd "$(dirname "$0")/.." || exit 1
 G=.tools/Godot_v4.8-stable_linux.x86_64
 timeout 20 $G --headless --path walk --check-only -s res://border.gd 2>&1 | grep -E "Parse|rror:" && exit 1
-part() {
-	timeout 150 $G --headless --path walk -s res://border_test.gd -- "$1" 2>&1 | grep -E "PASS|FAIL|BORDER|rror|   at|     " | sed "s/^/[$1] /"
+part() {  # name, script, arguments; a part that runs out of time has failed
+	{ timeout 150 $G --headless --path walk -s "res://$2" -- $3; [ $? = 124 ] && echo "FAIL cut off after 150 seconds"; } 2>&1 | grep -E "PASS|FAIL|BORDER|rror|   at|     " | sed "s/^/[$1] /"
 }
 {
 	for p in rules stakes ends sea child both trouble 1 2 3; do
-		part $p &
+		part $p border_test.gd $p &
 	done
+	part papers papers_test.gd &
 	wait
-} | awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 10) { print "NOT OK: " 10 - ok " of 10 parts failed or did not finish"; exit 1 } }'
+} | awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 11) { print "NOT OK: " 11 - ok " of 11 parts failed or did not finish"; exit 1 } }'

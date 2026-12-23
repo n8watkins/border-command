@@ -651,6 +651,26 @@ func _sea() -> void:
 
 ## Trouble at the line, the jail and the sea at the same time.
 func _both() -> void:
+	# one person, one story: a family from the sea has told theirs, everyone else from the sea shows the same papers every time
+	var p := quiet(5)
+	p.trouble.on = false
+	for k in 40:
+		p.sea.launch(p, p.areas[["ca", "fl"][k % 2]])
+	var fam := 0
+	var alone := 0
+	var clean := true
+	for k: String in Sea.COAST:
+		for g: Border.Group in p.areas[k].groups:
+			if not g.wet or g.kind == "care":
+				continue
+			var f := p.checks.of(p, g)
+			if g.kind == "family":
+				fam += 1
+				clean = clean and f == null and p.checks.agent_check(p, p.areas[k], g) == "in"
+			else:
+				alone += 1
+				clean = clean and f == p.checks.of(p, g) and (f.truth == "false") == (g.papers == "forged" or not g.honest)
+	check(clean and fam > 5 and alone > 5, "from the sea: %d families keep the story from the beach, %d others have one set of papers" % [fam, alone])
 	# someone in the water comes before someone in the line
 	for kind: String in ["fight", "jump", "alarm"]:
 		var b := quiet(8)

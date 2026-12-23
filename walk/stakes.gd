@@ -240,6 +240,8 @@ func step(b: Border, dt: float) -> void:
 			_later.erase(q)
 			if "kin" in q:
 				b.sea.follow_up(b, q.what, q.area, q.kin)
+			elif q.what == "papers":
+				b.checks.tell(b, q)
 			else:
 				_follow_up(b, q.what, q.area)
 	# the shut-gate order counts the seconds that gate was shut in its hours

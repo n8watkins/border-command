@@ -23,7 +23,6 @@ var gear := {}  # Person -> {"vest", "wrap"}
 var lean := {}  # group and person -> how far they lie in the water
 var beside := {}  # group -> where the child is, while it steps aside or back
 var posed := {}  # Person -> the frame it was last posed
-var asking := ""  # "" while asking, "decide" once you are to decide
 var speaks := {}  # group id -> until when they gesture
 var rope: ImmediateMesh
 var rope_mat: StandardMaterial3D
@@ -525,7 +524,6 @@ func use() -> bool:
 		_warm(p.tag)
 	game.talk_with = p.tag
 	game.talk_with.talking = true
-	asking = ""
 	game.you.do("right", "palm", 1.6)
 	_says(p.tag, 0, SAYS[p.tag.looks[0]])
 	_choices()
@@ -545,8 +543,8 @@ func _warm(g: Border.Group) -> void:
 
 
 ## In line at the gate, someone whose words were never recorded.
-func reply(g: Border.Group, key: String) -> void:
-	_says(g, 0, "This is what we have. The rest got wet." if "_ask_" in key else "We came by boat. We would like to stay together.")
+func reply(g: Border.Group) -> void:
+	_says(g, 0, "We came by boat. We would like to stay together.")
 
 
 func _says(g: Border.Group, i: int, text: String) -> void:
@@ -554,10 +552,10 @@ func _says(g: Border.Group, i: int, text: String) -> void:
 	game.hud.words("%s: %s" % ["CHILD" if i else VOICES[g.looks[0]], text], 3.4)
 
 
-func _choices() -> void:
-	var g: Border.Group = game.talk_with
+## What they said on the beach. It is the same story at the gate.
+func told(g: Border.Group) -> String:
 	var k: Sea.Kin = g.wet.kin
-	var fact := "An adult and a child, and the story does not quite add up."
+	var fact := ""
 	for q: String in Sea.QUESTIONS:
 		if not q in k.asked:
 			continue
@@ -567,19 +565,23 @@ func _choices() -> void:
 		fact += "\n%s. %s: %s" % [{"name": "Name", "birthday": "Birthday", "going": "Going"}[q], VOICES[g.looks[0]].get_slice(" ", 0 if g.looks[0] == "mother" else VOICES[g.looks[0]].get_slice_count(" ") - 1).capitalize(), k.says[q][0]]
 		if k.apart:
 			fact += "\n    Child: %s" % k.says[q][1]
+	return fact
+
+
+func _choices() -> void:
+	var g: Border.Group = game.talk_with
+	var k: Sea.Kin = g.wet.kin
+	var fact := "An adult and a child, and the story does not quite add up." + told(g)
 	if not k.apart:
 		fact += "\n%s" % ("An agent is coming to stand with the child." if k.want_apart else "The child says nothing with the adult so close.")
-	var list := []
-	if asking == "decide":
-		list = [["1", "They belong together"], ["2", "Not the parent: the child stays with the care worker"], ["3", "Not sure: a care worker checks, which takes time"], ["4", "Ask more"]]
-	else:
-		for i in 4:
-			if not Sea.QUESTIONS[i] in k.asked:
-				list.append([str(i + 1), Sea.QUESTION_NAMES[Sea.QUESTIONS[i]]])
-		if k.apart:
-			list.append(["5", "Decide"])
-		elif not k.want_apart:
-			list.append(["5", "Hear the child alone, with an agent beside them"])
+	var list := [["1", "Let them go on together"], ["2", "Send to processing"]]
+	if k.apart:
+		list.append(["3", "Keep the child with a care worker"])
+	for i in 4:
+		if not Sea.QUESTIONS[i] in k.asked:
+			list.append([str(i + 4), Sea.QUESTION_NAMES[Sea.QUESTIONS[i]]])
+	if not k.apart and not k.want_apart:
+		list.append(["8", "Ask the child alone"])
 	# on the side where the child is not
 	var child: Vector3 = game.cam.global_transform.affine_inverse() * at(k.spot if k.apart or k.want_apart else g.pos)
 	var adult: Vector3 = game.cam.global_transform.affine_inverse() * at(g.pos)
@@ -592,26 +594,21 @@ func choose(g: Border.Group, n: int) -> bool:
 		return false
 	var k: Sea.Kin = g.wet.kin
 	var sea: Sea = game.sim.sea
-	if asking == "decide":
-		if n == 4:
-			asking = ""
-			_choices()
-		elif n < 4:
-			game.you.do("right", ["beckon", "halt", "point"][n - 1], 2.0)
-			game.talk_with = null
-			game.hud.choices("", [])
-			game.hud.words(["YOU: All right. You can go on together.", "YOU: You come with us. The child stays here, with someone who will help.", "YOU: Somebody will make a few calls. You can wait where it is warm."][n - 1], 4.0)
-			sea.judge(game.sim, game.here, g, ["together", "split", "check"][n - 1])
-		return true
-	if n == 5:
-		if k.apart:
-			asking = "decide"
-		elif not k.want_apart:
+	if n <= 3:
+		if n == 3 and not k.apart:  # not before you have heard the child
+			return true
+		game.you.do("right", ["beckon", "point", "halt"][n - 1], 2.0)
+		game.talk_with = null
+		game.hud.choices("", [])
+		game.hud.words(["YOU: All right. You can go on together.", "YOU: Somebody will make a few calls. You can wait where it is warm.", "YOU: You come with us. The child stays here, with someone who will help."][n - 1], 4.0)
+		sea.judge(game.sim, game.here, g, ["together", "check", "split"][n - 1])
+	elif n == 8:
+		if not k.apart and not k.want_apart:
 			sea.aside(game.sim, g)
 			game.hud.words("YOU: Come and stand over here for a moment. You are not in trouble.", 3.4)
-		_choices()
-	elif not Sea.QUESTIONS[n - 1] in k.asked:
-		var q: String = Sea.QUESTIONS[n - 1]
+			_choices()
+	elif n < 8 and not Sea.QUESTIONS[n - 4] in k.asked:
+		var q: String = Sea.QUESTIONS[n - 4]
 		sea.ask(g, q)
 		if q == "papers":
 			game.hud.words(k.says[q][0], 3.4)
@@ -1113,19 +1110,31 @@ func pose_shot(what: String, u: float, v: float, turn: float, tilt: float) -> vo
 	if what in ["sea_land", "sea_tow", "sea_ashore"]:
 		return
 	await game._frames(2)
-	game.choose(1)
+	game.choose(4)
 	if what == "sea_talk":
-		game.choose(2)
+		game.choose(5)
 		return
-	game.choose(5)
+	game.choose(8)
 	for i in 900:
 		if _star.wet.kin.apart:
 			break
 		game.sim.tick(0.1)
 	await game._frames(90)
-	game.choose(3)
+	game.choose(6)
 	if what == "sea_decide":
 		game.choose(5)
+		game.choose(7)
+
+
+## For --trace: the families from the sea, and where they are.
+func trace() -> Array:
+	var out := []
+	for g: Border.Group in game.sim.areas[game.here].groups:
+		if g.wet and g.wet.kin:
+			var p := _chest(g) if g.state in ["swim", "towed"] else at(g.pos) + Vector3(0, 1.3, 0)
+			out.append({"state": g.state, "odd": g.wet.kin.odd, "real": g.wet.kin.real, "apart": g.wet.kin.apart, "you": g.wet.by_you, "end": g.wet.kin.end,
+				"x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01), "u": snappedf(g.wet.goal.x, 0.1), "v": snappedf(g.wet.goal.y, 0.1)})
+	return out
 
 
 ## Part of --selftest: the sea as a player meets it.
@@ -1184,10 +1193,12 @@ func test(check: Callable, run: Callable) -> void:
 		_look_to(game.folk.body_of(g).eyes())
 		check.call(can_use() == "Talk to them", "%s: you can ask about the child (%s)" % [k, can_use()])
 		game.use()
-		for n in [1, 2, 4]:
+		for n in [4, 5, 7]:
 			game.choose(n)
 		check.call(g.wet.kin.asked.size() == 3 and game.hud.talk_box.visible, "%s: three questions, three answers" % k)
-		game.choose(5)
+		game.choose(3)
+		check.call(game.talk_with == g and not g.wet.kin.done, "%s: nobody is parted before the child was heard" % k)
+		game.choose(8)
 		check.call(g.wet.kin.want_apart and not g.wet.kin.apart, "%s: the child waits until an agent stands there" % k)
 		for i in 400:
 			if g.wet.kin.apart:
@@ -1195,7 +1206,6 @@ func test(check: Callable, run: Callable) -> void:
 			run.call(5)
 		run.call(1)
 		check.call(g.wet.kin.apart and "Child:" in game.hud.talk_fact.text, "%s: then the child steps aside, and you hear both answers" % k)
-		game.choose(5)
 		game.choose(1)
 		run.call(5)
 		check.call(g.wet.kin.done and game.talk_with == null and g.state == "caught", "%s: and your decision counts" % k)
