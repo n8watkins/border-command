@@ -70,6 +70,8 @@ func why_not(b: Border, k: String, g: Border.Group, by: Border.Agent, why: Strin
 		return "Already detained"
 	if g.state == "down":
 		return "They need help first"
+	if g.car and g.car.phase == "drive":
+		return "Too late"
 	if not g.state in ["line", "coming", "check", "caught", "tent", "trouble"]:
 		return "Too late"
 	if g.state == "trouble":
@@ -103,6 +105,7 @@ func take(b: Border, k: String, g: Border.Group, by: Border.Agent, why: String, 
 		h.cell += 1
 	h.g = g
 	held.append(h)
+	b.cars.abandon(g)  # out of the car, which an agent takes care of
 	g.state = "custody"
 	g.lane = -1
 	g.t = 0
@@ -120,7 +123,7 @@ func take(b: Border, k: String, g: Border.Group, by: Border.Agent, why: String, 
 ## The child stays where it is, and a care worker comes for it before anyone leads the parent away.
 func _care(b: Border, a: Border.Area, h: Held) -> void:
 	var g := h.g
-	var side := Vector2(g.heading.y, -g.heading.x) * 0.75
+	var side := Vector2(0.75, 0) if Cars.among(h.area, g.pos) else Vector2(g.heading.y, -g.heading.x) * 0.75  # not into a car
 	var make := func(looks: Array, skin: int, at: Vector2) -> Border.Group:
 		var q := Border.Group.new()
 		b._id += 1
@@ -234,7 +237,7 @@ func _go(b: Border, h: Held, where: String) -> void:
 			b._send(g, out + [Vector2(-12.0, -2.2), Vector2(-7.6, 1.0), Vector2(-3.0, 0.1), Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), Border.COME[h.area]])
 		"sheriff":
 			g.state = "leaving"
-			b._send(g, out + [Vector2(-9.5, -7.5), Vector2(-9.5, -60)])
+			b._send(g, out + ([Vector2(-12.0, -2.2), Vector2(-9.5, 4), Vector2(-9.5, 70)] if Cars.has(h.area) else [Vector2(-9.5, -7.5), Vector2(-9.5, -60)]))
 		"family":  # first back to the child, then on together
 			g.state = "care"
 			b._send(g, out + ([Vector2(-12.0, -2.2)] if g.pos.x < -12.0 else []) + [CARE + Vector2(-0.9, 0.3)] if g.pos.x < 0 else [h.kid.pos])
@@ -255,7 +258,7 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 		g.state = "caught"  # cannot happen, but nobody may stay behind
 		return
 	if g == h.carer:
-		b._walk(g, dt, Border.RUN if h.stage == "wait" else Border.WALK)
+		b._walk(g, dt, Border.RUN if h.stage == "wait" else Border.WALK, b.areas[h.area])
 		if g.path.is_empty():
 			g.heading = (h.kid.pos - g.pos).normalized() if h.stage == "wait" else Vector2(1, -0.4).normalized()
 		return
@@ -264,7 +267,7 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 	match h.stage:
 		"walk":
 			if h.by and h.by.floored <= 0 and h.by.pos.distance_to(g.pos) < 2.0:
-				b._walk(g, dt, 1.15)
+				b._walk(g, dt, 1.15, b.areas[h.area])
 				if g.path.is_empty():
 					h.stage = "in"
 					h.t = 0
@@ -295,7 +298,7 @@ func _together(b: Border, m: Dictionary, g: Border.Group, dt: float) -> void:
 	var h: Held = m.h
 	if g == h.kid:
 		return _follow(g, h.carer, dt, h.carer.speed > 0.1)
-	b._walk(g, dt, Border.WALK)
+	b._walk(g, dt, Border.WALK, b.areas[h.area])
 	if g != h.g or not g.path.is_empty() or not h.carer.path.is_empty():
 		return
 	# together again

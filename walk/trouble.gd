@@ -386,14 +386,17 @@ func decide(b: Border, s: Scene, what: String, by_you := true) -> void:
 			_release(g, a)
 		"process":
 			b._settle(a, g, "process", by_you)
-			if g.pos.x > 0 and g.pos.y < -1.2:
+			if not g.car and g.pos.x > 0 and g.pos.y < -1.2:
 				g.path.push_front(OUT[1])
 		"back":
 			g.state = "leaving"
 			g.verdict = "back"
 			a.count.back += 1
 			b.stakes.count("back")
-			b._send(g, ([Vector2(-1.5, 0)] if g.pos.x < 0 else []) + [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), Border.COME[a.key]])
+			if g.car:
+				b.cars.settle(b, g, "back")
+			else:
+				b._send(g, ([Vector2(-1.5, 0)] if g.pos.x < 0 else []) + [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), Border.COME[a.key]])
 	_close(b, s)
 
 
@@ -445,7 +448,7 @@ func _cast(a: Border.Area, kind: String) -> Array[Border.Group]:
 		var man: bool = g.looks[0] != "mother"
 		if not man and (KINDS[kind].men or kind == "alarm" and out.is_empty()):
 			continue
-		if kind == "jump" and g == l[0]:
+		if kind == "jump" and (g == l[0] or g.car):  # nobody jumps a queue of cars
 			continue
 		out.append(g)
 	if kind == "jump" and out:
@@ -477,7 +480,9 @@ func start(b: Border, k: String, kind: String, fine: bool) -> bool:
 		cast[i].state = "trouble"
 		cast[i].lane = -1
 		cast[i].t = 0
-		b._send(cast[i], OUT + [_mark(s, i)])
+		var by_car := cast[i].car != null
+		b.cars.step_out(cast[i])  # straight there between the cars, or around the rail
+		b._send(cast[i], ([] if by_car else OUT) + [_mark(s, i)])
 	scenes[k] = s
 	match kind:
 		"jump":
@@ -615,6 +620,7 @@ func _grow(b: Border, a: Border.Area, s: Scene, dt: float, yours: bool) -> void:
 			a.count.slipped += 1
 			b.stakes.slipped(s.area)
 			s.who.clear()
+			b.cars.abandon(g)
 			a.groups.erase(g)
 			return _end(b, s, "missed")
 	if not s.fine:
@@ -852,6 +858,9 @@ func _release(g: Border.Group, _a: Border.Area) -> void:
 		return
 	g.state = "caught"
 	g.path.clear()
+	if g.car:
+		g.path.append(g.car.door())
+		return
 	for p: Vector2 in ([Vector2(-3.0, 0.1), Vector2(1.5, -0.1)] if g.pos.x < 0 else ([OUT[1], OUT[0]] if g.pos.y < -1.2 else [Vector2(1.8, 0.3)])):
 		g.path.append(p)
 
@@ -880,7 +889,7 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 		return
 	var i := s.who.find(g)
 	if s.act[i] in ["walk", "run", "after"]:
-		b._walk(g, dt, Border.RUN if s.act[i] == "run" else (1.7 if s.act[i] == "after" else Border.WALK))
+		b._walk(g, dt, Border.RUN if s.act[i] == "run" else (1.7 if s.act[i] == "after" else Border.WALK), b.areas[s.area])
 		if g.path.is_empty():
 			g.speed = 0
 		return
@@ -963,7 +972,7 @@ func _staff(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
 func work(b: Border, a: Border.Area, g: Border.Agent, dt: float) -> Dictionary:
 	var out := jail.work(b, g) if g.task == "jail" else _work(b, a, g, dt)
 	# through the gate first, then around the end of the rail
-	if g.pos.x < 0.9 and out.to.x > 0.9 and absf(out.to.y) > 1.5:
+	if g.pos.x < 0.9 and out.to.x > 0.9 and absf(out.to.y) > 1.5 and not Cars.among(a.key, out.to):
 		out.to = Vector2(1.4, clampf(out.to.y, -1.6, 1.6)) if absf(g.pos.y) < 2.4 else Vector2(-1.2, clampf(g.pos.y, -1.8, 1.8))
 	return out
 
