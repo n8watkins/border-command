@@ -38,7 +38,7 @@ class Spell:
 	func wet(h: float) -> float:
 		if kind not in ["rain", "storm"]:
 			return 0.0
-		return (0.6 if kind == "rain" else 1.0) * smoothstep(from - EASE * 0.6, from + 0.5, h) * (1.0 - smoothstep(to, to + DRYING, h))
+		return (0.75 if kind == "rain" else 1.0) * smoothstep(from - EASE * 0.6, from + 0.5, h) * (1.0 - smoothstep(to, to + DRYING, h))
 
 
 var fixed := {}  # area -> {kind: level}: holds the weather still, for tests and pictures

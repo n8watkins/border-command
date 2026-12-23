@@ -958,7 +958,7 @@ func _fly(n: MeshInstance3D) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in n.mesh.get_surface_count():
 		var a := n.mesh.surface_get_arrays(i)
-		var paint: Color = (n.mesh.surface_get_material(i) as StandardMaterial3D).albedo_color.srgb_to_linear()
+		var paint: Color = (n.mesh.surface_get_material(i) as StandardMaterial3D).albedo_color
 		for k: int in a[Mesh.ARRAY_INDEX]:
 			st.set_color(paint)
 			st.set_normal(a[Mesh.ARRAY_NORMAL][k])

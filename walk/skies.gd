@@ -7,18 +7,19 @@ extends Node3D
 const DROPS := 4200
 ## haze per meter of air, how high it reaches, how torn into gusts, its color by day, how much sun it takes, how much of the sky it covers
 const AIR := {
-	"dust": {"thick": 0.030, "tall": 26.0, "rough": 0.85, "tone": Color(0.66, 0.46, 0.29), "sun": 0.72, "cover": 0.0},
-	"fog": {"thick": 0.021, "tall": 24.0, "rough": 0.42, "tone": Color(0.66, 0.71, 0.75), "sun": 0.62, "cover": 0.45},
-	"rain": {"thick": 0.0035, "tall": 240.0, "rough": 0.35, "tone": Color(0.46, 0.50, 0.54), "sun": 0.62, "cover": 0.80},
+	"dust": {"thick": 0.044, "tall": 34.0, "rough": 0.72, "tone": Color(0.64, 0.46, 0.30), "sun": 0.86, "cover": 0.0},
+	"fog": {"thick": 0.036, "tall": 30.0, "rough": 0.50, "tone": Color(0.63, 0.66, 0.68), "sun": 0.90, "cover": 0.92},
+	"rain": {"thick": 0.0035, "tall": 240.0, "rough": 0.35, "tone": Color(0.46, 0.50, 0.54), "sun": 0.90, "cover": 0.92},
 	"storm": {"thick": 0.0105, "tall": 260.0, "rough": 0.55, "tone": Color(0.31, 0.35, 0.385), "sun": 0.93, "cover": 1.0},
 	"wind": {"thick": 0.0, "tall": 60.0, "rough": 0.5, "tone": Color(0.55, 0.60, 0.65), "sun": 0.12, "cover": 0.45},
-	"heat": {"thick": 0.0011, "tall": 40.0, "rough": 0.2, "tone": Color(0.80, 0.70, 0.55), "sun": 0.0, "cover": 0.0},
+	"heat": {"thick": 0.0008, "tall": 40.0, "rough": 0.2, "tone": Color(1.0, 0.93, 0.82), "sun": 0.0, "cover": 0.0},
 }
 const FLASH_GAP := [7.0, 16.0]  # seconds between two glows in the clouds: never a flicker
 
 var game: Node3D
 var rehearse := false  # draws everything once, while the browser prepares
 var flash := 0.0
+var held := false  # for pictures: the lightning at its brightest, straight ahead
 var drops: MeshInstance3D
 var air: MeshInstance3D
 var over: ColorRect  # the country map's weather
@@ -171,10 +172,15 @@ func _light(blow: float) -> void:
 	_world.tan_ = _q.dust
 	_world.flash = flash
 	_world.gale = blow
+	_world.sun.shadow_opacity = lerpf(1.0, 0.45, clampf(maxf(maxf(_q.dust, _q.fog), maxf(_q.rain, _q.storm)), 0.0, 1.0))  # a sun behind something throws soft shadows
 
 
 ## A soft glow inside the clouds, seconds apart, and its thunder a while later.
 func _lightning(dt: float, ground: bool) -> void:
+	if held:
+		flash = 1.0
+		_bolt = Vector3(-sin(game.yaw), 0.25, -cos(game.yaw)).normalized()
+		return
 	_next -= dt
 	if _q.storm > 0.55 and _next <= 0:
 		_next = _dice.randf_range(FLASH_GAP[0], FLASH_GAP[1])
@@ -259,7 +265,7 @@ func _air(dt: float, ground: bool, blow: float) -> void:
 
 
 func _drops(dt: float, ground: bool, blow: float) -> void:
-	var wet: float = maxf(_q.storm, _q.rain * 0.42)
+	var wet: float = maxf(_q.storm, _q.rain * 0.55)
 	var sand: float = _q.dust
 	drops.visible = maxf(wet, sand) > 0.02 or rehearse
 	if not drops.visible:
@@ -282,10 +288,10 @@ func _drops(dt: float, ground: bool, blow: float) -> void:
 	_rain.set_shader_parameter("size", size)
 	_rain.set_shader_parameter("moved", _moved)
 	_rain.set_shader_parameter("way", fall)
-	_rain.set_shader_parameter("amount", sand * 0.8 if sand > wet else wet)
+	_rain.set_shader_parameter("amount", sand if sand > wet else wet)
 	_rain.set_shader_parameter("shutter", 0.010 if sand > wet else 0.034)
-	_rain.set_shader_parameter("wide", (0.0036 if sand > wet else 0.0030) * (1.0 if ground else 2.2))
-	_rain.set_shader_parameter("alpha", 0.34 if sand > wet else (0.30 if ground else 0.24))
+	_rain.set_shader_parameter("wide", (0.0036 if sand > wet else 0.0036) * (1.0 if ground else 2.2))
+	_rain.set_shader_parameter("alpha", 0.50 if sand > wet else (0.55 if ground else 0.34))
 	_rain.set_shader_parameter("tone", tone)
 	var at := PackedVector3Array()
 	var to := PackedVector3Array()
@@ -296,7 +302,7 @@ func _drops(dt: float, ground: bool, blow: float) -> void:
 	_rain.set_shader_parameter("lamp_at", at)
 	_rain.set_shader_parameter("lamp_way", to)
 	var lit: float = (_world.lamps[0][0] as Light3D).light_energy / 16.0
-	_rain.set_shader_parameter("lamp_tone", Vector3(1.0, 0.84, 0.62) * lit * 1.1)
+	_rain.set_shader_parameter("lamp_tone", Vector3(1.0, 0.84, 0.62) * lit * 2.4)
 	_rain.set_shader_parameter("torch_tone", Vector3(1.0, 0.95, 0.86) * (0.9 if game.torch.visible else 0.0))
 	var roofs := PackedVector4Array()
 	var high := PackedFloat32Array()

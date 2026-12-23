@@ -132,7 +132,7 @@ void fragment() {
 	if (soak > 0.004) {
 		float level_ = smoothstep(0.965, 0.995, flat_);
 		float dip = mix(big.g * 0.45 + mid.r * 0.55, 0.62 - grain * 0.35 + 0.25 * mid.r, 0.35) + wheel * 0.06 * (1.0 - paved);
-		pool = level_ * smoothstep(0.66 - 0.17 * soak - 0.03 * paved, 0.72 - 0.17 * soak, dip) * smoothstep(0.25, 0.7, soak) * (1.0 - 0.8 * sand);
+		pool = level_ * smoothstep(0.68 - 0.17 * soak - 0.03 * paved - 0.04 * smoothstep(15.0, 60.0, dist), 0.74 - 0.17 * soak + 0.05 * smoothstep(15.0, 60.0, dist), dip) * smoothstep(0.25, 0.7, soak) * (1.0 - 0.8 * sand);
 		slick = soak * mix(0.55, 1.0, paved);
 		col *= mix(1.0, mix(0.50, 0.62, paved), soak);
 		col = mix(col, col * 0.55, pool);
@@ -168,7 +168,7 @@ void fragment() {
 	ALBEDO = col;
 	NORMAL_MAP = nor;
 	NORMAL_MAP_DEPTH = mix(1.35, 0.6, smoothstep(10.0, 60.0, dist)) * (1.0 - 0.45 * sand) * (1.0 - 0.8 * wet) * (1.0 - 0.35 * slick);
-	ROUGHNESS = mix(clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12 - wet * 0.62, mix(0.42, 0.05, pool), max(slick * 0.8, pool));
+	ROUGHNESS = mix(clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12 - wet * 0.62, mix(0.42, mix(0.05, 0.16, smoothstep(15.0, 60.0, dist)), pool), max(slick * 0.8, pool));
 	AO = mix(1.0, arm.r, 0.85);
 	SPECULAR = 0.22 + max(wet * 0.3, slick * 0.28);
 }

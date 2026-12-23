@@ -556,7 +556,7 @@ func _weather() -> void:
 		for l: Dictionary in t.log:
 			if l.area and l.text.trim_suffix(".") in Weather.LINES.values() and not [l.area, l.t] in told:
 				told.append([l.area, l.t])
-	check(told.size() >= 5 and told.size() <= 8, "each change is told once (%d in a day)" % told.size())
+	check(told.size() >= 4 and told.size() <= 6, "each change is told once (%d in a day)" % told.size())
 	done = true
 
 

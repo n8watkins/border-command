@@ -1,7 +1,7 @@
 extends Node3D
 ## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
 ## mode "map" is the country, "area" the view from above, "ground" your eyes.
-## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth   --tour   --run=<seconds the border runs first>
+## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth[=area,weather]   --tour   --run=<seconds the border runs first>
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
 const EYE := 1.42  # chest-mounted camera
@@ -1262,6 +1262,17 @@ func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
 	last_look = look
 
 
+## Holds an area's weather still for a picture or a speed run: "storm:1+wind:0.5", or "clear".
+func _hold_weather(k: String, what: String) -> void:
+	var sky := {}
+	for s in what.split("+"):
+		sky[s.get_slice(":", 0)] = float(s.get_slice(":", 1))
+	sky.wet = sky.get("wet", maxf(sky.get("storm", 0.0), sky.get("rain", 0.0) * 0.75))
+	skies.held = sky.has("flash")
+	sim.weather.fixed[k] = sky
+	sim.weather.step(sim.clock)
+
+
 func _shot(q: PackedStringArray) -> void:
 	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
@@ -1277,12 +1288,7 @@ func _shot(q: PackedStringArray) -> void:
 	if what.begins_with("h"):  # at this hour
 		sim.clock = fposmod(float(what.substr(1)) - Border.DAWN, 24.0) * Border.HOUR
 	if q.size() > 8:  # and this weather: kind:level+kind:level
-		var sky := {}
-		for s in q[8].split("+"):
-			sky[s.get_slice(":", 0)] = float(s.get_slice(":", 1))
-		sky.wet = sky.get("wet", maxf(sky.get("storm", 0.0), sky.get("rain", 0.0) * 0.6))
-		sim.weather.fixed[q[1]] = sky
-		sim.weather.step(sim.clock)
+		_hold_weather(q[1], q[8])
 	if what == "report":  # the end of the first day, played by the rules as they stand
 		sim.clock = Border.DAY * sim.day - 1.0
 		for i in 20:
@@ -1421,10 +1427,13 @@ func _tour() -> void:
 
 ## Walks the line, turns around, goes up and comes back down, and reports every frame that took much too long.
 func _smooth() -> void:
+	var where: PackedStringArray = args.smooth.split(",") if args.smooth else PackedStringArray(["tx"])
+	if where.size() > 1:  # --smooth=fl,storm:1+wind:1
+		_hold_weather(where[0], where[1])
 	var all: Array[float] = []
 	for part in ["walk", "turn", "up", "down"]:
 		if part == "walk":
-			await _stand("tx", -9.5, -30, 0, -3)
+			await _stand(where[0], -9.5, -30, 0, -3)
 		elif part == "up":
 			rise()
 		elif part == "down":

@@ -268,6 +268,8 @@ func _side() -> void:
 	side_title = _title("", 19)
 	v.add_child(side_title)
 	side_sky = hud.label(14)
+	side_sky.custom_minimum_size = Vector2(286, 0)
+	side_sky.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(side_sky)
 	crew_rows = VBoxContainer.new()
 	crew_rows.add_theme_constant_override("separation", 3)

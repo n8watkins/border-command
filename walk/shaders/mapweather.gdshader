@@ -10,7 +10,7 @@ uniform float t = 0.0;
 float cloud(vec2 p, float speed) {
 	float a = texture(noise_t, p / 330.0 + vec2(t * speed, 0.0)).r;
 	float b = texture(noise_t, p / 118.0 + vec2(t * speed * 1.8, t * speed * 0.3)).r;
-	return a * 0.6 + b * 0.4;
+	return clamp((a * 0.6 + b * 0.4 - 0.5) * 2.3 + 0.5, 0.0, 1.0);
 }
 
 void fragment() {
@@ -31,7 +31,7 @@ void fragment() {
 		vec2 c = d + vec2(0.0, 46.0);
 		float disk = 1.0 - smoothstep(0.35, 1.0, length(c / vec2(135.0, 52.0)));
 		float n = cloud(p + vec2(0.0, 300.0 * float(i)), 0.012);
-		float puff = smoothstep(0.62, 0.92, n * 0.75 + disk * 0.72) * gray;
+		float puff = smoothstep(0.66, 0.98, n * 0.62 + disk * 0.72) * gray;
 		// shadow on the land, then rain, then the cloud
 		vec2 e = d + vec2(-14.0, -6.0);
 		o = mix(o, vec4(0.0, 0.01, 0.03, 1.0), 0.42 * gray * (1.0 - smoothstep(0.3, 1.0, length(e / vec2(120.0, 50.0)))));
@@ -48,7 +48,9 @@ void fragment() {
 		// dust: tan streaks tearing along the ground
 		float body = 1.0 - smoothstep(0.35, 1.0, length((d + vec2(0.0, 4.0)) / vec2(150.0, 62.0)));
 		float s1 = texture(noise_t, vec2(p.x / 260.0 - t * 0.075, p.y / 74.0 + 0.04 * sin(p.x / 34.0 + t))).r;
+		s1 = clamp((s1 - 0.5) * 2.2 + 0.5, 0.0, 1.0);
 		float s2 = texture(noise_t, vec2(p.x / 95.0 - t * 0.16, p.y / 32.0)).r;
+		s2 = clamp((s2 - 0.5) * 2.2 + 0.5, 0.0, 1.0);
 		float dust = smoothstep(0.55, 1.15, body + (s1 * 0.65 + s2 * 0.35) - 0.12) * l.x;
 		o = mix(o, vec4(mix(vec3(0.60, 0.38, 0.19), vec3(0.93, 0.71, 0.44), s1 * 0.6 + s2 * 0.4), 1.0), dust * 0.88 * hole);
 

@@ -367,7 +367,7 @@ func _step(dt: float) -> void:
 	for k in AREAS:
 		var a: Area = areas[k]
 		var now := weather.line(k)
-		if now and now != _said.get(k, ""):
+		if ":" in now and now != _said.get(k, ""):  # only what changes something
 			_note(k, now + ".", 0)
 		_said[k] = now
 		a.next -= dt
