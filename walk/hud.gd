@@ -14,6 +14,9 @@ var ground: Control  # everything that only belongs to the eye-level view
 var stamp: Label
 var rec: Control
 var place: Label
+var urgent: Control
+var urgent_text: Label
+var _urgent_t := 0.0
 var radio: Control
 var radio_face: TextureRect
 var radio_who: Label
@@ -31,6 +34,8 @@ var queue: Array[Dictionary] = []
 var talk_left := 0.0
 var note_left := 0.0
 var waiting_note := ""
+var waiting_tone := PAPER
+var hinting := false
 var t := 0.0
 var level := 0.0
 var wheel: Control
@@ -125,6 +130,15 @@ func build() -> void:
 	place = label(17, AMBER)
 	place.position = Vector2(0, 32)
 	rec.add_child(place)
+
+	# the one most urgent thing, and where it is
+	urgent = panel(0.70)
+	urgent.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	urgent.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	urgent.offset_top = 30
+	ground.add_child(urgent)
+	urgent_text = label(18)
+	urgent.add_child(urgent_text)
 
 	# radio card
 	radio = panel(0.78)
@@ -263,6 +277,16 @@ func _menu() -> Control:
 	return full
 
 
+## Without the picture and wide, so that it fits where little room is left.
+func radio_small(on: bool) -> void:
+	if radio_face.visible != on:
+		return
+	radio_face.visible = not on
+	radio_text.custom_minimum_size.x = 860 if on else 500
+	radio_text.add_theme_font_size_override("font_size", 15 if on else 19)
+	radio.reset_size()
+
+
 func quality(i: int) -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if i == 0 else Viewport.SCALING_3D_MODE_FSR2
@@ -309,14 +333,28 @@ func tell(who: String, text: String) -> void:
 func caption(key: String) -> void:
 	var l: Dictionary = game.lines[key]
 	var names := {"mother": "WOMAN", "elder": "OLDER MAN", "youth": "YOUNG MAN", "worker": "WORKER", "reporter": "REPORTER", "ortiz": "AGENT", "bell": "AGENT"}
+	hinting = false
+	note_text.add_theme_color_override("font_color", PAPER)
 	note_text.text = l.text if l.who == "seven" else "%s: %s" % [names.get(l.who, ""), l.text]
 	note_box.reset_size()
 	note_left = l.stream.get_length() + 0.7
 
 
 ## A line of plain news along the bottom, with no voice to it. It waits while anyone is speaking.
-func note(text: String) -> void:
+func note(text: String, tone := PAPER) -> void:
 	waiting_note = text
+	waiting_tone = tone
+
+
+## A short hint at once, unless something else is being said there.
+func hint(text: String) -> void:
+	if note_left > 0 and not hinting or waiting_note:
+		return
+	hinting = true
+	note_text.text = text
+	note_text.add_theme_color_override("font_color", PAPER)
+	note_box.reset_size()
+	note_left = 2.6
 
 
 ## The choices while you talk to someone: [[key, text], ...]
@@ -417,12 +455,22 @@ func tick(dt: float) -> void:
 			game.play("radio_off", -16)
 	note_left -= dt
 	if waiting_note and note_left <= 0 and not game.talk_with and game.mode == "ground":
+		hinting = false
 		note_text.text = waiting_note
+		note_text.add_theme_color_override("font_color", waiting_tone)
 		note_box.reset_size()
-		note_left = 5.0
+		note_left = clampf(waiting_note.length() * 0.05, 5.0, 9.0)
 		waiting_note = ""
 	note_box.visible = note_left > 0
-	note_box.position.y = note_box.get_viewport_rect().size.y - 40 - note_box.size.y - (radio.size.y + 12 if radio.visible else 0.0)
+	note_box.position.y = note_box.get_viewport_rect().size.y - (40 if game.mode == "ground" else 60) - note_box.size.y - (radio.size.y + 12 if radio.visible else 0.0)
+	_urgent_t -= dt
+	if game.mode == "ground" and _urgent_t <= 0:
+		_urgent_t = 0.25
+		var u: Array = game.desk.flags.urgent()
+		urgent_text.text = u[0]
+		urgent_text.add_theme_color_override("font_color", u[1])
+		urgent.reset_size()
+	urgent.visible = not game.wheel and not game.sheet.visible
 	wheel.visible = game.wheel
 	if game.wheel:
 		wheel.queue_redraw()
