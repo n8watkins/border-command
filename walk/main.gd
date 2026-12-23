@@ -27,6 +27,7 @@ var hud: Hud
 var desk: Desk
 var you: You
 var scenes: Scenes  # trouble at the line
+var routes: Routes  # the ways the next group will take
 var sheet: PapersUi  # someone's papers, held up in front of you
 
 var mode := "map"
@@ -138,6 +139,9 @@ func _ready() -> void:
 	scenes = Scenes.new()
 	add_child(scenes)
 	scenes.build(self)
+	routes = Routes.new()
+	add_child(routes)
+	routes.build(self)
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
@@ -223,12 +227,14 @@ func _rehearse() -> void:
 	sheet.rehearse()
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
+	routes.rehearse(true)
 	var i := 0
 	for k: String in folk.people:
 		if k.begins_with("stock "):
 			folk.people[k].position = pos + Vector3(2.0 + i / 7 * 0.9, 0, -2.4 + i % 7 * 0.8)
 			i += 1
 	await _frames(3)
+	routes.rehearse(false)
 	world.set_hour(21.0)  # lamps on is another shader for each of them
 	torch.visible = true
 	await _frames(3)
@@ -263,6 +269,7 @@ func restart() -> void:
 func _begin() -> void:
 	hud.reset()
 	scenes.reset()
+	desk.strip.reset()
 	desk.picked = null
 	desk.capital.visible = false
 	desk.rules_box.visible = false
@@ -359,7 +366,11 @@ func after(sec: float, f: Callable) -> void:
 
 
 ## The chief of an area calls in when something happens where you are not looking.
-func _heard(area: String, what: String, _who: RefCounted) -> void:
+func _heard(area: String, what: String, who: RefCounted) -> void:
+	if what == "wave_soon":
+		hud.tell(CHIEF[area], sim.waves.call_text(who))
+	elif what == "wave_over":
+		desk.strip.over(who)
 	# on the ground the screen stays clear: one line says that something is waiting upstairs
 	if what in ["report", "order"] and mode == "ground" and (what == "order" or not sim.stakes.card.is_empty()):
 		hud.note("New order from Washington. Tab to go up and read it." if what == "order" else "A report needs your answer. Tab to go up and read it.")
@@ -1024,6 +1035,7 @@ func _process(dt: float) -> void:
 			post_rect.visible = mode == "ground" and fly > 0.5
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		routes.tick(dt)
 		world.set_hour(sim.hour())
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)

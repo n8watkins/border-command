@@ -11,7 +11,7 @@ const TONE := {"calm": TEAL, "busy": AMBER, "trouble": RED}
 const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(1099, 670)}  # on the 1400 x 737 map
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
-const TOP := 118  # where things start under the top bar
+const TOP := 151  # where things start under the top bar and the strip of arrivals
 const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "jail": "taking someone in", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
@@ -25,6 +25,7 @@ var map_pic: TextureRect
 var pins: Control
 var cards := {}
 var over: Control  # name tags over the area
+var strip: Strip  # what is coming today
 var side: PanelContainer
 var side_title: Label
 var crew_rows: VBoxContainer
@@ -157,6 +158,9 @@ func build() -> void:
 	help.offset_right = -28
 	help.offset_bottom = -20
 	add_child(help)
+	strip = Strip.new()
+	add_child(strip)
+	strip.build(game)
 	capital = Capital.new()
 	add_child(capital)
 	capital.build(game)
@@ -613,6 +617,7 @@ func tick(dt: float) -> void:
 	if not up:
 		capital.visible = false
 	help.visible = up
+	strip.tick(dt)
 	over.queue_redraw()
 	pins.queue_redraw()
 	for k in bars:

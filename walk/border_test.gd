@@ -376,6 +376,7 @@ func _jail() -> void:
 	t = b.trouble
 	t.on = false
 	b.areas.tx.press_wait = 9999.0  # no other story first
+	b.waves.today.clear()  # nor thanks for a group that went well
 	var good: Border.Group = await_line(b, func(q: Border.Group) -> bool: return q.papers == "good" and q.looks.size() == 1)
 	b.player_area = "tx"
 	b.player = good.pos + Vector2(-9, 0)
@@ -565,7 +566,7 @@ func _rules() -> void:
 	check(d.dark() and noon > 1.5 and d.heat() < 1.0, "noon is hot and nights are cool")
 	# you decide by hand
 	var h := Border.new(7)
-	run(h, 25)
+	run(h, 5)
 	var g: Border.Group = h.areas.ca.line()[0]
 	h.decide("ca", g, "in")
 	run(h, 90)

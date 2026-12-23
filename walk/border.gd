@@ -93,6 +93,7 @@ class Group:
 	var verdict := ""
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
+	var wave := false  # came with many others, see waves.gd
 	var file: Papers.File  # what they show and tell; see Papers.of()
 
 
@@ -140,6 +141,7 @@ var _led := {}  # what your decisions led to today
 var _left := 0.0
 var _id := 0
 var stakes: Stakes
+var waves: Waves
 var trouble: Trouble
 var checks: Papers
 
@@ -167,6 +169,7 @@ func _init(seed_ := 0) -> void:
 	_note("", "Your shift starts. All three areas are open.", 0)
 	_mark()
 	stakes = Stakes.new(seed_)
+	waves = Waves.new(seed_)
 	trouble = Trouble.new(seed_)
 	checks = Papers.new(seed_)
 	stakes.day_start(self)
@@ -194,11 +197,12 @@ func _mark() -> void:
 
 
 func _day_over() -> void:
+	var came := waves.day_end(self)
 	var books := stakes.day_end(self)
 	var led: Array = _led.values()
 	# the worst first, then what happened most
 	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
-	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": checks.day_end(self)}
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": checks.day_end(self), "waves": came}
 	for k in AREAS:
 		report.count[k] = {}
 		for c in areas[k].count:
@@ -358,9 +362,10 @@ func _step(dt: float) -> void:
 			return
 	# feelings cool down when nothing happens
 	_mood((55.0 - public) * dt * 0.0002, (55.0 - washington) * dt * 0.0002)
+	waves.step(self, dt)
 	for k in AREAS:
 		var a: Area = areas[k]
-		a.next -= dt
+		a.next -= dt * Waves.QUIET
 		if a.next <= 0:
 			_arrive(a)
 			# Miami's people come off a ferry a few at a time, the others walk up one by one
@@ -402,7 +407,8 @@ func _draw() -> float:
 	return n - 0.24  # as it is under the rules you start with
 
 
-func _arrive(a: Area) -> void:
+## Someone comes. In a wave the plan already says who they are and whether they mean to go around: see Waves.Wave.who.
+func _arrive(a: Area, plan := {}) -> Group:
 	var w := []
 	for k in KINDS:
 		# word gets around: people come where they hear they will be let in
@@ -411,7 +417,8 @@ func _arrive(a: Area) -> void:
 	_id += 1
 	g.id = _id
 	g.place = _id
-	g.kind = KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
+	g.wave = not plan.is_empty()
+	g.kind = plan.kind if plan else KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
 	g.tale = a.rng.randi() % 2
 	g.skin = a.skins.get(g.looks[0], 0)
@@ -427,13 +434,22 @@ func _arrive(a: Area) -> void:
 	var shut := 0.0
 	for k in rules:
 		shut += 0.05 if rules[k] == "back" else 0.0
-	if a.rng.randf() < 0.05 + shut + (0.0 if a.open else 0.22) + (0.05 if dark() else 0.0) + (0.08 if a.waiting() > 7 else 0.0):
+	var usual := 0.0 if plan else 0.05 + (0.05 if dark() else 0.0)  # a wave has its own share; a shut gate or a long line adds to it
+	if plan.get("around", false) or a.rng.randf() < usual + shut + (0.0 if a.open else 0.22) + (0.08 if a.waiting() > 7 else 0.0):
 		g.state = "runner"
-		var v: float = a.rng.randf_range(24, 42) * (1.0 if a.rng.randf() < 0.7 else -0.5)
+		var v: float = plan.v if plan else a.rng.randf_range(24, 42) * (1.0 if a.rng.randf() < 0.7 else -0.5)
 		_send(g, [Vector2(31, 0), Vector2(20, v), Vector2(0, v), Vector2(-24, v + 6)])
 	else:
 		_send(g, [Vector2(31, 0), Vector2(22, 0)])
 	a.groups.append(g)
+	return g
+
+
+## Where someone stands in line. It bends back and forth in front of the gate, so even a long one stays in sight.
+static func line_spot(n: int) -> Vector2:
+	if n < 8:
+		return Vector2(3.0 + n * 2.1, 0.0)
+	return Vector2(19.0 - n % 8 * 2.1 if n / 8 % 2 else 4.3 + n % 8 * 2.1, 3.2 * (n / 8))
 
 
 ## Everyone in line has a place in it, and moves up when it gets shorter.
@@ -459,8 +475,7 @@ func _line_up(a: Area) -> void:
 				g.t = 0
 				_send(g, ([Vector2(3.0, LANES[free].y)] if n else []) + [Vector2(0.4, LANES[free].y), LANES[free]])
 				continue
-		# the line bends along the fence once it is long, so it stays in sight
-		var spot := Vector2(3.0 + n * 2.1, 0.0) if n < 8 else Vector2(19.0 - (n - 8) * 2.1, 3.2)
+		var spot := line_spot(n)
 		if g.state == "coming" and g.pos.distance_to(spot) < 1.0:
 			g.state = "line"
 		if g.pos.distance_to(spot) > 0.3 and not g.talking and g.pos.x < 25.0:

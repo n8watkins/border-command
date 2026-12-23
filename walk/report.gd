@@ -60,9 +60,11 @@ func open(r: Dictionary) -> void:
 	for k: String in Border.AREAS:
 		if books.strain[k]:
 			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))
+	if r.has("waves"):
+		rows.add_child(_wrap(Waves.summary(r.waves.today), 15))
 	# the worst of the day's reports, in the order they came
 	var said: Array = books.reports.duplicate()
-	while said.size() > 3:
+	while said.size() > 2:
 		var at := 0
 		for i in said.size():
 			if said[i].tone > said[at].tone:
@@ -77,6 +79,10 @@ func open(r: Dictionary) -> void:
 		rows.add_child(game.desk._title("What it led to", 17))
 		for q: Dictionary in led:
 			rows.add_child(_wrap("%s%s%s" % [Border.NAMES[q.area] + ": " if q.area else "", q.text, "  (%d times)" % q.n if q.n > 1 else ""], 14, Desk.PAPER if q.tone > 0 else Color(1.0, 0.72, 0.64)))
+	var ahead: Array = r.get("waves", {}).get("tomorrow", [])
+	if ahead:
+		rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
+		rows.add_child(_wrap(("\n" if ahead.size() < 4 else "  ").join(ahead), 15))
 	_end_with("Start day %d" % (r.day + 1), close)
 
 

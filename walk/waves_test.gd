@@ -1,0 +1,213 @@
+extends "res://border_test.gd"
+## Groups that arrive together: the plan, the announcement, and how each was looked after.
+## godot --headless --path walk -s res://waves_test.gd      Part of tools-src/border_test.sh.
+
+
+func _init() -> void:
+	_plans()
+	_coming()
+	_week()
+	_ending()
+	if not done:
+		check(false, "the tests ran to the end")
+	print("BORDER ", "OK" if bad == 0 else "FAILED %d" % bad)
+	quit(1 if bad else 0)
+
+
+## Every day's plan of one seed, without playing it.
+func week(seed_: int) -> Array:
+	var w := Waves.new(seed_)
+	var out := [w.today, w.tomorrow]
+	for day in range(3, Stakes.TERM + 1):
+		out.append(w._plan(day))
+	return out
+
+
+func words(days: Array) -> String:
+	var out := ""
+	for day: Array in days:
+		for w: Waves.Wave in day:
+			out += "%d %s %s %.3f %s\n" % [w.day, w.area, w.type, w.at, w.who]
+	return out
+
+
+func _plans() -> void:
+	check(words(week(5)) == words(week(5)) and words(week(5)) != words(week(6)), "the same seed gives the same week, another seed another one")
+	var fits := true
+	var rises := true
+	var room := INF
+	var first := true
+	var ends := 0.0
+	for s in range(1, 41):
+		var days := week(s)
+		var was := 0
+		for d in Stakes.TERM:
+			var list: Array = days[d]
+			fits = fits and list.size() == Waves.MANY[d]
+			var groups := 0
+			for i in list.size():
+				var w: Waves.Wave = list[i]
+				var hours: Array = Waves.TYPES[w.type].hours
+				var night := w.at >= Waves.NIGHT
+				var share := w.who.filter(func(q: Dictionary) -> bool: return q.around).size() / float(w.who.size())
+				groups += w.who.size()
+				fits = fits and Waves.TYPES[w.type].area == w.area and (d == 0 or w.at >= hours[0] and w.at <= hours[1])
+				fits = fits and (share > 0.4 and share < 0.6 if night else share > 0.1 and share < 0.3)
+				ends = maxf(ends, w.at + w.who.size() * Waves.TYPES[w.type].gap / Border.HOUR)
+				if i:
+					room = minf(room, w.at - list[i - 1].at)
+			rises = rises and groups > was if Waves.MANY[d] > Waves.MANY[maxi(d - 1, 0)] or d == 0 else rises
+			was = groups
+		first = first and days[0][0].area == "tx" and days[0][0].at * Border.HOUR >= 60 and days[0][0].at * Border.HOUR <= 120
+		fits = fits and Border.AREAS.all(func(k: String) -> bool: return days[6].any(func(w: Waves.Wave) -> bool: return w.area == k))
+	check(fits, "1 wave on the first day and 6 on the last, each fits its area and hour, 1 in 5 goes around by day and half at night")
+	check(rises, "every day with more waves brings more people in them")
+	check(first, "the first one comes to El Paso a minute or two into the first morning")
+	check(room > 0.0 and ends < 22.0, "they do not start together (%.1f hours apart at least) and all are here well before the day ends (%.1f)" % [room, ends])
+
+
+func _coming() -> void:
+	var b := Border.new(7)
+	var heard := []
+	b.happened.connect(func(k: String, what: String, w: RefCounted) -> void:
+		if what.begins_with("wave"):
+			heard.append([what, k, b.clock, w]))
+	var w := b.waves.today[0]
+	var k := b.waves.known(w)
+	check(not k.sure and not k.has("people") and b.waves.announced("tx") == null, "before the call only the rough hour, the size in a word and who they mostly are")
+	b.waves.watch("tx")
+	check(b.waves.known(w).people == w.people() and b.waves.known(w).around == w.around(), "with something watching the way in, the number and the way they take as well")
+	b.waves.watch("tx", false)
+	run(b, w.at * Border.HOUR - Border.HOUR + 0.3)
+	check(heard.size() == 1 and heard[0][0] == "wave_soon" and heard[0][1] == "tx" and b.waves.known(w).sure and b.waves.announced("tx") == w, "the chief calls one hour before")
+	run(b, Border.HOUR - 1.0)
+	check(not b.areas.tx.groups.any(func(g: Border.Group) -> bool: return g.wave), "nobody of them is there yet")
+	run(b, 1.5)
+	check(heard.size() == 2 and b.areas.tx.groups.filter(func(g: Border.Group) -> bool: return g.wave).size() == 1, "and then the first of them arrives, at the time that was announced")
+	var early := false
+	for n in 60:
+		early = early or Border.line_spot(n).x < 2.9
+	check(not early and Border.line_spot(7).distance_to(Border.line_spot(8)) < 4.5 and Border.line_spot(15).distance_to(Border.line_spot(16)) < 4.5, "however long the line gets, it stays in front of the gate")
+
+
+## A whole career, watched from outside: who came when, against what was announced.
+func _week() -> void:
+	var b := Border.new(3)
+	var play: Script = load("res://balance.gd")
+	var seen := {}
+	var usual := []  # people who came by themselves, by day
+	var many := []  # and with others
+	var by := {}  # day and area and hour -> what came
+	var promised := {}  # what the evening before said
+	var past := []
+	for d in Stakes.TERM:
+		usual.append(0)
+		many.append(0)
+		past.append(0)
+	var step := 0
+	var slipped := 0
+	while b.stakes.over.is_empty() and step < 60000:
+		step += 1
+		if step % 20 == 1:
+			play.act(b, "balanced")
+		b.tick(0.1)
+		var d := b.day - 1
+		if b.report and not b.report.day in promised:
+			promised[b.report.day] = [b.report.waves.tomorrow, b.waves.today.map(func(w: Waves.Wave) -> Dictionary: return b.waves.known(w)), b.waves.today]
+		var n := 0
+		for k in Border.AREAS:
+			n += b.areas[k].count.slipped
+			for g: Border.Group in b.areas[k].groups:
+				if g.id in seen or not g.kind in Border.KINDS:
+					continue
+				seen[g.id] = true
+				(many if g.wave else usual)[d] += 1
+				if g.wave:
+					var now := b.waves.today.filter(func(w: Waves.Wave) -> bool: return w.area == k and w.stage in ["coming", "here"])
+					var w: Waves.Wave = now[-1]
+					if not w.id in by:
+						by[w.id] = {"at": fmod(b.clock, Border.DAY) / Border.HOUR, "kinds": {}, "n": 0}
+					by[w.id].n += 1
+					by[w.id].kinds[g.kind] = by[w.id].kinds.get(g.kind, 0) + 1
+		past[d] += n - slipped
+		slipped = n
+	print("     by themselves %s, with others %s, got past %s" % [usual, many, past])
+	check(b.stakes.over.good, "a sensible player lasts the week (%s)" % b.stakes.over.title)
+	check(many[6] > many[0] * 6 and usual[6] + many[6] > (usual[0] + many[0]) * 1.3 and past[5] + past[6] > past[0] + past[1], "pressure rises: %d arrivals on the first day, %d on the last" % [usual[0] + many[0], usual[6] + many[6]])
+	var ok := promised.size() == Stakes.TERM - 1
+	for day: int in promised:
+		var list: Array = promised[day][2]
+		ok = ok and promised[day][0].size() == Waves.MANY[day]
+		for i in list.size():
+			var w: Waves.Wave = list[i]
+			var said: Dictionary = promised[day][1][i]
+			var text: String = promised[day][0][i]
+			var came: Dictionary = by.get(w.id, {"at": -9.0, "kinds": {}, "n": 0})
+			ok = ok and w.day == day + 1 and came.n == w.who.size() and absf(wrapf(Border.DAWN + came.at - said.hour, -12.0, 12.0)) < 0.6
+			var top: int = came.kinds.values().max() if came.kinds else -1
+			ok = ok and came.kinds.get(said.kind[0], 0) == top and Waves.PLACE[w.area] in text and Waves.PLURAL[said.kind[0]] in text and said.size in text
+	check(ok, "what the evening report forecast is what came: the place, the hour, how many and who")
+	# hours with nobody announced, against the same hours before there were waves
+	var calm := Border.new(8)
+	calm.waves.today.clear()
+	var there := {}
+	for i in int(6 * Border.HOUR * 10):
+		calm.tick(0.1)
+		for k in Border.AREAS:
+			for g: Border.Group in calm.areas[k].groups:
+				there[g.id] = true
+	var rush := Border.new(8)
+	rush.waves.today[0].at = 0.0
+	var crowd := {}
+	for i in int(2 * Border.HOUR * 10):
+		rush.tick(0.1)
+		for g: Border.Group in rush.areas.tx.groups:
+			crowd[g.id] = true
+	var quiet_hour := (there.size() - 9) / 18.0  # nine were there already; per area
+	var rush_hour := (crowd.size() - 3) / 2.0
+	check(quiet_hour < 2.4 and rush_hour > quiet_hour * 2.0, "quiet hours are quiet: %.1f an hour in each area, and %.1f while a wave comes" % [quiet_hour, rush_hour])
+
+
+## One wave with a made-up ending: out is what became of each person.
+func ending(outs: Array, down := false) -> Border:
+	var b := Border.new(9)
+	var w := b.waves.today[0]
+	for i in outs.size():
+		w.here[i + 1] = {"g": null, "heads": 1, "since": 0.0, "down": down and i == 0, "around": false, "out": outs[i]}
+	b.waves._close(b, w)
+	b.set_meta("won", b.public - 60.0)
+	return b
+
+
+func _ending() -> void:
+	var b := ending(["in", "process", "in", "process"])
+	var r := b.waves.today[0].result
+	check(r.well and r.seen == 4 and r.safe == 4 and r.in_time == 4 and b.get_meta("won") > 1.0, "everyone seen, safe and answered: the public notices (%+.1f)" % b.get_meta("won"))
+	check("went well" in Waves.summary(b.waves.today) and "All 4" in Waves.result_text(b.waves.today[0]), "and it is said")
+	b = ending(["back", "back", "back", "back"])
+	check(not b.waves.today[0].result.well and b.get_meta("won") == 0.0, "turning everyone back earns nothing")
+	b = ending(["in", "back", "in", "back"])
+	check(b.get_meta("won") < 1.0, "and those turned back never add to it")
+	b = ending(["apart", "apart", "apart"])
+	check(not b.waves.today[0].result.well and b.get_meta("won") == 0.0, "detaining people earns nothing")
+	b = ending(["in", "in", "past", "in"])
+	check(not b.waves.today[0].result.well and b.waves.today[0].result.seen == 3, "someone nobody saw: not well")
+	b = ending(["in", "in", "late", "in"])
+	check(not b.waves.today[0].result.well and b.waves.today[0].result.in_time == 3, "someone who waited too long: not well")
+	b = ending(["in", "in", "in", "in"], true)
+	check(not b.waves.today[0].result.well and b.waves.today[0].result.safe == 3, "someone collapsed: not well")
+	# they end by themselves
+	b = Border.new(10)
+	var w := b.waves.today[0]
+	run(b, 12 * Border.HOUR)
+	check(w.stage == "done" and w.here.is_empty() and w.result.people <= w.people() and w.result.people >= w.people() - 3, "a wave has a clear end (%s)" % Waves.result_text(w))
+	# people with reasons
+	var text := ""
+	for s in range(1, 9):
+		var plan := Waves.new(s)
+		for list: Array in week(s):
+			for q: Waves.Wave in list:
+				text += plan.forecast(q) + plan.call_text(q)
+	text = text.to_lower()
+	check(["enemy", "enemies", "attack", "invade", "invasion", "wave", "horde", "threat", "illegal", "flood"].all(func(word: String) -> bool: return not word in text), "the words are about people")
+	done = true
