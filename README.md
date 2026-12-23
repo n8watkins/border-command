@@ -25,13 +25,14 @@ The people you see are the same in every view.
 You set the rules for families, asylum claims, workers and visitors: let in, process, or turn back.
 Agents check papers, patrol the fence, chase whoever goes around it and bring water, without being told.
 You can give one agent or a whole area an order, talk to anyone in line, and decide for them yourself.
+You can also be one of the agents: the others carry on without them, and you can stop someone going around the fence yourself.
 When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
 Public trust and Washington's trust move with what happens.
 
 | Where | Controls |
 |---|---|
 | Map | Click an area or scroll in on it |
-| Area | Scroll zooms (all the way in to stand there), WASD moves, right-drag turns, click an agent to pick them, 1-5 give orders, G opens or closes the gate, Space pauses |
+| Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
 | On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, scroll out or Tab to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 

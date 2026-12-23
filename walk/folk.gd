@@ -56,6 +56,8 @@ func sync(dt: float) -> void:
 	var seen := {}
 	var you: Vector3 = game.cam.position if game.mode == "ground" else Vector3.INF
 	for g in a.agents:
+		if g == game.sim.driven:
+			continue  # that is you
 		var key := "a%d" % g.id
 		seen[key] = true
 		var p: Person = people[key] if key in people else _take(key, "bell" if g.woman else ["ortiz", "cole"][g.id / 2 % 2])

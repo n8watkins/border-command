@@ -124,7 +124,14 @@ func build() -> void:
 	news.custom_minimum_size = Vector2(390, 0)
 	news.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	news_box.add_child(news)
-	help = hud.label(14, Color(PAPER, 0.75))
+	help = hud.label(14, PAPER)
+	var back := StyleBoxFlat.new()  # the ground behind it can be any color
+	back.bg_color = Color(INK, 0.72)
+	back.content_margin_left = 10
+	back.content_margin_right = 10
+	back.content_margin_top = 4
+	back.content_margin_bottom = 4
+	help.add_theme_stylebox_override("normal", back)
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -489,7 +496,7 @@ func tick(dt: float) -> void:
 	news.text = "\n".join(lines)
 	news_box.reset_size()
 	_lay()
-	help.text = "Click an area, or scroll in on it" if game.mode == "map" else "Scroll to zoom, all the way in to stand there    WASD moves    Right-drag turns    M map"
+	help.text = "Click an area, or scroll in on it" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Scroll to zoom, all the way in to stand there    WASD moves    Middle-drag looks around    M map"
 	# the news wants an answer
 	ask_area = ""
 	for k: String in Border.AREAS:

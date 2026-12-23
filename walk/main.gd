@@ -8,7 +8,7 @@ const EYE := 1.42  # chest-mounted camera
 const WALK := 1.55
 const JOG := 3.7
 const NEAR := 13.0  # closer than this and you are standing there
-const FAR := 74.0
+const FAR := 170.0
 const CHIEF := {"ca": "vega", "tx": "dalton", "fl": "reyes"}
 
 var sim: Border
@@ -35,6 +35,7 @@ var fly_fov := 50.0
 var focus := Vector2(-3, 3)  # what the overhead camera looks at
 var height := 40.0
 var height_to := 40.0
+var lean := 0.0  # how much you tilted the view from above
 var turn_ := -1.0
 
 var wheel := false
@@ -354,6 +355,7 @@ func enter(k: String) -> void:
 	mode = "area"
 	focus = Vector2(-1, 3)
 	turn_ = -1.0
+	lean = 0.0
 	height = 130.0
 	height_to = 40.0
 	zooming = map_zoom < 1.0
@@ -370,6 +372,14 @@ func go_map() -> void:
 	zooming = true
 	desk.placing = false
 	set_mouse()
+
+
+## Be one of the agents: see from their vest, walk where you want, and stop people yourself.
+func take(g: Border.Agent) -> void:
+	desk.placing = false
+	turn_ = atan2(-g.heading.x, g.heading.y)
+	sim.drive(here, g)
+	land(g.pos)
 
 
 ## From above down to your own eyes.
@@ -390,7 +400,8 @@ func land(at := Vector2.INF) -> void:
 		p = Vector2(-7.4, -5.5)
 	for i in 3:  # nor in someone's back
 		for q in sim.areas[here].agents + sim.areas[here].groups:
-			p = _apart(p, q.pos, 1.7)
+			if q != sim.driven:
+				p = _apart(p, q.pos, 1.7)
 	pos = world.at(p.x, p.y)
 	yaw = turn_
 	pitch = -0.05
@@ -408,6 +419,7 @@ func land(at := Vector2.INF) -> void:
 func _leave_ground() -> void:
 	end_talk()
 	wheel = false
+	sim.undrive()
 	sim.player_area = ""
 	you.visible = false
 
@@ -527,6 +539,8 @@ func can_use() -> String:
 	if p.tag is Border.Agent:
 		return "Talk to " + p.tag.name
 	var g: Border.Group = p.tag
+	if g.state == "runner":
+		return "Stop them" if sim.driven else ""
 	if g.kind == "press":
 		return "Answer the news" if g.state == "asking" and g.path.is_empty() else ""
 	return "Talk to them" if g.state in ["line", "check", "coming", "down"] else ""
@@ -541,6 +555,10 @@ func use() -> void:
 		chat[w] = chat[w] % 3 + 1
 		you.do("right", "palm", 1.4)
 		speak_as(p, "%s_chat_%d" % [w, chat[w]])
+		return
+	if p.tag.state == "runner":
+		you.do("right", "halt", 1.6)
+		sim.catch_(sim.areas[here], p.tag, sim.driven)
 		return
 	talk_with = p.tag
 	talk_gave = false
@@ -704,6 +722,8 @@ func _key(k: int, down: bool) -> void:
 					end_talk()
 				else:
 					use()
+			elif mode == "area" and desk.picked and not zooming:
+				take(desk.picked)
 		KEY_SPACE:
 			if mode != "ground":
 				pace = 1.0 if pace == 0 else 0.0
@@ -717,8 +737,9 @@ func _key(k: int, down: bool) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if auto or not ready_ or hud.menu_open or mode == "ground":
 		return
-	if e is InputEventMouseMotion and mode == "area" and e.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+	if e is InputEventMouseMotion and mode == "area" and e.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
 		turn_ -= e.relative.x * 0.004
+		lean = clampf(lean + e.relative.y * 0.003, -0.7, 0.7)
 	if not (e is InputEventMouseButton and e.pressed):
 		return
 	if mode == "map":
@@ -780,6 +801,7 @@ func _process(dt: float) -> void:
 	if seen:
 		if mode == "ground":
 			sim.player = world.uv(pos)
+			sim.player_face = Vector2(-sin(yaw), cos(yaw))
 			_move(dt)
 			_camera(dt)
 			you.tick(dt, 0.0)
@@ -819,9 +841,11 @@ func _overhead(dt: float) -> void:
 		var f := Vector2(-sin(turn_), cos(turn_))
 		var r := Vector2(cos(turn_), sin(turn_))
 		focus += (f * w.y + r * w.x) * dt * height * 0.75
-		focus = focus.clamp(Vector2(-34, -45), Vector2(42, 75))
+		focus = focus.clamp(Vector2(-60, -80), Vector2(46, 150))
 	height = lerpf(height, height_to, 1.0 - exp(-dt * 4.5))
 	var tilt := lerpf(deg_to_rad(27), deg_to_rad(50), smoothstep(NEAR, 60.0, height))
+	tilt = clampf(tilt + lean, deg_to_rad(12), deg_to_rad(86))
+	world.sun.directional_shadow_max_distance = maxf(230.0, height * 2.2)
 	var at := world.at(focus.x, focus.y) + Vector3(0, 1.0, 0)
 	cam.basis = Basis.from_euler(Vector3(-tilt, turn_, 0))
 	cam.position = at + cam.basis.z * height
@@ -1179,6 +1203,32 @@ func _selftest() -> void:
 	desk.give("auto")
 	run.call(200)
 	check.call(sim.areas.tx.agents.any(func(g: Border.Agent) -> bool: return g.task == "gate"), "they go back to work from above")
+	# be an agent
+	var bell: Border.Agent = sim.areas.tx.agents[1]
+	desk.picked = bell
+	_key(KEY_E, true)
+	run.call(30)
+	check.call(mode == "ground" and sim.driven == bell and folk.body_of(bell) == null, "E makes you the agent you picked")
+	pos = world.at(-6, -30)
+	run.call(60)
+	check.call(bell.pos.distance_to(Vector2(-6, -30)) < 1.0 and bell.task == "you", "the agent goes where you go")
+	check.call(sim.areas.tx.agents.any(func(q: Border.Agent) -> bool: return q != bell and q.task == "gate"), "the others keep the gate going without them")
+	var r: Border.Group = sim.areas.tx.groups[0]
+	r.state = "runner"
+	r.path = [Vector2(-7, -10)] as Array[Vector2]
+	r.pos = Vector2(-6, -28)
+	run.call(1)
+	yaw = atan2(-(folk.body_of(r).position.x - pos.x), -(folk.body_of(r).position.z - pos.z))
+	look = Vector2(yaw, pitch)
+	look_v = Vector2.ZERO
+	run.call(1)
+	check.call(can_use() == "Stop them", "an agent can stop a runner (%s)" % can_use())
+	use()
+	check.call(r.state == "caught", "and they are brought to the gate")
+	rise()
+	run.call(60)
+	check.call(sim.driven == null and bell.order == "auto" and folk.body_of(bell) != null, "back up, the agent carries on alone")
+	desk.picked = null
 	# talk to the next person in line and decide
 	var tries := 0
 	while sim.areas.tx.line().filter(func(g: Border.Group) -> bool: return g.state == "line").is_empty() and tries < 40:
