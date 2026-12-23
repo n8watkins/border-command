@@ -22,7 +22,7 @@ func _init() -> void:
 	quit(1 if bad else 0)
 
 
-func quiet(s: int) -> Border:
+func untroubled(s: int) -> Border:
 	var b := Border.new(s)
 	b.trouble.on = false
 	return b
@@ -38,7 +38,7 @@ func ask(b: Border, k: String, story: String) -> void:
 
 # ---------------------------------------------------------------- promises
 func _news() -> void:
-	var b := quiet(21)
+	var b := untroubled(21)
 	var n := b.newsroom
 	var a: Border.Area = b.areas.tx
 	ask(b, "tx", "collapse")
@@ -71,7 +71,7 @@ func _news() -> void:
 	check(b.stakes.reports[-1].from == "News" and "broke it" in b.stakes.reports[-1].text, "and they say so: " + b.stakes.reports[-1].text)
 	check(tied[0].order == "auto", "the agent is free again")
 	# until seven
-	b = quiet(22)
+	b = untroubled(22)
 	n = b.newsroom
 	ask(b, "tx", "closed")
 	b.answer("tx", "change")
@@ -84,7 +84,7 @@ func _news() -> void:
 	b.tick(0.1)
 	check(n.vows.is_empty() and b.public > p - 1, "and not longer")
 	# one that needs money
-	b = quiet(23)
+	b = untroubled(23)
 	n = b.newsroom
 	ask(b, "fl", "turned")
 	check(n.offer(b, b.areas.fl).money == Newsroom.MONEY, "with nothing left to change it costs money")
@@ -96,7 +96,7 @@ func _news() -> void:
 	b.answer("fl", "change")
 	check(b.areas.fl.press == null and b.stakes.money == 100.0 - Newsroom.MONEY, "and pay when you do")
 	for story: String in Newsroom.FRESH:
-		b = quiet(24)
+		b = untroubled(24)
 		if story == "turned":
 			b.set_rule("asylum", "back")
 		if story == "closed":
@@ -112,7 +112,7 @@ func _news() -> void:
 
 # ---------------------------------------------------------------- Washington's orders
 func with_order(id: String) -> Border:
-	var b := quiet(31)
+	var b := untroubled(31)
 	b.stakes.order = Stakes.ORDERS[id].duplicate()
 	b.stakes.order.id = id
 	b.stakes.order.area = "tx"
@@ -234,7 +234,7 @@ func _never_paid() -> void:
 		check(r.result == ("kept" if n == 25 else "half") and s.money + b.works.fund == m and r.bonus == 0, "turnback %s: Washington is pleased, and pays nothing" % r.result)
 	# and nothing at the moment it happens
 	for v in ["back", "detain"]:
-		var b := quiet(43)
+		var b := untroubled(43)
 		run(b, 1)
 		var g := Border.Group.new()
 		g.kind = "worker"
@@ -246,7 +246,7 @@ func _never_paid() -> void:
 
 # ---------------------------------------------------------------- reading papers
 func judged(truth: String, verdict: String, asked: bool) -> Border:
-	var b := quiet(41)
+	var b := untroubled(41)
 	run(b, 1)
 	var g := Border.Group.new()
 	for s in 4000:  # someone with what we are looking for
@@ -291,7 +291,7 @@ func _reading() -> void:
 	check(judged("false", "back", false).checks.day.right == 0, "turning someone back without seeing why is not spotting anything")
 	# the bonus
 	for q in [[8, 0, 30], [7, 0, 0], [9, 1, 30], [8, 1, 0], [20, 5, 0]]:
-		var b := quiet(42)
+		var b := untroubled(42)
 		b.checks.day.right = q[0]
 		b.checks.day.wrong = q[1]
 		var m := b.stakes.money
@@ -338,7 +338,7 @@ func _repeats() -> void:
 	check(begun.size() > 40 and close == 0, "the same trouble never comes twice within three hours, anywhere (%d in %d days)" % [begun.size() / 2, b.day - 1])
 	print("     questions: ", asked)
 	# the same question, only when something new happened
-	b = quiet(52)
+	b = untroubled(52)
 	ask(b, "tx", "slipped")
 	b.answer("tx", "stand")
 	var again := 0
@@ -350,7 +350,7 @@ func _repeats() -> void:
 		if b.areas.tx.press:
 			break
 	check(again == Newsroom.FRESH.slipped and b.newsroom.more["txslipped"] == again, "the same question comes back only after %d more got past" % again)
-	b = quiet(53)
+	b = untroubled(53)
 	b.set_open("ca", false)
 	run(b, 65)
 	check(b.areas.ca.story == "closed", "a shut gate brings the news")

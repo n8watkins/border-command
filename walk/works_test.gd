@@ -172,10 +172,26 @@ func _buying() -> bool:
 	check(w.fund == 40.0 and b.stakes.money == had and "careful work with papers" in b.log[0].text, "extra money goes into the fund, and the log says why (%s)" % b.log[0].text)
 	w.fund_add(b, -10, "nothing")
 	check(w.fund == 40.0, "and is never taken out that way")
-	# places nobody comes to yet
+	# San Diego's beach, and the way up from it, see the people who land there and run
 	w.rate = 1.0
 	w.fund = 500.0
-	check(not w.buy(b, "ca", "tower", 3) and w.fund == 500.0 and w.why_not(b, "ca", "tower", 3) != "", "nothing can be bought where nobody comes yet (%s)" % w.why_not(b, "ca", "tower", 3))
+	for spot in [3, 4]:
+		check(w.buy(b, "ca", "tower", spot), "San Diego can build at spot %s" % Works.LETTERS[spot])
+		var eye := w.on_spot("ca", spot)
+		eye.level = 2
+		var g := Border.Group.new()
+		g.wet = Sea.Wet.new()
+		g.pos = Sea.entry("ca", Vector2(-60, 140))
+		b.sea._run(b.areas.ca, g)
+		var at := g.pos
+		var seen := false
+		for p: Vector2 in g.path:
+			while at.distance_to(p) > 0.5:
+				at = at.move_toward(p, 0.5)
+				seen = seen or w.covers("ca", eye, at, false)
+		check(seen, "and a camera there sees someone who landed and runs")
+		w.things.ca.erase(eye)
+	w.fund = 500.0
 	for k: String in Border.AREAS:
 		var n: int = Works.SPOTS[k].size()
 		check(n >= 4 and n <= 6, "%s has %d spots" % [Border.NAMES[k], n])

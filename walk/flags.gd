@@ -120,6 +120,9 @@ func urgent() -> Array:
 	var down := _nearest(a.groups.filter(func(g: Border.Group) -> bool: return g.state == "down" and not g.helped))
 	if down:
 		return ["Someone collapsed" + where(down.pos), Desk.RED]
+	var swimmer := _nearest(a.groups.filter(func(g: Border.Group) -> bool: return g.state == "swim" and g.wet.boat.seen))
+	if swimmer:
+		return ["Someone is in the water" + where(swimmer.pos), Desk.RED]
 	if s:
 		return [s.title().trim_suffix("!") + where(s.middle()), Desk.TEAL if s.stage == "held" else Desk.AMBER]
 	var runner := _nearest(a.groups.filter(func(g: Border.Group) -> bool: return g.state == "runner" and g.pos.x < 24))

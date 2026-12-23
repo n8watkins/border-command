@@ -123,9 +123,16 @@ static func age(born: int, now: int) -> int:
 # ---------------------------------------------------------------- making them up
 ## The papers of someone. Made when first needed, and always the same for the same person.
 func of(b: Border, g: Border.Group) -> File:
+	if by_boat(g):
+		return null
 	if g.file == null and g.kind in MISTAKE and not g.looks.is_empty():
 		g.file = make(g, today(b), hash([seed_, g.id]))
 	return g.file
+
+
+## A family from the sea has its story from sea.gd, told on the beach. A second set of papers at the gate could say something else.
+static func by_boat(g: Border.Group) -> bool:
+	return g.wet != null and g.kind == "family"
 
 
 static func _one(r: RandomNumberGenerator, list: Array, but = null) -> Variant:

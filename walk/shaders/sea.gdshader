@@ -30,7 +30,11 @@ void fragment() {
 		g *= mix(0.3, 1.0, smoothstep(0.0, 25.0, -texture(shore_t, (vec2(wp.x, -wp.z) - shore_at.xy) / shore_at.zw).r));
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
-	vec4 q = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_t, SCREEN_UV).r, 1.0);
+	float there = texture(depth_t, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	there = there * 2.0 - 1.0;  // the browser keeps depth from -1 to 1; without this all water counts as ankle-deep and foams
+#endif
+	vec4 q = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, there, 1.0);
 	float below = max(0.0, VERTEX.z - q.z / q.w);
 	float shore = 1.0 - smoothstep(0.0, 3.2, below);
 	float wave = 0.5 + 0.5 * sin(below * 3.0 - TIME * 0.9 + c * 5.0);

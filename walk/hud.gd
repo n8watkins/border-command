@@ -350,6 +350,15 @@ func caption(key: String) -> void:
 	note_left = l.stream.get_length() + 0.7
 
 
+## The same for words that have no recording.
+func words(text: String, sec: float) -> void:
+	hinting = false
+	note_text.text = text
+	note_text.add_theme_color_override("font_color", PAPER)
+	note_box.reset_size()
+	note_left = sec
+
+
 ## A line of plain news along the bottom, with no voice to it. It waits while anyone is speaking.
 func note(text: String, tone := PAPER) -> void:
 	waiting_note = text
@@ -368,12 +377,17 @@ func hint(text: String) -> void:
 
 
 ## The choices while you talk to someone: [[key, text], ...]
-func choices(fact: String, list: Array) -> void:
+func choices(fact: String, list: Array, left := false) -> void:
+	talk_box.anchor_left = 0.0 if left else 1.0
+	talk_box.anchor_right = talk_box.anchor_left
+	talk_box.grow_horizontal = Control.GROW_DIRECTION_END if left else Control.GROW_DIRECTION_BEGIN
+	talk_box.offset_left = 44.0 if left else -44.0
+	talk_box.offset_right = talk_box.offset_left
 	talk_box.visible = not list.is_empty()
 	talk_fact.text = fact
 	talk_fact.visible = fact != ""
 	for c in talk_rows.get_children():
-		talk_rows.remove_child(c)
+		talk_rows.remove_child(c)  # or the box stays as tall as both lists together
 		c.queue_free()
 	for q in list:
 		var r := HBoxContainer.new()
@@ -482,6 +496,8 @@ func tick(dt: float) -> void:
 		urgent_text.add_theme_color_override("font_color", u[1])
 		urgent.reset_size()
 	urgent.visible = not game.wheel and not game.sheet.visible
+	if talk_box.visible:
+		talk_box.reset_size()  # lines that wrap know their height a frame late
 	wheel.visible = game.wheel
 	if game.wheel:
 		wheel.queue_redraw()

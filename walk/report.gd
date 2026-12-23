@@ -3,7 +3,7 @@ extends CanvasLayer
 ## The end of a day: what happened in each area, and what your decisions led to. The border waits while you read.
 ## The same sheet closes a career, with every day of it.
 
-const COLS := [["in", "Let in"], ["process", "Processed"], ["back", "Turned back"], ["caught", "Stopped"], ["slipped", "Got past"], ["helped", "Helped"], ["down", "Collapsed"]]
+const COLS := [["in", "Let in"], ["process", "Processed"], ["back", "Turned back"], ["caught", "Stopped"], ["slipped", "Got past"], ["helped", "Helped"], ["rescued", "Rescued"], ["down", "Collapsed"]]
 
 var game: Node3D
 var box: PanelContainer
@@ -89,6 +89,12 @@ func open(r: Dictionary) -> void:
 		if r.waves.today:
 			rows.add_child(game.desk._title("Groups that came today", 17))
 		_columns(Waves.summary(r.waves.today).split("\n"))
+	var sea := {"boats": 0, "guard": 0, "care": 0}
+	for k in r.count:
+		for c in sea:
+			sea[c] += r.count[k][c]
+	if sea.boats or sea.guard or sea.care:
+		rows.add_child(_wrap("At sea: %s.%s%s" % [_n(sea.boats, "boat"), " The Coast Guard had to fetch %s of people." % _n(sea.guard, "group") if sea.guard else "", " %s safe with a care worker." % _n(sea.care, "child", "children") if sea.care else ""], 15))
 	# the worst of the day's reports, in the order they came
 	var said: Array = books.reports.duplicate()
 	while said.size() > 2:
@@ -143,8 +149,12 @@ func open_end() -> void:
 	for k: String in Border.AREAS:
 		for c: String in game.sim.areas[k].count:
 			sum[c] = sum.get(c, 0) + game.sim.areas[k].count[c]
-	rows.add_child(_wrap("All told: %d let in, %d sent to processing, %d turned back, %d got past the fence, %d given help, %d collapsed." % [sum["in"], sum.process, sum.back, sum.slipped, sum.helped, sum.down], 16))
+	rows.add_child(_wrap("All told: %d let in, %d sent to processing, %d turned back, %d got past the fence, %d given help, %d collapsed, %d brought in from the sea. %s went to a care worker." % [sum["in"], sum.process, sum.back, sum.slipped, sum.helped, sum.down, sum.rescued, _n(sum.care, "child", "children").capitalize()], 16))
 	_end_with("Start again", game.restart)
+
+
+func _n(n: int, one: String, many := "") -> String:
+	return "%s %s" % ["no" if n == 0 else str(n), one if n == 1 else (many if many else one + "s")]
 
 
 func _clear() -> void:
