@@ -8,6 +8,8 @@ void vertex() {
 	own = COLOR;
 	if (glare > 0.5) {
 		vec3 c = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+		float facing = max(0.0, dot(normalize(CAMERA_POSITION_WORLD - c), normalize(MODEL_MATRIX[2].xyz)));  // a lamp shines along its z
+		own.a *= pow(facing, own.g > 0.5 ? 3.0 : 1.2);
 		float size = length(MODEL_MATRIX[0].xyz);
 		c += normalize(CAMERA_POSITION_WORLD - c) * 0.12;
 		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(INV_VIEW_MATRIX[0].xyz * size, 0.0), vec4(INV_VIEW_MATRIX[1].xyz * size, 0.0), vec4(INV_VIEW_MATRIX[2].xyz * size, 0.0), vec4(c, 1.0));

@@ -59,6 +59,7 @@ class Car:
 	var officer := false  # nobody left in it, so an agent drives it away
 	var gone := false
 	var window := 0.0  # above 0 the driver's window is kept open
+	var open := 0.0  # above 0 the driver's door is open; see hold_door
 	var last := []  # where it was a step ago, so it is drawn moving evenly
 
 	func size() -> Dictionary:

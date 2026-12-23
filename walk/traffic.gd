@@ -1,19 +1,24 @@
 class_name Traffic
 extends Node3D
 ## The cars as you see them, with the barriers, the car gate, their lights and the people sitting in them. The rules are in cars.gd.
-## All cars of a kind are one draw: near ones with an inside and wheels that turn, far ones simple. Nothing here has a real lamp.
+## All cars of a kind are one draw at each of three distances: the few next to you with an inside, glass, a door that opens and
+## people in them; then one closed shape; then the same with very few faces. A car that stands still costs nothing in a frame.
 
-const NEAR := 42.0  # from here on a car is its simple version, and nobody is drawn in it
+const FULL := 34.0  # at most this far away a car has its inside
+const MID := 62.0  # and from here on it has very few faces
 const ROOM := 48  # cars of one kind, at most
-const PAINTS := [Color(0.80, 0.80, 0.78), Color(0.55, 0.57, 0.59), Color(0.27, 0.29, 0.31), Color(0.09, 0.09, 0.10), Color(0.47, 0.09, 0.07), Color(0.13, 0.23, 0.40), Color(0.62, 0.53, 0.40), Color(0.19, 0.29, 0.25)]
-const BASE := {"wheel_a": 0.315, "wheel_b": 0.36, "wheel_c": 0.315}  # how large each wheel was made
+const PAINTS := [Color(0.86, 0.86, 0.84), Color(0.60, 0.62, 0.64), Color(0.235, 0.25, 0.265), Color(0.045, 0.046, 0.05), Color(0.46, 0.045, 0.04), Color(0.085, 0.17, 0.36), Color(0.62, 0.53, 0.40), Color(0.10, 0.20, 0.155)]
+const WEAR := {"sedan": 0.30, "compact": 0.42, "suv": 0.36, "pickup": 0.58, "van": 0.46, "old": 1.0}
+const PARTS := ["body", "lamp", "wheel", "plain", "plate", "dark", "glass", "spare"]
+const TILE_LAMP := [0.0, 0.0, 1.0 / 3.0, 0.5]  # where the lamps are in tex/car_parts.png
 const SIT := 0.05  # how far the hips are over the cushion
 
 var game: Node3D
 var sets := {}  # name -> MultiMeshInstance3D
 var lamps := {}  # kind -> [headlight, tail light] on the right side, as the car sees it
 var at := {}  # car id -> its Transform3D now
-var state := {}  # car id -> {"window": how far down, "dip": how far the nose goes down, "speed", "seen"}
+var state := {}  # car id -> how it is drawn: {"window": how far down, "door": how far open, "dip": how far the nose goes down, "level": 0 full, 1, 2, ...}
+var drawn := 0  # how often the cars had to be laid out again, for the tests
 var set_up := ""  # the area the barriers stand in
 var things: Node3D
 var arms: Array[MeshInstance3D] = []
@@ -22,8 +27,12 @@ var signs: Array[Label3D] = []
 var board: MeshInstance3D
 var out_gate := 0.0
 var parked: Array[Cars.Car] = []  # cars nobody in the rules knows about, only for looking at them
+var _posed: Array[Person] = []  # the people beside them
 var _count := {}
 var _box := AABB()
+var _on := 0.0  # how bright the lamps are
+var _sorted := 0.0  # seconds until the distances are looked at again
+var _known := 0
 
 
 func build(g: Node3D) -> void:
@@ -33,23 +42,26 @@ func build(g: Node3D) -> void:
 	for n: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		parts[String(n.name)] = n.mesh
 	scene.free()
-	var skin := ShaderMaterial.new()
-	skin.shader = load("res://shaders/car.gdshader")
-	skin.set_shader_parameter("noise_t", game.world.tex("noise.png"))
-	skin.set_shader_parameter("paints", PackedColorArray(PAINTS))
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.10, 0.13, 0.14, 0.36)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.05
-	glass.metallic_specular = 0.8
+	var noise: Texture2D = game.world.tex("noise.png")
 	for kind: String in Cars.SIZE:
-		lamps[kind] = [_middle(parts[kind + "_body"], "head"), _middle(parts[kind + "_body"], "tail")]
-		_many(kind + "_body", _one(parts[kind + "_body"], skin), true)
-		_many(kind + "_far", _one(parts[kind + "_far"], skin), not World.simple())
-		_many(kind + "_glass", _one(parts[kind + "_glass"], glass), false)
-		_many(kind + "_window", _one(parts[kind + "_window"], glass), false)
-	for w: String in BASE:
-		_many(w, _one(parts[w], skin), not World.simple())
+		var size: Dictionary = Cars.SIZE[kind]
+		lamps[kind] = [_middle(parts[kind + "_body"], -1.0), _middle(parts[kind + "_body"], 1.0)]
+		var skin := ShaderMaterial.new()
+		skin.shader = load("res://shaders/car.gdshader")
+		skin.set_shader_parameter("noise_t", noise)
+		skin.set_shader_parameter("paints", PackedColorArray(PAINTS))
+		skin.set_shader_parameter("skin", game.world.tex("car_%s.png" % kind))
+		skin.set_shader_parameter("parts", game.world.tex("car_parts.png"))
+		skin.set_shader_parameter("axles", Vector4(-size.axles[0], -size.axles[1], size.wheel, size.track))
+		skin.set_shader_parameter("wear", WEAR[kind])
+		var glass := ShaderMaterial.new()
+		glass.shader = load("res://shaders/car_glass.gdshader")
+		glass.set_shader_parameter("noise_t", noise)
+		glass.set_shader_parameter("wear", WEAR[kind])
+		for part: String in ["body", "door", "mid", "far"]:
+			_many(kind + "_" + part, _one(parts[kind + "_" + part], skin, size.tire), part != "far")
+		for part: String in ["glass", "pane"]:
+			_many(kind + "_" + part, _one(parts[kind + "_" + part], glass, size.tire), false)
 	var beam := ShaderMaterial.new()
 	beam.shader = load("res://shaders/beam.gdshader")
 	_many("beam", _fan(beam), false, true)
@@ -101,33 +113,36 @@ static func _fan(m: Material) -> Mesh:
 	return st.commit()
 
 
-## The middle of a lamp on the right side.
-static func _middle(mesh: Mesh, part: String) -> Vector3:
-	var sum := Vector3.ZERO
-	var n := 0
+## The middle of a lamp on the right side, in front (-1) or behind (1).
+static func _middle(mesh: Mesh, end: float) -> Vector3:
+	var box := AABB()
 	for i in mesh.get_surface_count():
-		if mesh.surface_get_material(i).resource_name == part:
+		if mesh.surface_get_material(i).resource_name == "lamp":
 			for p: Vector3 in mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
-				if p.x > 0.35:
-					sum += p
-					n += 1
-	return sum / maxi(1, n)
+				if p.x > 0.35 and p.y > 0.56 and p.z * end > 1.0:
+					box = box.expand(p) if box.position else AABB(p, Vector3.ZERO)
+	return box.get_center()
 
 
 ## All surfaces of a model as one, with what each face is kept in the alpha of its color.
-static func _one(mesh: Mesh, m: Material) -> Mesh:
+static func _one(mesh: Mesh, m: Material, tire: Array) -> Mesh:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	var uv := PackedVector2Array()
 	var ix := PackedInt32Array()
 	for i in mesh.get_surface_count():
 		var a := mesh.surface_get_arrays(i)
-		var part := maxf(0.0, ["paint", "trim", "head", "tail"].find(mesh.surface_get_material(i).resource_name) / 3.0)
+		var what: String = mesh.surface_get_material(i).resource_name
+		var part := PARTS.find(what) / 7.0
+		var tile: Array = TILE_LAMP if what == "lamp" else (tire if what in ["wheel", "spare"] else [0.0, 0.0, 1.0, 1.0])
 		var from := v.size()
 		v.append_array(a[Mesh.ARRAY_VERTEX])
 		n.append_array(a[Mesh.ARRAY_NORMAL])
 		for q: Color in a[Mesh.ARRAY_COLOR]:
 			c.append(Color(q.r, q.g, q.b, part))
+		for q: Vector2 in a[Mesh.ARRAY_TEX_UV]:
+			uv.append(Vector2(tile[0] + q.x * tile[2], tile[1] + q.y * tile[3]))
 		for k: int in a[Mesh.ARRAY_INDEX]:
 			ix.append(k + from)
 	var all := []
@@ -135,6 +150,7 @@ static func _one(mesh: Mesh, m: Material) -> Mesh:
 	all[Mesh.ARRAY_VERTEX] = v
 	all[Mesh.ARRAY_NORMAL] = n
 	all[Mesh.ARRAY_COLOR] = c
+	all[Mesh.ARRAY_TEX_UV] = uv
 	all[Mesh.ARRAY_INDEX] = ix
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
@@ -145,10 +161,10 @@ static func _one(mesh: Mesh, m: Material) -> Mesh:
 func _many(name_: String, mesh: Mesh, shadow: bool, color := false) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = color
+	mm.use_colors = true  # without them the browser's renderer loses the colors of the faces when there is custom data
 	mm.use_custom_data = not color
 	mm.mesh = mesh
-	mm.instance_count = ROOM * (4 if name_.begins_with("wheel") or name_ == "glare" else 1)
+	mm.instance_count = ROOM * (6 if name_ in ["glare", "under"] else 1)
 	mm.visible_instance_count = 0
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
@@ -163,9 +179,8 @@ func _add(name_: String, t: Transform3D, what := Color.BLACK) -> void:
 	if i >= mm.instance_count:
 		return
 	mm.set_instance_transform(i, t)
-	if mm.use_colors:
-		mm.set_instance_color(i, what)
-	else:
+	mm.set_instance_color(i, Color.WHITE if mm.use_custom_data else what)
+	if mm.use_custom_data:
 		mm.set_instance_custom_data(i, what)
 	_count[name_] = i + 1
 
@@ -256,47 +271,120 @@ func sync(dt: float) -> void:
 	var w: World = game.world
 	if set_up != w.area:
 		_stage(w)
+		_known = -1
 	visible = Cars.has(w.area)
-	at.clear()
 	if not visible:
+		at.clear()
 		return
 	var a: Border.Area = game.sim.areas[w.area]
 	_barriers(w, a, dt)
-	_count.clear()
-	var cam: Vector3 = game.cam.position
+	var cars: Array[Cars.Car] = a.cars + parked
 	var on := clampf(maxf(w.dark * 1.6, w.gloom * 1.3) - 0.25, 0.0, 1.0)
+	var new_ := cars.size() != _known or absf(on - _on) > 0.02 or (on != _on and on in [0.0, 1.0])
+	_known = cars.size()
+	if new_:
+		_on = on
+	for c in cars:
+		new_ = _move(w, c, dt) or new_
+	_sorted -= dt
+	if _sorted <= 0.0 or new_ and _sorted < 0.1:
+		_sorted = 0.25
+		new_ = _levels(cars) or new_
+	if new_:
+		_draw_all(w, cars)
+	if state.size() > cars.size() + 8:
+		var here := {}
+		for c in cars:
+			here[c.id] = true
+		for id: int in state.keys():
+			if not id in here:
+				state.erase(id)
+				at.erase(id)
+
+
+## One car a frame on. False when it looks the way it did.
+func _move(w: World, c: Cars.Car, dt: float) -> bool:
+	var st: Dictionary = state.get_or_add(c.id, {"window": 0.0, "door": 0.0, "dip": 0.0, "speed": c.speed, "level": 2, "calm": false, "brake": false})
+	var s: Dictionary = c.size()
+	var down := 1.0 if c.window > 0.0 or c.group != null and (c.phase == "lane" and c.plan == "" and c.nose().x < 1.2 or c.group.talking) else 0.0
+	var ajar := 1.0 if c.open > 0.0 else 0.0
+	var new_: bool = st.window != down or st.door != ajar or st.brake != c.brake
+	st.window = move_toward(st.window, down, dt * 0.55)
+	st.door = move_toward(st.door, ajar, dt * 1.3)
+	st.brake = c.brake
+	if st.calm and c.speed == 0.0 and c.axle == st.axle and c.dir == st.dir:
+		return new_
+	var q := _lay(w, c)
+	st.ground = q[0]
+	st.roll = fmod(-q[1] / s.wheel, TAU)
+	st.turn = q[2]
+	if dt > 0.0:
+		var push_ := clampf((c.speed - st.speed) / dt, -6.0, 3.0)
+		st.speed = c.speed
+		st.dip = lerpf(st.dip, push_ * 0.0035, 1.0 - exp(-dt * 5.0))
+	st.axle = c.axle
+	st.dir = c.dir
+	st.calm = c.speed == 0.0 and absf(st.dip) < 0.0002 and (c.last.is_empty() or c.last[0] == c.axle)
+	if st.calm:
+		st.dip = 0.0
+	at[c.id] = q[0] * Transform3D(Basis(Vector3.RIGHT, st.dip), Vector3.ZERO)
+	return true
+
+
+## Which cars are close enough for an inside, and which so far that a few faces do.
+func _levels(cars: Array[Cars.Car]) -> bool:
+	var cam: Vector3 = game.cam.position
+	var zoom := 74.0 / maxf(game.cam.fov, 20.0) if game.mode == "ground" else 1.0
+	var full := 3 if World.simple() else 7
+	var order := []
+	for c in cars:
+		var st: Dictionary = state[c.id]
+		var d: float = at[c.id].origin.distance_to(cam) / zoom
+		if c.group and c.group.talking or st.door > 0.0:
+			d = 0.0
+		order.append([d - (1.5 if st.level == 0 else 0.0), c.id])  # what is near stays near a little longer
+	order.sort()
+	var new_ := false
+	for i in order.size():
+		var d: float = order[i][0]
+		var st: Dictionary = state[order[i][1]]
+		var level := 0 if i < full and d < FULL else (1 if d < MID * (0.7 if World.simple() else 1.0) + (3.0 if st.level == 1 else 0.0) else 2)
+		new_ = new_ or level != st.level
+		st.level = level
+		st.far = d
+	return new_
+
+
+func _draw_all(w: World, cars: Array[Cars.Car]) -> void:
+	drawn += 1
+	_count.clear()
 	_box = AABB(w.at(0, -18), Vector3.ZERO)
-	for c: Cars.Car in a.cars + parked:
-		var q := _lay(w, c)
-		var t: Transform3D = q[0]
+	var close := []  # only the two nearest cars light the ground
+	for c in cars:
+		close.append([state[c.id].get("far", 99.0), c.id])
+	close.sort()
+	close = close.slice(0, 2).map(func(q: Array) -> int: return q[1])
+	for c in cars:
+		var st: Dictionary = state[c.id]
+		var t: Transform3D = at[c.id]
 		var s: Dictionary = c.size()
 		_box = _box.expand(t.origin)
-		var st: Dictionary = state.get_or_add(c.id, {"window": 0.0, "dip": 0.0, "speed": c.speed, "seen": 0})
-		st.seen = Engine.get_process_frames()
-		if dt > 0.0:
-			var push_ := clampf((c.speed - st.speed) / dt, -6.0, 3.0)
-			st.speed = c.speed
-			st.dip = lerpf(st.dip, push_ * 0.0035, 1.0 - exp(-dt * 5.0))
-		var ground := t
-		t.basis = t.basis * Basis(Vector3.RIGHT, st.dip)
-		at[c.id] = t
-		var look := Color(c.color, 1.0 if c.brake else 0.0, on, fmod(c.id * 0.37, 1.0))
-		if near(c):
+		var look := Color(c.color + 8 * posmod(c.id, 8), (2.0 if c.brake else 0.0) + _on, st.roll, st.turn)
+		if st.level == 0:
 			_add(c.kind + "_body", t, look)
 			_add(c.kind + "_glass", t)
-			var open := c.window > 0.0 or c.group != null and (c.phase == "lane" and c.plan == "" and c.nose().x < 1.2 or c.group.talking)
-			st.window = move_toward(st.window, 1.0 if open else 0.0, dt * 0.55)
-			if st.window < 0.99:
-				_add(c.kind + "_window", t * Transform3D(Basis(), Vector3(0.012 * st.window, -s.drop * st.window, 0)))
-			_wheels(s, ground, q[1], q[2], look)
+			var door := t * Transform3D(Basis(Vector3.UP, -1.15 * smoothstep(0.0, 1.0, st.door)), Vector3.ZERO).translated(Vector3(s.hinge[0], 0, -s.hinge[1])).translated_local(Vector3(-s.hinge[0], 0, s.hinge[1]))
+			_add(c.kind + "_door", door, look)
+			if st.window < 0.97:
+				_add(c.kind + "_pane", door * Transform3D(Basis(), Vector3(0.02 * st.window, -s.drop * st.window, 0)))
 		else:
-			_add(c.kind + "_far", t, look)
-		if t.origin.distance_to(cam) < 90.0:
-			_add("under", ground * Transform3D(Basis().scaled(Vector3(s.wide * 1.22, 1, s.len * 1.06)), Vector3(0, 0.035, 0)))
-		if on > 0.0:
-			_add("beam", ground * Transform3D(Basis(), Vector3(0, 0, -s.len / 2 - 0.1)), Color(1.0, 0.88, 0.66, 0.42 * on))
-		if on > 0.0 or c.brake:
-			_glare(c, t, cam, on)
+			_add(c.kind + ("_mid" if st.level == 1 else "_far"), t, look)
+		if st.level < 2:
+			_add("under", st.ground * Transform3D(Basis().scaled(Vector3(s.wide * 1.22, 1, s.len * 1.06)), Vector3(0, 0.035, 0)))
+		if _on > 0.0 and c.id in close:
+			_add("beam", st.ground * Transform3D(Basis(), Vector3(0, 0, -s.len / 2 - 0.1)), Color(1.0, 0.88, 0.66, 0.42 * _on))
+		if _on > 0.0 or c.brake:
+			_glare(c, t)
 	_box = _box.grow(20.0)
 	for name_: String in sets:
 		var n: MultiMeshInstance3D = sets[name_]
@@ -304,34 +392,18 @@ func sync(dt: float) -> void:
 		n.visible = i > 0
 		n.multimesh.visible_instance_count = i
 		n.custom_aabb = _box
-	for id: int in state.keys():
-		if state[id].seen < Engine.get_process_frames() - 600:
-			state.erase(id)
 
 
-func _wheels(s: Dictionary, ground: Transform3D, rolled: float, turn: float, look: Color) -> void:
-	var k: float = s.wheel / BASE[s.wheels]
-	for i in 4:
-		var left := i % 2 == 0
-		var spin := Basis(Vector3.RIGHT, fmod(-rolled / s.wheel, TAU))
-		if i < 2:
-			spin = Basis(Vector3.UP, turn) * spin
-		if left:
-			spin = spin * Basis(Vector3.UP, PI)
-		_add(s.wheels, ground * Transform3D(spin.scaled_local(Vector3(k, k, k)), Vector3(-s.track if left else s.track, s.wheel, -s.axles[i / 2])), look)
-
-
-func _glare(c: Cars.Car, t: Transform3D, cam: Vector3, on: float) -> void:
-	var fwd := -t.basis.z
+func _glare(c: Cars.Car, t: Transform3D) -> void:
 	for i in 2:
+		var power := _on if i == 0 else (0.30 * _on + (0.55 if c.brake else 0.0)) * lerpf(0.25, 1.0, _on)
+		if power < 0.02:
+			continue
 		var lamp: Vector3 = lamps[c.kind][i]
+		var size := 1.15 if i == 0 else 0.55
+		var turned := t.basis * (Basis(Vector3.UP, PI) if i == 0 else Basis())  # its z looks away from the car
 		for side: float in [-1.0, 1.0]:
-			var p := t * Vector3(lamp.x * side, lamp.y, lamp.z)
-			var facing := maxf(0.0, (cam - p).normalized().dot(fwd if i == 0 else -fwd))
-			var power := on * pow(facing, 3.0) if i == 0 else (0.30 * on + (0.55 if c.brake else 0.0)) * pow(facing, 1.2) * lerpf(0.25, 1.0, on)
-			if power > 0.02:
-				var size := 1.15 if i == 0 else 0.55
-				_add("glare", Transform3D(Basis().scaled(Vector3(size, size, size)), p), Color(1.0, 0.86, 0.62, power) if i == 0 else Color(1.0, 0.05, 0.02, power))
+			_add("glare", Transform3D(turned.scaled(Vector3(size, size, size)), t * Vector3(lamp.x * side, lamp.y, lamp.z)), Color(1.0, 0.86, 0.62, power) if i == 0 else Color(1.0, 0.05, 0.02, power))
 
 
 func _barriers(w: World, a: Border.Area, dt: float) -> void:
@@ -356,7 +428,13 @@ func _barriers(w: World, a: Border.Area, dt: float) -> void:
 ## what is "cars" and a kind or "all", and after that a color, for example "cars pickup 5".
 func stage(what: String, u: float, v: float) -> void:
 	parked.clear()
+	for p in _posed:
+		p.queue_free()
+	_posed.clear()
+	state.clear()
+	at.clear()
 	var word := what.split(" ")
+	u += 3.4 if "near" in word else 0.0
 	var kinds: Array = Cars.SIZE.keys() if word[1] == "all" else [word[1]]
 	for i in kinds.size():
 		var c := Cars.Car.new()
@@ -368,9 +446,11 @@ func stage(what: String, u: float, v: float) -> void:
 		c.phase = "bay"
 		c.turn = 0.35
 		c.window = 1.0
+		c.open = 1.0 if "open" in word else 0.0
 		parked.append(c)
 		var p := Person.new()
 		add_child(p)
+		_posed.append(p)
 		p.setup(["worker", "mother", "youth2", "worker2", "mother2", "elder"][i], i in [1, 4])
 		var at_ := c.place(-c.size().wide / 2 - 0.55, 0.9)
 		p.track(0.0, game.world.at(at_.x, at_.y), atan2(-c.dir.x, c.dir.y) - 0.5, 0.0, "")
@@ -378,10 +458,7 @@ func stage(what: String, u: float, v: float) -> void:
 
 # ---------------------------------------------------------------- people in cars, called from folk.gd
 func near(c: Cars.Car) -> bool:
-	if not c.id in at:
-		return false
-	var far := NEAR * (0.7 if World.simple() else 1.0) * (74.0 / maxf(game.cam.fov, 20.0) if game.mode == "ground" else 1.3)
-	return at[c.id].origin.distance_to(game.cam.position) < far
+	return c.id in at and c.id in state and state[c.id].level == 0
 
 
 ## Which seat: the driver, someone beside them, and children in the back.
