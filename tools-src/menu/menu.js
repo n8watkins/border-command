@@ -39,7 +39,8 @@
     tune();
   };
 
-  // The film and the music never hold up the game: they wait until all of it is here, or until the line proves fast.
+  // The film and the music never hold up the game. On a line that proves fast they come at once.
+  // Otherwise the music waits for the whole download, and the film until the game stands by: it rests while the game starts anyway.
   let clear;
   const room = new Promise((r) => (clear = r));
 
@@ -160,14 +161,9 @@
   $(".tips").innerHTML = HOWTO.tips.map((t) => `<li>${t}</li>`).join("");
 
   // ---- the film
-  const fill = () => {
-    if (calm || gone || film.src || navigator.connection?.saveData) return;
-    film.preload = "auto";
-    film.src = "menu/film.mp4";
-  };
   const roll = () => {
-    fill();
-    if (!film.src || gone) return;
+    if (calm || gone || navigator.connection?.saveData) return;
+    if (!film.src) film.src = "menu/film.mp4";
     film.play().catch(() => {});  // the still stays, which is fine
   };
   film.addEventListener("playing", () => film.classList.add("on"));
@@ -216,7 +212,6 @@
       clear();
       if (!test) {
         hold(true);
-        if (!wanted) fill();  // whoever has pressed start does not see it any more
         bed().catch(() => {});
       }
     } else if (!done && performance.now() - drawn > 100) {
