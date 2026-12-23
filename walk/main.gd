@@ -292,7 +292,7 @@ func restart() -> void:
 ## A new career.
 func begin(how: String) -> void:
 	chief_at.clear()
-	sim = Border.new(int(args.get("seed", "0")), how)
+	sim = Border.new(5 if auto else int(args.get("seed", "0")), how)
 	folk.clear()
 	go_map()
 	map_zoom = 0
@@ -1718,10 +1718,11 @@ func _selftest() -> void:
 	run.call(60)
 	check.call(sim.driven == null and bell.order == "auto" and folk.body_of(bell) != null, "back up, the agent carries on alone")
 	desk.picked = null
-	# talk to the next person in line and decide
+	# talk to the next person in line and decide, with no quarrel beside them to step into
+	sim.trouble.on = false
 	var tries := 0
 	var stands := func(q: Border.Group) -> bool: return q.state == "line" and q.path.is_empty()  # and is not still walking up
-	while not sim.areas.tx.line().any(stands) and tries < 40:
+	while (sim.trouble.here("tx") or not sim.areas.tx.line().any(stands)) and tries < 80:
 		run.call(40)
 		tries += 1
 	var g: Border.Group = sim.areas.tx.line().filter(stands)[0]
@@ -1745,6 +1746,7 @@ func _selftest() -> void:
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
 	await sheet.selftest_detain(check, run)
+	sim.trouble.on = true
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()

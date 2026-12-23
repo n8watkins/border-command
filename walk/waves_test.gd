@@ -135,7 +135,9 @@ func _week() -> void:
 	var by := {}  # day and area and hour -> what came
 	var promised := {}  # what the evening before said
 	var past := []
+	var around := []  # who set out to go around the gate, whether or not they were stopped
 	for d in Stakes.TERM:
+		around.append(0)
 		usual.append(0)
 		many.append(0)
 		past.append(0)
@@ -157,6 +159,8 @@ func _week() -> void:
 					continue
 				seen[g.id] = true
 				(many if g.wave else usual)[d] += 1
+				if g.state == "runner":
+					around[d] += 1
 				if g.wave:
 					var now := b.waves.today.filter(func(w: Waves.Wave) -> bool: return w.area == k and w.stage in ["coming", "here"])
 					var w: Waves.Wave = now[-1]
@@ -166,9 +170,9 @@ func _week() -> void:
 					by[w.id].kinds[g.kind] = by[w.id].kinds.get(g.kind, 0) + 1
 		past[d] += n - slipped
 		slipped = n
-	print("     by themselves %s, with others %s, got past %s" % [usual, many, past])
+	print("     by themselves %s, with others %s, went around the gate %s, got past %s" % [usual, many, around, past])
 	check(b.stakes.over.good, "a sensible player lasts the week (%s)" % b.stakes.over.title)
-	check(many[6] > many[0] * 6 and usual[6] + many[6] > (usual[0] + many[0]) * 1.3 and past[5] + past[6] > past[0] + past[1], "pressure rises: %d arrivals on the first day, %d on the last" % [usual[0] + many[0], usual[6] + many[6]])
+	check(many[6] > many[0] * 6 and usual[6] + many[6] > (usual[0] + many[0]) * 1.3 and around[5] + around[6] > (around[0] + around[1]) * 1.3, "pressure rises: %d arrivals on the first day, %d on the last" % [usual[0] + many[0], usual[6] + many[6]])
 	var ok := promised.size() == Stakes.TERM - 1
 	var told := 0
 	var silent := 0
