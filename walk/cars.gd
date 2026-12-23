@@ -832,6 +832,23 @@ static func walk(a: Border.Area, from: Vector2, go: Vector2, to: Vector2) -> Vec
 	return from + go
 
 
+## Somewhere to stand: this place, or the nearest side of the car that is on it.
+static func reach(a: Border.Area, at: Vector2) -> Vector2:
+	if not has(a.key) or at.y > -8.0:
+		return at
+	for q: Array in solids(a, 0.32):
+		if _inside(q, at):
+			var x: Vector2 = q[1]
+			var y := x.orthogonal()
+			var p := Vector2((at - q[0]).dot(x), (at - q[0]).dot(y))
+			if q[2].x - absf(p.x) < q[2].y - absf(p.y):
+				p.x = q[2].x * (signf(p.x) if p.x else 1.0)
+			else:
+				p.y = q[2].y * (signf(p.y) if p.y else 1.0)
+			return q[0] + x * p.x + y * p.y
+	return at
+
+
 static func _inside(q: Array, at: Vector2) -> bool:
 	var d: Vector2 = at - q[0]
 	return absf(d.dot(q[1])) < q[2].x - 0.01 and absf(d.dot(q[1].orthogonal())) < q[2].y - 0.01

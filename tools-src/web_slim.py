@@ -20,6 +20,8 @@ def limit(name):
         return 2048 if name == "sky.hdr" else 0
     if name.startswith(("dirt", "gravel")):
         return 512 if "_arm" in name else 1024
+    if name.startswith("car_"):
+        return 2048 if "parts" in name else 1024  # number plates and tires, right in front of you
     if name.startswith(("rocky", "rust")):
         return 512
     return 0

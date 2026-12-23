@@ -521,7 +521,7 @@ func push(p: Vector2) -> Vector2:
 func way_out(v: float) -> Vector2:
 	if absf(v) < 4.3:
 		return Vector2(-4.25, 4.25) if game.world.leaf_at > 0.9 else Vector2.ZERO
-	if visible:
+	if Cars.has(game.world.area):
 		for i in 2:
 			var g: Vector2 = Cars.AT[game.world.area].gate[i]
 			if v > g.x and v < g.y and (game.sim.cars.gates[game.world.area] if i == 0 else out_gate) > 0.9:

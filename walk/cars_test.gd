@@ -389,6 +389,18 @@ func _on_foot() -> void:
 	until(b, 60, func() -> bool: return g.state == "check")
 	b.cars.abandon(g)
 	check(g.car == null and not g.seated and g.lane == -1, "without the car there is no lane either")
+	# an agent gets to whoever is detained, wherever in the queue their car stands
+	for n in 6:
+		b = empty(40 + n)
+		b.cars.fill(b, b.areas.tx, 8)
+		for q in b.areas.tx.agents:
+			q.order = "auto"
+		b.player_area = "tx"
+		var who: Border.Group = b.areas.tx.cars[n].group
+		b.player = Cars.beside(who)
+		check(b.trouble.arrest(b, "tx", who, null, "refused_order") == "", "at place %d you can detain them" % n)
+		var h := b.trouble.jail.find(who)
+		check(until(b, 100, func() -> bool: return h.stage == "in"), "from place %d an agent takes them to a cell" % n)
 
 
 ## Whole days with everything that can happen, by day and by night.

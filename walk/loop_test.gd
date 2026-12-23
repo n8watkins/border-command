@@ -352,6 +352,8 @@ func _repeats() -> void:
 	check(again == Newsroom.FRESH.slipped and b.newsroom.more["txslipped"] == again, "the same question comes back only after %d more got past" % again)
 	b = untroubled(53)
 	b.set_open("ca", false)
+	b.areas.tx.press_wait = 999.0  # nothing from elsewhere first
+	b.areas.fl.press_wait = 999.0
 	run(b, 65)
 	check(b.areas.ca.story == "closed", "a shut gate brings the news")
 	b.answer("ca", "stand")

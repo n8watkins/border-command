@@ -1153,7 +1153,19 @@ func _trace() -> void:
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
 		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
-		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": can_use() if mode == "ground" else "", "talk": talk_with != null}))
+		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": can_use() if mode == "ground" else "", "talk": talk_with != null, "cars": _trace_cars()}))
+
+
+## Where the doors are that you can walk up to: of the patrol car, and of whoever waits at a booth.
+func _trace_cars() -> Dictionary:
+	if not Cars.has(here):
+		return {}
+	var c := sim.patrol.of(here).car
+	var at := []
+	for g in sim.areas[here].groups:
+		if g.car and g.seated and g.state in ["line", "check"] and g.car.nose().x < 1.0:
+			at.append([snappedf(g.car.door().x, 0.1), snappedf(g.car.door().y, 0.1)])
+	return {"on": drive.on, "speed": snappedf(c.speed, 0.1), "at": [snappedf(c.mid().x, 0.1), snappedf(c.mid().y, 0.1)], "door": [snappedf(c.door().x, 0.1), snappedf(c.door().y, 0.1)], "windows": at, "waiting": Cars.words(sim.areas[here])}
 
 
 func _overhead(dt: float) -> void:

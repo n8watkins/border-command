@@ -812,7 +812,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			face = q.face
 			fast = q.fast
 			busy = q.busy
-	to = patrol.agent(self, a, g, to, dt)
+	to = patrol.agent(self, a, g, Cars.reach(a, to), dt)
 	if to == Vector2.INF:  # at the wheel
 		return
 	var last := to
