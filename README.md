@@ -119,6 +119,7 @@ Each day ends with a report on what happened in every area and what your decisio
 `Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.
 `weather.gd` decides the weather and what it does, with dice of its own, and `skies.gd` draws it and plays its sounds.
+`steps.gd` sounds your boots and those of people near you, by the ground under them; `BOOTS` there picks your pair.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 In Texas about eight in ten groups come by car.
@@ -138,7 +139,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 |---|---|
 | `world.py` | Ground heights, plant positions and fence line, once per area (`ca`, `tx`, `fl`) |
 | `build_site.py` (Blender) | Gatehouse, gate, tent, water stand, palms, ferry, harbor and the two extra skies |
-| `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds but the weather |
+| `surfaces.py` | Boot print, tire tread and cactus textures, and the sounds that are neither weather nor boots |
+| `steps.py` | The boot sounds, scuffs and gear: cut and leveled from public domain field recordings |
 | `weather_sounds.py` | Rain, wind and thunder |
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
@@ -181,4 +183,5 @@ The people and their movements are from the [Microsoft Rocketbox](https://github
 The cars are based on "[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5)" by [Comrade1280](https://sketchfab.com/comrade1280), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) (license checked 2026-12-23, file from the public Objaverse dataset).
 Changes made: paint of any color with new materials and reflections, a driver's door that opens, a new cabin with seats, dashboard and steering wheel, new lamps, made-up license plates, cargo, dust and wear, and simpler versions for farther away.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
+The boots, scuffs and gear are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md`.
 Everything else was made for this project, the sounds of rain, wind and thunder too: they are made with code.
