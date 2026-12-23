@@ -507,9 +507,9 @@ func chief_name(k: String) -> String:
 	return String(CHIEF[k]).capitalize()
 
 
-## Where this area's chief is, or beside the gate at the start of the day.
+## Where this area's chief is, or behind the booths at the start of the day, with the whole gate in view and room to walk.
 func chief_spot() -> Vector2:
-	return chief_at.get(here, Vector2(-4.4, 5.0))
+	return chief_at.get(here, Vector2(-9.5, 0.5))
 
 
 ## From above you see the chief standing where you left them.
