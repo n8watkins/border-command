@@ -9,6 +9,7 @@ static var _mats := {}
 var who := ""
 var woman := false
 var tag: RefCounted  # who this is in the border
+var look := ""  # the part they play: mother, child and so on
 var part := 0  # and which of the people in that group
 var fresh := true  # just appeared, so do not glide in from somewhere else
 var anim: AnimationPlayer

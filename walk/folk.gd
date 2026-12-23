@@ -7,7 +7,6 @@ var people := {}  # key -> Person
 var spare := {}  # look -> bodies nobody is using
 const BODIES := {"mother": ["mother", "mother2", "mother3"], "child": ["child", "child2", "child3"], "youth": ["youth", "youth2", "youth3"],
 	"elder": ["elder", "elder2", "elder3"], "worker": ["worker", "worker2", "worker3"]}  # the same part, different people
-const BESIDE := [Vector2.ZERO, Vector2(0.75, -0.15)]  # second person of a group: right of, ahead of the first
 
 
 func build(g: Node3D) -> void:
@@ -91,16 +90,23 @@ func sync(dt: float) -> void:
 		for i in g.looks.size():
 			var key := "g%d_%d" % [g.id, i]
 			seen[key] = true
+			if key in people and people[key].look != g.looks[i]:  # someone else of the group has taken this place
+				_give(key)
 			var p: Person = people[key] if key in people else _take(key, body(g, i))
+			p.look = g.looks[i]
 			p.tag = g
 			p.part = i
-			var off: Vector2 = BESIDE[i]
-			if g.kind == "press" and i == 1:
-				off = Vector2(1.0, 0.4)
-			var at := g.pos + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
+			var at := Border.beside(g, i)
 			var stand := ""
 			var face := fwd
+			if g.talking and you != Vector3.INF:  # each of them turns to you, where they stand
+				face = (game.sim.player - at).normalized()
 			var speed := g.speed
+			if g.story and g.story.away.has(i):  # a child a few steps aside
+				var step: Dictionary = g.story.away[i]
+				at = step.at
+				face = step.get("way", fwd)
+				speed = step.get("speed", 0.0)
 			if g.state == "trouble":
 				var q: Array = game.scenes.pose(g, i, at, fwd)
 				at = q[0]
@@ -155,6 +161,10 @@ func aimed(far: float) -> Person:
 				best = p
 				top = f
 	return best
+
+
+func person(g: Border.Group, i: int) -> Person:
+	return people.get("g%d_%d" % [g.id, i])
 
 
 func body_of(tag: RefCounted) -> Person:

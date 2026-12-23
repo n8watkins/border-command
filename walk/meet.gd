@@ -4,8 +4,10 @@ extends Node3D
 ## Everything asks at() who that is, so the person who lights up is always the one E acts on.
 
 const FAR := 3.4  # how close you have to be to talk
+const SHOUT := 14.0  # and for someone who runs to hear you
 ## What someone is called before you know more: by the part they play in folk.gd.
 const CALL := {"mother": "Woman", "child": "Child", "youth": "Young man", "elder": "Older man", "worker": "Man", "reporter": "Reporter", "camera": "Camera operator"}
+const TALK := ["line", "check", "coming", "down", "caught", "tent", "leaving", "ashore"]
 const DOES := {"coming": "on the way", "line": "waiting", "check": "at the desk", "tent": "waiting in the tent", "leaving": "on the way out", "runner": "running",
 	"caught": "going back to the gate", "down": "collapsed", "asking": "from the news", "custody": "in handcuffs", "ashore": "from the boat", "swim": "in the water",
 	"towed": "on your line", "minded": "waiting for the care worker"}
@@ -45,8 +47,13 @@ func at() -> Dictionary:
 	if game.mode != "ground" or game.scenes.menu or game.scenes.cells.menu:
 		return out
 	var p: Person = game.folk.aimed(FAR)
+	if game.talk_with:  # someone else of the same group can join in
+		if game.talk_with.kind != "press" and p and p.tag == game.talk_with and p.part != game.talk_who:
+			return {"p": p, "do": "Talk to " + Chat.pronoun(p.look), "kind": "switch"}
+		out.p = game.folk.person(game.talk_with, game.talk_who)
+		return out
 	var s: Array = game.scenes.aimed()
-	if s and (not p or p.tag in s[0].who):
+	if s and (not p or p.tag is Border.Group and p.tag in s[0].who):
 		return {"p": s[2], "do": "Decide about them" if s[0].stage == "held" else "Step in", "kind": "scene"}
 	if not p or _state(p) == "custody":
 		var cells: String = game.scenes.cells.prompt()
@@ -55,8 +62,9 @@ func at() -> Dictionary:
 	var sea: Array = game.shore.at_hand(p)
 	if sea[1]:
 		return {"p": sea[0], "do": sea[1], "kind": "shore"}
-	if not p:
-		return out
+	if not p:  # someone running is worth a shout from farther away
+		p = game.folk.aimed(SHOUT)
+		return {"p": p, "do": "Shout: stop", "kind": "shout"} if p and _state(p) == "runner" else out
 	out.p = p
 	if p.mouth.playing:
 		return out
@@ -66,13 +74,13 @@ func at() -> Dictionary:
 		return out
 	var g: Border.Group = p.tag
 	if g.state == "runner":
-		out.do = "Stop them" if game.sim.driven else ""
+		out.do = "Stop them"
 		out.kind = "runner"
 	elif g.kind == "press":
 		out.do = "Answer the news" if g.state == "asking" and g.path.is_empty() else ""
 		out.kind = "press"
-	elif g.state in ["line", "check", "coming", "down"]:
-		out.do = "Talk to them"
+	elif g.state in TALK:
+		out.do = "Talk to " + Chat.pronoun(p.look)
 		out.kind = "talk"
 	return out
 
@@ -89,7 +97,10 @@ func called(p: Person) -> String:
 	var g: Border.Group = p.tag
 	var look: String = g.looks[p.part] if p.part < g.looks.size() else p.who
 	var who: String = "Care worker" if g.kind == "care" and look == "mother" or g.state == "carer" else CALL.get(look, "Someone")
-	if look != "child" and p.part == 0 and g.file and g.file.shown:
+	var known: String = game.sim.stories.known(g, p.part)
+	if known:
+		return known
+	if p.part == 0 and g.file and g.file.shown:
 		return "%s, %d" % ["Mother" if g.kind == "family" else g.file.card.name, g.file.say.age]
 	return who + (", " + DOES[g.state] if g.state in DOES else "")
 
@@ -114,15 +125,13 @@ func tick(dt: float) -> void:
 		return
 	now = at()
 	var p: Person = now.p if game.fly >= 1.0 and not game.wheel and not game.sheet.visible else null
-	if game.talk_with and not p:
-		p = game.folk.body_of(game.talk_with)
 	_light(p)
 	if lit and _much < 1.0:
 		_much = move_toward(_much, 1.0, dt * 7.0)
 		for m: ShaderMaterial in [rim, glow]:
 			m.set_shader_parameter("much", _much)
 			m.set_shader_parameter("light", lerpf(1.25, 0.95 if m == rim else 0.35, game.world.dark))
-	_name.visible = p != null and not game.talk_with and not game.hud.menu_open
+	_name.visible = p != null and (not game.talk_with or now.kind == "switch") and not game.hud.menu_open
 	if _name.visible:
 		var text := called(p)
 		if text != _name.text:
@@ -203,3 +212,72 @@ func selftest(check: Callable, run: Callable) -> void:
 	tick(0.1)
 	check.call(lit == a and "Agent" in _name.text, "the same for an agent (%s)" % _name.text)
 	game.sim.trouble.on = true
+
+
+## Every person by themselves, and everyone you talk to stops.
+func selftest_each(check: Callable, run: Callable) -> void:
+	var b: Border = game.sim
+	b.trouble.on = false
+	var three := in_line(func(g: Border.Group) -> bool: return g.looks.size() == 3 and g.wet == null, run)
+	check.call(three != null, "some families have their father with them")
+	if not three:
+		return
+	three.thirst = 0.3
+	for i: int in [0, 2, 1]:
+		var p: Person = game.folk.person(three, i)
+		if game.talk_with == null:
+			stand_by(p, 1.7)
+		look_to(p)
+		check.call(at().p == p and at().do == "Talk to " + ["her", "the child", "him"][i], "you can turn to each of three (%s)" % at().do)
+		game._key(KEY_E, true)
+		check.call(game.talk_with == three and game.talk_who == i, "and talk to that one")
+		if i != 1:
+			game._key(KEY_6, true)
+		game._key(KEY_1, true)
+		game._key(KEY_4 if i != 1 else KEY_3, true)
+		run.call(60)
+		tick(0.2)
+		var s: Stories.Soul = three.story.souls[i]
+		check.call(s.told.size() == 2 and lit == p, "who answers for themselves (%s: %s)" % [three.looks[i], s.says["with"]])
+		check.call(three.speed == 0.0 and three.talking, "and they stay with you")
+	check.call("Father:" in game.hud.talk_fact.text and "Child:" in game.hud.talk_fact.text, "what each said stands side by side")
+	check.call(called(game.folk.person(three, 1)) == three.story.souls[1].name, "and you know the child's name (%s)" % called(game.folk.person(three, 1)))
+	check.call(not game.hud.talk_rows.get_children().any(func(n: Node) -> bool: return "papers" in (n.get_child(1) as Label).text), "papers stay with the adult")
+	# a few steps aside
+	game.chat.turn_to(0)
+	var kid: Person = game.folk.person(three, 1)
+	var was := kid.position
+	game._key(KEY_7, true)
+	run.call(140)
+	check.call(kid.position.distance_to(was) > 1.6 and b.stories.apart(three, 1), "with the parent's word the child comes a few steps aside (%.1f m)" % kid.position.distance_to(was))
+	game.end_talk()
+	check.call(game.talk_with == null and not three.talking, "you say goodbye")
+	run.call(120)
+	check.call(not three.story_away(), "and the child is back at their hand")
+	# stop whoever is on their way
+	var g := in_line(func(q: Border.Group) -> bool: return q.looks.size() == 1, run)
+	b._settle(b.areas[game.here], g, "in", false)
+	run.call(40)
+	stand_by(game.folk.person(g, 0), 1.6)
+	check.call(at().kind == "talk", "you can stop someone who is leaving (%s)" % at().do)
+	game._key(KEY_E, true)
+	var here := g.pos
+	run.call(100)
+	check.call(g.pos.distance_to(here) < 0.1 and g.heading.dot((b.player - g.pos).normalized()) > 0.95, "they stand still and look at you")
+	game.end_talk()
+	run.call(60)
+	check.call(g.pos.distance_to(here) > 0.8, "and go on when you are done")
+	# and someone who runs
+	var r := in_line(func(q: Border.Group) -> bool: return q.looks.size() == 1 and q != g, run)
+	r.state = "runner"
+	r.path = [Vector2(-7, -40)] as Array[Vector2]
+	r.pos = Vector2(-6, -10)
+	run.call(1)
+	stand_by(game.folk.person(r, 0), 8.0)
+	check.call(at().kind == "shout", "a runner you can only shout at (%s)" % at().do)
+	var tries := 0
+	while r.state == "runner" and tries < 9:
+		tries += 1
+		b.shout_stop(game.here, r)
+	check.call(r.state == "caught", "and after %d times they stop" % tries)
+	b.trouble.on = true

@@ -77,6 +77,7 @@ class Agent:
 	var busy := ""  # what the body is doing while standing: check, help, look, or what trouble.gd says
 	var floored := 0.0  # seconds until they are back on their feet
 	var hired := false  # you pay them on top of the regular crew
+	var talking := false  # to you, so they stand still and look at you
 
 
 class Group:
@@ -103,6 +104,13 @@ class Group:
 	var wet: Sea.Wet  # set when they came by sea
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
+	var story: Stories.Story  # who each of them is, once you talked to them; see stories.gd
+	var shouted := 0  # how often you told them to stop
+	var form := Vector2.ZERO  # which way they were standing when you began to talk, so nobody is swung around
+
+	## Is one of them a few steps aside with you?
+	func story_away() -> bool:
+		return story != null and not story.away.is_empty()
 
 
 class Area:
@@ -156,12 +164,17 @@ var weather: Weather
 var _said := {}  # area -> the weather last told
 var checks: Papers
 var newsroom := Newsroom.new()
+var stories: Stories
+var _own := RandomNumberGenerator.new()  # for what you do in person, so that nobody else's luck changes
 
 signal happened(area: String, what: String, who: RefCounted)
 
 
 func _init(seed_ := 0) -> void:
 	weather = Weather.new(seed_)
+	stories = Stories.new(seed_)
+	if seed_:
+		_own.seed = seed_ * 31
 	for k in AREAS:
 		var a := Area.new()
 		a.key = k
@@ -276,13 +289,23 @@ func undrive() -> void:
 	driven = null
 
 
-## Whoever goes around the fence is brought to the gate.
+## Whoever goes around the fence is brought to the gate. by is null when you did it yourself.
 func catch_(a: Area, r: Group, by: Agent) -> void:
 	r.state = "caught"
 	a.count.caught += 1
 	_send(r, [Vector2(3, 4)] if r.pos.x > 0 else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
-	_note(a.key, "%s stopped someone %s and is bringing them to the gate." % [by.name, "off a boat" if r.wet else "at the fence"], 1)
+	_note(a.key, "%s stopped someone %s and is bringing them to the gate." % [by.name if by else "You", "off a boat" if r.wet else "at the fence"], 1)
 	happened.emit(a.key, "caught", by)
+
+
+## You shout at someone who runs. Most listen sooner or later; nobody has to. True when they stop.
+func shout_stop(area: String, r: Group) -> bool:
+	var c: float = 0.5 + 0.2 * r.shouted
+	r.shouted += 1
+	if r.state != "runner" or _own.randf() > c:
+		return false
+	catch_(areas[area], r, null)
+	return true
 
 
 func set_open(area: String, on: bool) -> void:
@@ -397,6 +420,8 @@ func _step(dt: float) -> void:
 			_assign(a)
 		for g in a.agents:
 			_agent(a, g, dt)
+	if stories.walking:
+		stories.step(dt, beside)
 	stakes.step(self, dt)
 	works.step(self, dt)
 	trouble.step(self, dt)
@@ -422,6 +447,7 @@ func _arrive(a: Area) -> void:
 	g.place = _id
 	g.kind = KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
+	stories.company(g)
 	g.tale = a.rng.randi() % 2
 	g.skin = a.skins.get(g.looks[0], 0)
 	a.skins[g.looks[0]] = g.skin + 1
@@ -443,6 +469,16 @@ func _arrive(a: Area) -> void:
 	else:
 		_send(g, [Vector2(31, 0), Vector2(22, 0)])
 	a.groups.append(g)
+
+
+## Where each person of a group stands: the first in the middle, the child at their hand, a father on the other side.
+const BESIDE := [Vector2.ZERO, Vector2(0.75, -0.15), Vector2(-0.78, -0.1)]
+
+
+static func beside(g: Group, i: int) -> Vector2:
+	var fwd := g.form if g.form != Vector2.ZERO else (g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0))
+	var off: Vector2 = Vector2(1.0, 0.4) if g.kind == "press" and i == 1 else BESIDE[i]
+	return g.pos + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
 
 
 ## Everyone in line has a place in it, and moves up when it gets shorter.
@@ -530,7 +566,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 						return
 					_settle(a, g, "process" if v == "detain" else v, false)
 		"tent":
-			if g.path.is_empty():
+			if g.path.is_empty() and not g.talking:
 				g.t += dt
 				if g.t > (sea.tent_time(g) if g.wet else 70.0) and not (g.wet and sea.checked(self, a, g)):
 					g.state = "leaving"
@@ -538,7 +574,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 						stakes.released(a.key, Stakes.SEA_SHARE if g.wet else 1.0)
 					_send(g, [Vector2(-9.5, 20), Vector2(-9.5, 70)] if g.honest else [Vector2(-3, 0), Vector2(3, -3), Vector2(30, -1), COME[a.key]])
 		"leaving":
-			if g.path.is_empty():
+			if g.path.is_empty() and not g.talking:
 				a.groups.erase(g)
 		"runner":
 			if g.path.is_empty():
@@ -708,6 +744,11 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 		g.floored -= dt
 		g.speed = 0
 		return
+	if g.talking:
+		g.speed = 0
+		if player.distance_to(g.pos) > 0.3:
+			g.heading = (player - g.pos).normalized()
+		return
 	var to := g.pos
 	var fast := false
 	var face := Vector2(1, 0)
@@ -851,10 +892,16 @@ func _walk(g: Group, dt: float, top: float) -> void:
 				if areas[k].press == g:
 					answer(k, "none")
 		return
+	if not g.talking:
+		g.form = Vector2.ZERO
+	elif g.form == Vector2.ZERO:
+		g.form = g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
 	if g.path.is_empty() or g.talking:
 		g.speed = 0
-		if g.state in ["line", "check", "down"]:
-			g.heading = Vector2(-1, 0) if not g.talking or player.distance_to(g.pos) < 0.3 else (player - g.pos).normalized()
+		if g.talking and player.distance_to(g.pos) > 0.3:  # whatever they were doing, now they look at you
+			g.heading = (player - g.pos).normalized()
+		elif g.state in ["line", "check", "down"]:
+			g.heading = Vector2(-1, 0)
 		return
 	var d := g.path[0] - g.pos
 	g.speed = move_toward(g.speed, top, dt * 3)

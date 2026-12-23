@@ -484,7 +484,7 @@ func tick(dt: float) -> void:
 	wheel.visible = game.wheel
 	if game.wheel:
 		wheel.queue_redraw()
-	var say_: String = game.meet.now.do if game.mode == "ground" and not game.wheel and not game.talk_with else ""
+	var say_: String = game.meet.now.do if game.mode == "ground" and not game.wheel and (not game.talk_with or game.meet.now.kind == "switch") else ""
 	var loose: bool = game.mode == "ground" and not game.auto and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 	if loose:  # a browser lets go of the mouse on Escape and when you switch windows
 		say_ = "Click to look around"

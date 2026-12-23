@@ -58,8 +58,9 @@ var wheel_pick := Vector2.ZERO
 var wheel_who: Border.Agent
 var wheel_at := Vector2.ZERO
 var talk_with: Border.Group
-var talk_gave := false
-var chat := {"ortiz": 0, "bell": 0}
+var talk_who := 0  # which of them
+var chat := Chat.new(self)
+var small_talk := {"ortiz": 0, "bell": 0}
 var ok_n := 0
 var later: Array[Dictionary] = []
 
@@ -723,32 +724,31 @@ func use() -> void:
 	var p: Person = to.p
 	if p.tag is Border.Agent:
 		var w := "bell" if p.woman else "ortiz"
-		chat[w] = chat[w] % 3 + 1
+		small_talk[w] = small_talk[w] % 3 + 1
 		you.do("right", "palm", 1.4)
-		speak_as(p, "%s_chat_%d" % [w, chat[w]])
+		var a: Border.Agent = p.tag
+		a.talking = true
+		after(speak_as(p, "%s_chat_%d" % [w, small_talk[w]]) + 0.5, func() -> void: a.talking = false)
 		return
 	if p.tag.state == "runner":
 		you.do("right", "halt", 1.6)
-		sim.catch_(sim.areas[here], p.tag, sim.driven)
+		if to.kind == "shout":
+			chat.you("Stop! Stay where you are!")
+			sim.shout_stop(here, p.tag)
+		else:
+			sim.catch_(sim.areas[here], p.tag, sim.driven)
+		return
+	if p.tag.kind != "press":
+		chat.start(p)
 		return
 	talk_with = p.tag
-	talk_gave = false
-	if talk_with.kind == "press":
-		var a: Border.Area = sim.areas[here]
-		if "ask_" + a.story in lines:
-			speak_as(folk.body_of(talk_with), "ask_" + a.story)
-		else:
-			hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
-		hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
-		return
-	talk_with.talking = true
-	you.do("right", "palm", 1.6)
-	var g := talk_with
-	sheet.prepare(g)
-	after(shout("you_hello") + 0.15, func() -> void:
-		if talk_with == g and not sheet.answering():
-			_reply(_tale(g)))
-	_choices()
+	talk_who = p.part
+	var a: Border.Area = sim.areas[here]
+	if "ask_" + a.story in lines:
+		speak_as(folk.body_of(talk_with), "ask_" + a.story)
+	else:
+		hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
+	hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
 
 
 func _tale(g: Border.Group) -> String:
@@ -756,32 +756,8 @@ func _tale(g: Border.Group) -> String:
 	return k if k in lines else "%s_%s_0" % [g.kind, g.looks[0]]
 
 
-func _reply(key: String) -> void:
-	var p := folk.body_of(talk_with)
-	if p and key in lines:
-		speak_as(p, key)
-	elif p:  # someone who came by sea, and has no recording
-		shore.reply(talk_with)
-
-
 func _choices() -> void:
-	var g := talk_with
-	var fact: String = {"family": "A family", "asylum": "Asking for asylum", "worker": "Here for work", "visitor": "Visiting"}[g.kind]
-	fact += ". Your rule: %s." % Border.VERDICT_NAMES[sim.rules[g.kind]].to_lower()
-	if Papers.by_boat(g):
-		fact += "\nThey came by boat."
-		if g.wet.kin:
-			fact += shore.told(g)
-	elif g.asked:
-		fact += "\n" + sheet.seen(g)
-	if g.thirst > 0.55:
-		fact += "\nLooks dehydrated."
-	var list := [["1", "Let them in"], ["2", "Send to processing"], ["3", "Turn them back"]]
-	if sim.checks.of(sim, g) and g.state != "down":
-		list.append(["4", "Look at the papers again" if g.asked else "Show me your papers"])
-	if g.thirst > 0.25 and not talk_gave:
-		list.append(["5", "Give them water"])
-	hud.choices(fact, list + [["E", "Leave it to your agents"]])
+	chat.show()
 
 
 func choose(n: int) -> void:
@@ -805,38 +781,28 @@ func choose(n: int) -> void:
 				speak_as(p, "ask_none" if c == "none" else "ask_more")
 			sim.answer(area, c))
 		return
-	match n:
-		1, 2, 3:
-			var v: String = Border.VERDICTS[n - 1]
-			var p := folk.body_of(g)
-			if p:
-				p.mouth.stop()
-			you.do("right", ["beckon", "point", "halt"][n - 1], 2.2)
-			talk_with = null
-			hud.choices("", [])
-			var area := here
-			after(shout("you_" + v) + 0.1, func() -> void:
-				if p and p.tag == g:
-					speak_as(p, "%s_%s" % [g.looks[0], v])
-				sim.decide(area, g, v))
-		4:
-			if not g.asked:
-				shout("you_ask")
-			sheet.open(g)
-		5:
-			if g.thirst > 0.25 and not talk_gave:
-				talk_gave = true
-				g.thirst = 0
-				g.helped = true
-				sim.areas[here].count.helped += 1
-				sim._feel(0.8, 0)
-				you.do("right", "palm", 2.2)
-				shout("you_water")
-				_choices()
+	chat.choose(n)
+
+
+## You decide about whoever you are talking to.
+func _verdict(g: Border.Group, v: String) -> void:
+	var p := folk.body_of(g)
+	if p:
+		p.mouth.stop()
+	you.do("right", {"in": "beckon", "process": "point", "back": "halt"}[v], 2.2)
+	chat.stop()
+	talk_with = null
+	hud.choices("", [])
+	var area := here
+	after(shout("you_" + v) + 0.1, func() -> void:
+		if p and p.tag == g and "%s_%s" % [g.looks[0], v] in lines:
+			speak_as(p, "%s_%s" % [g.looks[0], v])
+		sim.decide(area, g, v))
 
 
 func end_talk() -> void:
 	sheet.close()
+	chat.stop()
 	if talk_with:
 		talk_with.talking = false
 		talk_with = null
@@ -951,7 +917,9 @@ func _key(k: int, down: bool) -> void:
 				gate(not sim.areas[here].open)
 		KEY_E:
 			if mode == "ground":
-				if talk_with:
+				if talk_with and meet.at().kind == "switch":
+					chat.turn_to(meet.at().p.part)
+				elif talk_with:
 					end_talk()
 				else:
 					use()
@@ -966,7 +934,7 @@ func _key(k: int, down: bool) -> void:
 			desk.shop.toggle()
 		KEY_J:
 			scenes.cells.open = mode == "area" and not scenes.cells.open
-		KEY_6, KEY_7, KEY_8:
+		KEY_6, KEY_7, KEY_8, KEY_9:
 			if mode == "ground":
 				choose(n)
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
@@ -1071,7 +1039,7 @@ func _process(dt: float) -> void:
 			_camera(real)
 			scenes.shake(cam)
 			you.tick(real, 0.0)
-			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
+			if talk_with and (not talk_with in sim.areas[here].groups or folk.person(talk_with, talk_who) and folk.person(talk_with, talk_who).position.distance_to(pos) > 4.6 and folk.body_of(talk_with).position.distance_to(pos) > 4.6):
 				end_talk()
 		else:
 			_overhead(real)
@@ -1123,7 +1091,7 @@ func _trace() -> void:
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
 		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
-		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "talk": talk_with != null}))
+		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "talk": talk_with != null, "who": talk_who if talk_with else -1}))
 
 
 func _overhead(dt: float) -> void:
@@ -1613,6 +1581,7 @@ func _selftest() -> void:
 		await enter("tx")
 		run.call(40)
 		await meet.selftest(check, run)
+		await meet.selftest_each(check, run)
 		print("SELFTEST PEOPLE ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 		get_tree().quit(0 if bad.is_empty() else 1)
 		return
@@ -1710,7 +1679,7 @@ func _selftest() -> void:
 	look = Vector2(yaw, pitch)
 	look_v = Vector2.ZERO
 	run.call(1)
-	check.call(can_use() == "Talk to them", "you can talk to someone in line")
+	check.call(can_use().begins_with("Talk to "), "you can talk to someone in line")
 	use()
 	run.call(20)
 	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
@@ -1720,6 +1689,7 @@ func _selftest() -> void:
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
 	await sheet.selftest_detain(check, run)
 	await meet.selftest(check, run)
+	await meet.selftest_each(check, run)
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()

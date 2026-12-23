@@ -293,7 +293,7 @@ func pose(g: Border.Group, i: int, at: Vector2, fwd: Vector2) -> Array:
 	if not s:
 		return [at, fwd, g.speed, ""]
 	if Trouble.child(g):
-		return [s.kid, s.kid_way, s.kid_speed, ""] if i == 1 and s.kid != Vector2.INF else [g.pos, g.heading, g.speed, ""]
+		return [s.kid, s.kid_way, s.kid_speed, ""] if i == 1 and s.kid != Vector2.INF else [at, g.heading, g.speed, ""]
 	return [g.pos, fwd, g.speed, clip(act_of(s, g))]
 
 
