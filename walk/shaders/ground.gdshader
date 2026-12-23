@@ -14,6 +14,8 @@ uniform float gate = 60.0;
 uniform float harbor = 0.0;  // 1 for paved harbor land with lawns
 uniform float green = 0.0;  // 1 where winter rain keeps the hills green
 uniform float beach = -100.0;  // below this height the ground is sand
+uniform float tar_tone = 0.105;  // how light the asphalt is
+uniform float blown = 0.45;  // how much sand lies on it
 varying vec3 wp;
 
 void vertex() {
@@ -96,7 +98,7 @@ void fragment() {
 	float road_on = harbor * step(a, 3.6);
 	float paved = clamp(max(max(site, harbor * smoothstep(-14.6, -14.4, u)), road_on), 0.0, 1.0);
 	float tar = max(1.0 - harbor, road_on);
-	vec3 pave = mix(vec3(0.40, 0.39, 0.37), vec3(0.105, 0.105, 0.11), tar) * (0.62 + grain * 1.1) * mix(0.9, 1.06, big.g) * (1.0 - 0.18 * (1.0 - harbor * 0.7) * smoothstep(0.5, 0.75, mid.r));
+	vec3 pave = mix(vec3(0.40, 0.39, 0.37), vec3(tar_tone, tar_tone, tar_tone * 1.05), tar) * (0.62 + grain * 1.1) * mix(0.9, 1.06, big.g) * (1.0 - 0.18 * (1.0 - harbor * 0.7) * smoothstep(0.5, 0.75, mid.r));
 	vec2 slab = abs(fract(vec2(u, v) / 5.0) - 0.5) * 5.0;
 	pave *= 1.0 - (1.0 - tar) * 0.45 * smoothstep(2.46, 2.49, max(slab.x, slab.y)) * (1.0 - smoothstep(30.0, 90.0, dist));
 	float worn = smoothstep(0.25, 0.55, mid.b + grain * 0.4);
@@ -104,7 +106,7 @@ void fragment() {
 	pave = mix(pave, vec3(0.62, 0.60, 0.54), clamp(paint, 0.0, 1.0) * worn * 0.8);
 	float line = harbor * step(a, 0.07) * step(fract(v / 6.0), 0.55) + harbor * step(abs(a - 3.35), 0.05);
 	pave = mix(pave, vec3(0.62, 0.42, 0.08), clamp(line, 0.0, 1.0) * worn * 0.8);
-	pave = mix(pave, col, (1.0 - harbor) * smoothstep(0.55, 0.8, mid.g * 0.7 + grain * 0.5) * 0.45);  // blown-in sand
+	pave = mix(pave, col, (1.0 - harbor) * smoothstep(0.55, 0.8, mid.g * 0.7 + grain * 0.5) * blown);  // blown-in sand
 	col = mix(col, grain * vec3(0.52, 0.80, 0.28) * mix(0.8, 1.15, mid.r), harbor * (1.0 - paved));
 	col = mix(col, pave, paved);
 	nor = mix(nor, mix(vec3(0.5, 0.5, 1.0), gn, 0.22), paved);

@@ -1,4 +1,4 @@
-"""Fetches only the 64-bit Windows release program out of Godot's 1 GB export kit. Run: python get_template.py <version> <out dir>"""
+"""Fetches only the 64-bit Windows release program and the browser version out of Godot's 1 GB export kit. Run: python get_template.py <version> <out dir>"""
 import io
 import os
 import sys
@@ -41,7 +41,7 @@ class Remote(io.RawIOBase):
 
 os.makedirs(out, exist_ok=True)
 with zipfile.ZipFile(io.BufferedReader(Remote(), 4 << 20)) as z:  # zipfile checks each file's checksum as it reads
-    for name in ("templates/windows_release_x86_64.exe", "templates/version.txt"):
+    for name in ("templates/windows_release_x86_64.exe", "templates/web_nothreads_release.zip", "templates/version.txt"):
         with open(f"{out}/{name.split('/')[-1]}", "wb") as f:
             f.write(z.read(name))
 print(sorted((f, os.path.getsize(f"{out}/{f}")) for f in os.listdir(out)))

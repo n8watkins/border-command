@@ -1,0 +1,19 @@
+<script>
+// Makes the first load about 30 seconds shorter.
+// For every material Godot also builds a spare shader with every kind of light, fog and lightmaps switched on.
+// This game never draws with those, yet Chrome on Windows needs over a second for each.
+// The shaders the game does draw with always switch area lights off, so any lit shader that does not is a spare: empty it.
+// If a later Godot names these switches differently, nothing matches and the game only loads slower.
+(() => {
+  const gl = WebGL2RenderingContext.prototype, send = gl.shaderSource;
+  const off = ["LIGHTMAP", "LIGHT_DIRECTIONAL", "LIGHT_OMNI", "LIGHT_SPOT", "LIGHT_AREA", "FOG"];
+  gl.shaderSource = function (shader, text) {
+    const top = text.indexOf("#define BASE_PASS\n");
+    if (top >= 0 && !/^#define DISABLE_LIGHT_AREA$/m.test(text)) {
+      const add = off.filter((k) => !new RegExp("^#define DISABLE_" + k + "$", "m").test(text)).map((k) => "#define DISABLE_" + k + "\n").join("");
+      text = text.slice(0, top) + add + text.slice(top);
+    }
+    return send.call(this, shader, text);
+  };
+})();
+</script>
