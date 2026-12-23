@@ -45,9 +45,9 @@ Each day ends with a report on what happened in every area and what your decisio
 
 | Where | Controls |
 |---|---|
-| Map | Click an area or scroll in on it, click Washington DC for orders and money |
-| Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
-| On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), scroll out or Tab to go back up |
+| Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
+| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
+| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
