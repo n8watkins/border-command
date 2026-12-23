@@ -296,6 +296,10 @@ func test(check: Callable) -> void:
 	_picks.invert[1][1].pressed.emit()
 	_picks.picture[1][1].pressed.emit()
 	check.call(game.mouse == 2.0 and game.upside == -1.0 and absf(db_to_linear(AudioServer.get_bus_volume_db(0)) - 0.5) < 0.01 and game.quality == 2, "the settings do what they say")
+	var loose := []  # the volume is the main bus, so nothing may play past it
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		loose += game.find_children("*", kind, true, false).filter(func(p: Node) -> bool: return p.bus != &"Master")
+	check.call(loose.is_empty(), "every sound follows the volume, your steps too")
 	for k: String in Options.USUAL:
 		game.options.change(k, Options.USUAL[k])
 	_show()

@@ -78,7 +78,6 @@ var smear := Vector2.ZERO
 var last_look := Vector2.ZERO
 var flare := 0.0
 var glitch := 0.0
-var foot := 0
 var breath := 0.0
 
 var sway := 0.7
@@ -96,6 +95,7 @@ var args := {}
 var sounds := {}
 var lines := {}
 var voice: AudioStreamPlayer
+var steps: Steps
 var _quiet := {}  # radio line -> when it may play again
 
 
@@ -336,7 +336,7 @@ func _post() -> void:
 
 # ---------------------------------------------------------------- sound
 func _audio() -> void:
-	for n in ["wind", "mic", "breath", "rain", "gale", "thunder0", "thunder1", "radio_on", "radio_off", "step0", "step1", "step2", "step3", "step4", "step5", "gear0", "gear1", "gear2"]:
+	for n in ["wind", "mic", "breath", "rain", "gale", "thunder0", "thunder1", "radio_on", "radio_off"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://audio/%s.wav" % n)
 		if n in ["wind", "mic", "breath", "rain", "gale"]:
@@ -353,6 +353,9 @@ func _audio() -> void:
 	lines.merge(Scenes.press_lines())
 	voice = AudioStreamPlayer.new()
 	add_child(voice)
+	steps = Steps.new()  # boots, yours and theirs
+	add_child(steps)
+	steps.build(self)
 
 
 ## Says a line out loud and returns how long it takes.
@@ -1206,11 +1209,8 @@ func _move(dt: float) -> void:
 	var before := stride
 	stride += v * dt / (0.76 if v < 2.2 else 1.05)
 	if v > 0.4 and floorf(stride) != floorf(before):
-		foot ^= 1
 		bump_v -= 0.16 + v * 0.10
-		play("step%d" % (randi() % 6), -13.0 + v * 1.6, randf_range(0.88, 1.1))
-		if randf() < 0.35 + v * 0.1:
-			play("gear%d" % (randi() % 3), -30 + v * 2.5, randf_range(0.9, 1.15))
+		steps.land(v)
 	breath = lerpf(breath, clampf((v - 1.0) / 2.7, 0.0, 1.0), dt * 0.25)
 	sounds["breath"].volume_db = lerpf(-42, -17, breath)
 	sounds["breath"].pitch_scale = lerpf(0.85, 1.35, breath)
@@ -1661,6 +1661,7 @@ func _selftest() -> void:
 		run.call(30)
 		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
 	await shore.test(check, run)
+	await steps.selftest(check, run)
 	restart()
 	# orders by wheel and from above
 	await enter("tx")
