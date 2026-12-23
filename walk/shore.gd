@@ -29,6 +29,7 @@ var rope: ImmediateMesh
 var rope_mat: StandardMaterial3D
 var _frame := 0
 var _mats := {}
+var _sewn := {}
 
 
 func build(g: Node3D) -> void:
@@ -195,10 +196,10 @@ func pose(p: Person, g: Border.Group, i: int, spot: Vector3, dt: float) -> void:
 	var w: Sea.Wet = g.wet
 	var key := g.id * 2 + i
 	var wet: bool = g.state in ["aboard", "swim", "towed"]
-	_wear(p, "vest", g.looks[i] == "child" and (wet or g.state == "ashore" and w.tended < 1.0), ORANGE)
+	_wear(p, "vest", g.looks[i] == "child" and (wet or g.state == "ashore" and w.tended < 1.0))
 	if g.kind == "care" and i == 0:
-		_wear(p, "badge", g.state == "carer" or g.state == "leaving", TEAL)
-	_wear(p, "wrap", not wet and w.tended >= 1.0 and g.state in ["ashore", "caught", "minded"], Color.WHITE)
+		_wear(p, "badge", g.state == "carer" or g.state == "leaving")
+	_wear(p, "wrap", not wet and w.tended >= 1.0 and g.state in ["ashore", "caught", "minded"])
 	if g.state == "aboard":
 		p.position = spot
 		var n: MeshInstance3D = _node(w.on) if w.on else null
@@ -280,8 +281,16 @@ func _loosen(p: Person, dt: float) -> void:
 	p.limbs.right.w = move_toward(p.limbs.right.w, 0.0, dt * 3.0)
 
 
+## Made once, while the area loads.
+func _clothes(what: String, small: bool) -> ArrayMesh:
+	var key := "%s %s" % [what, small]
+	if not key in _sewn:
+		_sewn[key] = _wrap_mesh(small) if what == "wrap" else _badge_mesh() if what == "badge" else _vest_mesh(small, ORANGE)
+	return _sewn[key]
+
+
 ## Puts something on someone's chest or shoulders, or takes it off.
-func _wear(p: Person, what: String, on: bool, col: Color) -> void:
+func _wear(p: Person, what: String, on: bool) -> void:
 	var has: Dictionary = gear.get(p, {})
 	if not on:
 		if what in has:
@@ -293,7 +302,7 @@ func _wear(p: Person, what: String, on: bool, col: Color) -> void:
 		hold_.bone_name = "Spine2"
 		p.sk.add_child(hold_)
 		var n := MeshInstance3D.new()
-		n.mesh = _wrap_mesh(small) if what == "wrap" else _badge_mesh() if what == "badge" else _vest_mesh(small, col)
+		n.mesh = _clothes(what, small)
 		n.transform = p.sk.get_bone_global_rest(p.sk.find_bone("Spine2")).affine_inverse()
 		hold_.add_child(n)
 		has[what] = n
@@ -416,7 +425,7 @@ func _steer(kind: String, o: Sea.Boat, n: MeshInstance3D, dt: float) -> void:
 		p.setup("cole" if kind == "guard" else "youth3", false)
 		crew[kind] = p
 		if kind == "guard":
-			_wear(p, "vest", true, ORANGE)
+			_wear(p, "vest", true)
 	var p: Person = crew[kind]
 	p.visible = true
 	p.fresh = true
@@ -659,6 +668,9 @@ func tags() -> Array:
 func furnish(w: World) -> void:
 	if not w.area in Sea.COAST:
 		return
+	for small: bool in [true, false]:
+		for what: String in ["vest", "wrap", "badge"]:
+			_clothes(what, small)
 	var kit := {"landing": _add(w, _panga(false)), "adrift": _add(w, _panga(true)), "guard": _add(w, _rib()), "rings": [], "foam": []}
 	for i in 5:
 		kit.rings.append(_add(w, _ring()))
