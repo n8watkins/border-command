@@ -17,6 +17,7 @@ const TOWN_NAMES := ["None", "Some", "Full"]
 const CAUSES := {"hospitals": "Hospitals", "costs": "Rent and prices", "media": "In the news"}
 const CHECK_TIME := [15.0, 11.0, 9.0]  # seconds to look through papers, by pay
 const HELP_RATE := [0.17, 0.22, 0.26]
+const SEA_SHARE := 0.3  # what a state's towns carry for someone who came by sea; Washington pays the rest
 const TENT_ROOMS := [4, 6, 9]  # by shelter and medical
 const THIRST := [1.25, 1.0, 0.8]
 
@@ -149,8 +150,9 @@ func settled(a: String, g: RefCounted, v: String) -> void:
 	count(v)
 	if v != "in":
 		return
-	push(a, "costs", 1.7)
-	push(a, "hospitals", 1.4)
+	var share: float = SEA_SHARE if g.wet else 1.0
+	push(a, "costs", 1.7 * share)
+	push(a, "hospitals", 1.4 * share)
 	if g.kind == "worker":
 		count("workers")
 	if g.papers == "forged":
@@ -160,9 +162,9 @@ func settled(a: String, g: RefCounted, v: String) -> void:
 			_later.append({"at": rng.randf_range(0.3, 0.7) * Border.DAY, "what": "forged_case", "area": a})
 
 
-func released(a: String) -> void:
-	push(a, "costs", 0.8)
-	push(a, "hospitals", [1.2, 0.6, 0.2][care_now()])
+func released(a: String, share := 1.0) -> void:
+	push(a, "costs", 0.8 * share)
+	push(a, "hospitals", [1.2, 0.6, 0.2][care_now()] * share)
 
 
 func collapsed(a: String) -> void:
@@ -179,13 +181,15 @@ func slipped(a: String) -> void:
 
 ## What happens at the water. "saved", "late" and "guard" are about the swimmers, the rest about an adult with a child.
 func sea(b: Border, a: String, what: String) -> void:
+	# someone pulled out of the water changes more minds when people think little of you than when they already like you
+	var moved := clampf((120.0 - b.public) / 50.0, 0.5, 2.0)
 	match what:
 		"saved":
-			b._feel(1.5, 0.2)
+			b._feel(1.5 * moved, 0.2)
 			push(a, "media", -2.0)
 		"late":  # in time, but only just: they need a doctor
-			b._feel(1.0, 0.0)
-			push(a, "hospitals", 1.0)
+			b._feel(1.0 * moved, 0.0)
+			push(a, "hospitals", 0.5)
 		"guard":  # the Coast Guard had to come, and the hospital took them in
 			b._feel(-2.5, -0.5)
 			push(a, "hospitals", 3.0)

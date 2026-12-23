@@ -529,10 +529,10 @@ func _group(a: Area, g: Group, dt: float) -> void:
 		"tent":
 			if g.path.is_empty():
 				g.t += dt
-				if g.t > 70 and not (g.wet and sea.checked(self, a, g)):
+				if g.t > (sea.tent_time(g) if g.wet else 70.0) and not (g.wet and sea.checked(self, a, g)):
 					g.state = "leaving"
 					if g.honest:
-						stakes.released(a.key)
+						stakes.released(a.key, Stakes.SEA_SHARE if g.wet else 1.0)
 					_send(g, [Vector2(-9.5, 20), Vector2(-9.5, 70)] if g.honest else [Vector2(-3, 0), Vector2(3, -3), Vector2(30, -1), COME[a.key]])
 		"leaving":
 			if g.path.is_empty():

@@ -730,6 +730,12 @@ func settled(b: Border, a: Border.Area, g: Border.Group, v: String) -> String:
 	return "process"
 
 
+## Names and stories were taken on the beach already, so the tent is quicker, unless the care worker still has calls to make.
+static func tent_time(g: Border.Group) -> float:
+	var k: Kin = g.wet.kin
+	return 70.0 if k and not k.done and (k.odd or not k.real) else 35.0
+
+
 ## The end of the time in the tent. True when the care worker found that they are not a family.
 func checked(b: Border, a: Border.Area, g: Border.Group) -> bool:
 	var k: Kin = g.wet.kin
