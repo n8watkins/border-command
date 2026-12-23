@@ -1739,6 +1739,9 @@ func _selftest() -> void:
 	check.call(not sim.report.is_empty(), "a day ends with a report")
 	report.open(sim.report)
 	check.call(sim.report.waves.tomorrow.size() == sim.waves.today.size() and report.rows.get_children().any(func(q: Node) -> bool: return q is Label and q.text == "\n".join(sim.report.waves.tomorrow)), "the report ends with who is expected tomorrow")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check.call(get_viewport().get_visible_rect().encloses(report.box.get_global_rect()) and report.box.get_global_rect().encloses(report.foot.get_global_rect()), "and all of it is on the screen, with the button to go on")
 	c = sim.clock
 	run.call(5)
 	check.call(sim.clock == c and halted(), "the border waits while you read it")

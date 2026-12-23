@@ -7,7 +7,9 @@ const COLS := [["in", "Let in"], ["process", "Processed"], ["back", "Turned back
 
 var game: Node3D
 var box: PanelContainer
+var page: ScrollContainer
 var rows: VBoxContainer
+var foot: VBoxContainer
 
 
 func build(g: Node3D) -> void:
@@ -23,10 +25,27 @@ func build(g: Node3D) -> void:
 	shade.add_child(mid)
 	box = game.desk._box(0.96)
 	mid.add_child(box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	box.add_child(col)
+	page = ScrollContainer.new()
+	page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(page)
 	rows = VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 9)
+	rows.add_theme_constant_override("separation", 5)
 	rows.custom_minimum_size = Vector2(980, 0)
-	box.add_child(rows)
+	rows.minimum_size_changed.connect(_fit)
+	page.add_child(rows)
+	foot = VBoxContainer.new()  # the button is always on the screen, however much there is to tell
+	col.add_child(foot)
+
+
+## As tall as the text, and on a very full day as tall as the screen, with the rest to scroll to.
+func _fit() -> void:
+	var need := rows.get_combined_minimum_size()
+	var room := game.get_viewport().get_visible_rect().size.y - 104.0
+	page.custom_minimum_size = Vector2(need.x + (14.0 if need.y > room else 0.0), minf(need.y, room))
+	box.reset_size()
 
 
 func open(r: Dictionary) -> void:
@@ -91,7 +110,7 @@ func open(r: Dictionary) -> void:
 	rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
 	if ahead:
 		_columns(ahead)
-		if Border.AREAS.any(func(k: String) -> bool: return not game.sim.waves.watched.get(k, false)):
+		if r.day < 4 and Border.AREAS.any(func(k: String) -> bool: return not game.sim.waves.watched.get(k, false)):
 			rows.add_child(_line("Where a camera tower stands, you also learn how many come and which way.", 14, Desk.TEAL))
 	rows.add_child(_wrap(game.sim.weather.forecast(r.day + 1), 14))
 	_end_with("Start day %d" % (r.day + 1), close)
@@ -130,9 +149,11 @@ func open_end() -> void:
 
 func _clear() -> void:
 	rows.remove_meta("end")
-	for c in rows.get_children():
-		rows.remove_child(c)
-		c.queue_free()
+	page.scroll_vertical = 0
+	for all: Node in [rows, foot]:
+		for c in all.get_children():
+			all.remove_child(c)
+			c.queue_free()
 
 
 func _table(head: Array, first := "") -> GridContainer:
@@ -181,7 +202,7 @@ func _end_with(text: String, f: Callable) -> void:
 	game.desk._style(b, true)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(0, 46)
-	rows.add_child(b)
+	foot.add_child(b)
 	visible = true
 	game.hush(true)
 	game.set_mouse()

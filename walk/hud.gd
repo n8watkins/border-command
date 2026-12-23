@@ -444,6 +444,7 @@ func tick(dt: float) -> void:
 		talk_left = (game.speak(q.key) if q.key else 2.5 + l.text.length() * 0.045) + 0.45
 		wave.visible = q.key != ""  # nothing to hear
 		radio.visible = true
+		game.desk._slow = 0.0  # finds it a free place in this same frame
 		game.glitch = 0.5
 		game.play("radio_on", -13)
 	if talk_left > 0:
