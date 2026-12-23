@@ -105,6 +105,16 @@ func _rules() -> void:
 	o.undrive()
 	run(o, 5)
 	check(bell.order == "auto" and bell.task != "you", "and goes back to work after")
+	# days
+	var d := Border.new(3)
+	d.clock = Border.DAY - 40
+	run(d, 60)
+	check(d.day == 2 and d.report.day == 1 and d.report.count.tx.has("slipped"), "a day ends with a report")
+	check(d.hour() > 7 and d.hour() < 8, "and the next one starts at seven")
+	d.clock = Border.DAY + 5 * Border.HOUR
+	var noon := d.heat()
+	d.clock = Border.DAY + 16 * Border.HOUR
+	check(d.dark() and noon > 1.5 and d.heat() < 1.0, "noon is hot and nights are cool")
 	# you decide by hand
 	var h := Border.new(7)
 	run(h, 25)

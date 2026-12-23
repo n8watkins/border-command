@@ -24,6 +24,9 @@ const COME := {"ca": Vector2(52, -4), "tx": Vector2(52, 4), "fl": Vector2(37, 0)
 const STEP := 0.1
 const WALK := 1.3
 const RUN := 2.5
+const HOUR := 30.0  # seconds at normal speed
+const DAY := 24 * HOUR
+const DAWN := 7.0  # when a day's shift starts, and the last one ends
 
 const CREW := {
 	"ca": [["Santos", false], ["Avery", true], ["Lindqvist", false], ["Moreno", true]],
@@ -96,7 +99,7 @@ class Area:
 	var story := ""
 	var press_wait := 40.0
 	var skins := {}  # part -> how many came so far
-	var count := {"in": 0, "process": 0, "back": 0, "slipped": 0, "helped": 0}
+	var count := {"in": 0, "process": 0, "back": 0, "slipped": 0, "helped": 0, "caught": 0, "down": 0}
 
 	func line() -> Array[Group]:
 		return groups.filter(func(g: Group) -> bool: return g.state == "line" or g.state == "coming" and g.pos.x < 26.0)
@@ -119,6 +122,10 @@ var player_area := ""  # set while you are on the ground
 var player := Vector2.ZERO
 var player_face := Vector2(1, 0)
 var driven: Agent  # the agent you are being, if any
+var day := 1
+var report := {}  # what the day came to, once it is over and until you have read it
+var _morning := {}
+var _led := {}  # what your decisions led to today
 var _left := 0.0
 var _id := 0
 
@@ -144,6 +151,42 @@ func _init(seed_ := 0) -> void:
 			_arrive(a)
 			a.groups[-1].pos = Vector2(5.0 + i * 5.0, 0.0)
 	_note("", "Your shift starts. All three areas are open.", 0)
+	_mark()
+
+
+## The time of day, 0 to 24.
+func hour() -> float:
+	return fmod(DAWN + clock / HOUR, 24.0)
+
+
+func dark() -> bool:
+	return hour() > 19.0 or hour() < 5.8
+
+
+## How fast people get thirsty: noon is hard, nights are easy.
+func heat() -> float:
+	return 0.55 if dark() else 1.0 + 0.7 * smoothstep(9.5, 12.0, hour()) * (1.0 - smoothstep(15.5, 18.0, hour()))
+
+
+func _mark() -> void:
+	_led = {}
+	_morning = {"public": public, "washington": washington, "count": {}}
+	for k in AREAS:
+		_morning.count[k] = areas[k].count.duplicate()
+
+
+func _day_over() -> void:
+	var led: Array = _led.values()
+	# the worst first, then what happened most
+	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.slice(0, 5)}
+	for k in AREAS:
+		report.count[k] = {}
+		for c in areas[k].count:
+			report.count[k][c] = areas[k].count[c] - _morning.count[k][c]
+	day += 1
+	_mark()
+	_note("", "Day %d starts." % day, 0)
 
 
 func tick(dt: float) -> void:
@@ -188,6 +231,7 @@ func undrive() -> void:
 ## Whoever goes around the fence is brought to the gate.
 func catch_(a: Area, r: Group, by: Agent) -> void:
 	r.state = "caught"
+	a.count.caught += 1
 	_send(r, [Vector2(3, 4)] if r.pos.x > 0 else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
 	_note(a.key, "%s stopped someone at the fence and is bringing them to the gate." % by.name, 1)
 	happened.emit(a.key, "caught", by)
@@ -268,6 +312,8 @@ func _fix(a: Area) -> void:
 # ---------------------------------------------------------------- the world going on
 func _step(dt: float) -> void:
 	clock += dt
+	if clock >= day * DAY:
+		_day_over()
 	# feelings cool down when nothing happens
 	_mood((55.0 - public) * dt * 0.0012, (55.0 - washington) * dt * 0.0012)
 	for k in AREAS:
@@ -280,7 +326,7 @@ func _step(dt: float) -> void:
 			if k == "fl" and a.rng.randf() < 0.6:
 				a.next = 2.5
 			else:
-				a.next = a.rng.randf_range(7, 13) * (1.9 if k == "fl" else 1.0) + full
+				a.next = a.rng.randf_range(7, 13) * (1.9 if k == "fl" else 1.0) * (1.8 if dark() else 1.0) + full
 		if not a.open:
 			a.closed_for += dt
 			washington = minf(100, washington + dt * 0.02)
@@ -322,7 +368,7 @@ func _arrive(a: Area) -> void:
 	var shut := 0.0
 	for k in rules:
 		shut += 0.05 if rules[k] == "back" else 0.0
-	if a.rng.randf() < 0.05 + shut + (0.0 if a.open else 0.22) + (0.08 if a.waiting() > 7 else 0.0):
+	if a.rng.randf() < 0.05 + shut + (0.0 if a.open else 0.22) + (0.05 if dark() else 0.0) + (0.08 if a.waiting() > 7 else 0.0):
 		g.state = "runner"
 		var v: float = a.rng.randf_range(24, 42) * (1.0 if a.rng.randf() < 0.7 else -0.5)
 		_send(g, [Vector2(31, 0), Vector2(20, v), Vector2(0, v), Vector2(-24, v + 6)])
@@ -373,11 +419,12 @@ func _group(a: Area, g: Group, dt: float) -> void:
 	_walk(g, dt, RUN if g.state == "runner" else WALK)
 	match g.state:
 		"line", "coming":
-			g.thirst += dt * (0.0035 if a.open else 0.006)
+			g.thirst += dt * (0.0035 if a.open else 0.006) * heat()
 			if g.thirst > 1.0 and g.state == "line":
 				g.state = "down"
 				g.t = 0
 				g.path.clear()
+				a.count.down += 1
 				_mood(-4, -1)
 				_note(a.key, "Someone collapsed in line.", -1)
 				happened.emit(a.key, "collapse", g)
@@ -536,7 +583,7 @@ func _assign(a: Area) -> void:
 
 ## A runner is only noticed when someone is out along the fence, or close by.
 func _seen(a: Area, r: Group) -> bool:
-	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you"] else 13.0))
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you"] else 13.0) * (0.7 if dark() else 1.0))
 
 
 func _agent(a: Area, g: Agent, dt: float) -> void:
@@ -683,6 +730,11 @@ func _mood(p: float, w: float) -> void:
 
 func _note(area: String, text: String, tone: int) -> void:
 	log.push_front({"t": clock, "area": area, "text": text, "tone": tone})
+	if tone:
+		var key := area + text
+		if not key in _led:
+			_led[key] = {"area": area, "text": text, "tone": tone, "n": 0}
+		_led[key].n += 1
 	if log.size() > 60:
 		log.pop_back()
 
