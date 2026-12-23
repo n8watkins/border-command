@@ -55,6 +55,10 @@ func open(r: Dictionary) -> void:
 	var scenes: Dictionary = r.get("trouble", {})
 	if scenes.get("scenes", 0) or scenes.get("jailed", 0) or scenes.get("wrong", 0):
 		rows.add_child(_wrap(Trouble.summary(scenes), 15, Color(1.0, 0.72, 0.64) if scenes.much or scenes.little or scenes.wrong else Desk.PAPER))
+	rows.add_child(_line("Money: $%dk was left this evening.  This morning's pay from Washington: $%dk." % [books.money, game.sim.stakes.income(game.sim)], 15))
+	var w: Works = game.sim.works
+	if game.sim.stakes.over.is_empty():
+		rows.add_child(_line("Building fund: %s$%dk more this morning, so $%dk to build and hire with." % ["$%dk spent.  " % books.built if books.built > 0 else "", w.fund_a_day(), w.fund], 15))
 	if r.has("papers"):
 		rows.add_child(_wrap(Papers.summary(r.papers), 15))
 	for k: String in Border.AREAS:
@@ -85,6 +89,8 @@ func open(r: Dictionary) -> void:
 	rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
 	if ahead:
 		_columns(ahead)
+		if Border.AREAS.any(func(k: String) -> bool: return not game.sim.waves.watched.get(k, false)):
+			rows.add_child(_line("Where a camera tower stands, you also learn how many come and which way.", 14, Desk.TEAL))
 	rows.add_child(_wrap(game.sim.weather.forecast(r.day + 1), 14))
 	_end_with("Start day %d" % (r.day + 1), close)
 

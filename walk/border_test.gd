@@ -63,7 +63,7 @@ func _alone(s: int) -> void:
 func _stakes() -> void:
 	var b := Border.new(11)
 	var s := b.stakes
-	check(s.order.text != "" and s.money == 50 + 85 + 60, "the first morning brings an order and pay ($%dk)" % s.money)
+	check(s.order.text != "" and s.money == 50 + Stakes.BUDGET + 60, "the first morning brings an order and pay ($%dk)" % s.money)
 	var had := s.money
 	run(b, 72)
 	check(absf(had - s.money - s.daily_cost() * 0.1) < 1.0, "money is spent through the day")
@@ -130,11 +130,13 @@ func _stakes() -> void:
 	check(s.card.is_empty() and s._later.size() == 1, "a report left too long has consequences")
 	run(r, 0.4 * Border.DAY)
 	check(s.reports.any(func(q: Dictionary) -> bool: return "sleeping in cars" in q.text), "and they arrive later")
-	var told := Border.new(17)
-	told.stakes.forged_in = 0
-	run(told, Border.DAY - 20)
-	var police: Array = told.stakes.reports.filter(func(q: Dictionary) -> bool: return q.from == "Police" and "week" in q.text)
-	check(police and police.all(func(q: Dictionary) -> bool: return not "forged" in q.text), "most police reports have nothing to do with the border")
+	var police := []
+	for i in 10:  # about one report a day, so ten first days
+		var told := Border.new(11 + i)
+		run(told, Border.DAY - 20)
+		police.append_array(told.stakes.reports.filter(func(q: Dictionary) -> bool: return q.from == "Police" and "week" in q.text))
+	var forged := police.filter(func(q: Dictionary) -> bool: return "forged" in q.text).size()
+	check(police.size() >= 5 and forged * 2 < police.size(), "most police reports have nothing to do with the border (%d of %d do)" % [forged, police.size()])
 	# the news promise does not leave the gate empty
 	var n := Border.new(18)
 	n.areas.tx.press_wait = 0
@@ -516,7 +518,7 @@ func _weather() -> void:
 		g.pos = Vector2(-40, -200)
 	guard.pos = Vector2(-2, 0)
 	guard.task = "patrol"
-	r.pos = Vector2(-2, 28)
+	r.pos = Vector2(-2, 12)
 	var seen := cool._seen(cool.areas.tx, r)
 	cool.weather.fixed.tx = {"dust": 1.0}
 	cool.weather.step(cool.clock)

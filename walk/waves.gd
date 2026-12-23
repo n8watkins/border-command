@@ -79,7 +79,7 @@ class Wave:
 var today: Array[Wave] = []
 var tomorrow: Array[Wave] = []
 var rng := RandomNumberGenerator.new()  # its own, so nothing you do changes who sets out
-var watched := {}  # area -> true when something there sees far enough to know a wave long before it comes
+var watched := {}  # area -> true while a camera tower stands there
 var _id := 0
 
 
@@ -172,22 +172,20 @@ func _shuffle(list: Array) -> void:
 
 # ---------------------------------------------------------------- what you know about a wave
 ## The one place that says what is known about a wave right now, for the strip, the map, the report and whatever you build.
-## Always: "area", "hour" (rough until the chief has called), "size" in a word and "kind", who most of them are.
-## "sure" once the chief has called, or when something there watches the way in (see watch()): then also
-## "people", how many there are, "around", how many will go around the gate, and "long_way", which side they take.
+## Always: "area" and "hour", which is rough until the chief has called ("called").
+## "seen" once the chief has called, or while a camera tower stands in that area: then also "size" in a word,
+## "people", how many there are, "kind", who most of them are, "around", how many will go around the gate,
+## and "long_way", which side those take.
 func known(w: Wave) -> Dictionary:
-	var sure: bool = w.stage != "planned" or watched.get(w.area, false)
-	var out := {"area": w.area, "sure": sure, "hour": fmod(Border.DAWN + (w.at if sure else roundf(w.at)), 24.0), "size": size_name(w), "kind": most(w)}
-	if sure:
+	var called := w.stage != "planned"
+	var out := {"area": w.area, "called": called, "seen": called or watched.get(w.area, false), "hour": fmod(Border.DAWN + (w.at if called else roundf(w.at)), 24.0)}
+	if out.seen:
+		out.size = size_name(w)
 		out.people = w.people()
+		out.kind = most(w)
 		out.around = w.around()
 		out.long_way = w.long_way
 	return out
-
-
-## A camera tower calls this: from now on the size and the way they take are known from the evening before.
-func watch(area: String, on := true) -> void:
-	watched[area] = on
 
 
 static func size_name(w: Wave) -> String:
@@ -209,13 +207,15 @@ static func clock_text(hour: float) -> String:
 	return "%d:%02d" % [m / 60, m % 60]
 
 
-## "A big group near El Paso at about 11:00, mostly families."
+## "A group near El Paso at about 11:00." With a camera tower there: "A big group near El Paso at about 11:00, mostly families:
+## 14 people, 4 of them around the gate, on the left."
 func forecast(w: Wave, brief := false) -> String:
 	var k := known(w)
+	var dark := ", in the dark" if w.at >= NIGHT else ""
 	if brief:  # for a day with many
-		return "%s about %s%s: %s, %s" % [PLACE[k.area], clock_text(k.hour), ", in the dark" if w.at >= NIGHT else "", k.size, SHORT[k.kind[0]]]
-	return "A %s group near %s at %s%s%s, mostly %s%s." % [k.size, PLACE[k.area], "" if k.sure else "about ", clock_text(k.hour), ", in the dark" if w.at >= NIGHT else "",
-		" and ".join(k.kind.map(func(q: String) -> String: return PLURAL[q])), ": %d people, %d of them around the gate" % [k.people, k.around] if k.sure else ""]
+		return "%s about %s%s%s" % [PLACE[k.area], clock_text(k.hour), dark, ": %d people, %d around, %s" % [k.people, k.around, side_text(w)] if k.seen else ""]
+	return "A %sgroup near %s at about %s%s%s." % [k.size + " " if k.seen else "", PLACE[k.area], clock_text(k.hour), dark,
+		", mostly %s: %d people, %d of them around the gate, %s" % [" and ".join(k.kind.map(func(q: String) -> String: return PLURAL[q])), k.people, k.around, side_text(w)] if k.seen else ""]
 
 
 ## How busy a day will be, in a few words.
@@ -266,6 +266,8 @@ func announced(area: String) -> Wave:
 # ---------------------------------------------------------------- the day going on
 func step(b: Border, dt: float) -> void:
 	var now := b.clock - (b.day - 1) * Border.DAY
+	for k: String in Border.AREAS:
+		watched[k] = b.works.has(k, "tower") > 0
 	for w in today:
 		match w.stage:
 			"planned":

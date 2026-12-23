@@ -75,12 +75,22 @@ func _coming() -> void:
 			heard.append([what, k, b.clock, w]))
 	var w := b.waves.today[0]
 	var k := b.waves.known(w)
-	check(not k.sure and not k.has("people") and b.waves.announced("tx") == null, "before the call only the rough hour, the size in a word and who they mostly are")
-	b.waves.watch("tx")
-	check(b.waves.known(w).people == w.people() and b.waves.known(w).around == w.around(), "with something watching the way in, the number and the way they take as well")
-	b.waves.watch("tx", false)
-	run(b, w.at * Border.HOUR - Border.HOUR + 0.3)
-	check(heard.size() == 1 and heard[0][0] == "wave_soon" and heard[0][1] == "tx" and b.waves.known(w).sure and b.waves.announced("tx") == w, "the chief calls one hour before")
+	check(not k.seen and not k.called and k.keys() == ["area", "called", "seen", "hour"] and b.waves.announced("tx") == null, "before the call only the area and the rough hour")
+	check("people" not in b.waves.forecast(w) and not Waves.size_name(w) in b.waves.forecast(w), "and the forecast says no more than that")
+	b.works.buy(b, "tx", "tower", 3)
+	run(b, 0.2)
+	check(not b.waves.known(w).seen, "a tower that is still being built sees nothing")
+	var tower: Works.Thing = b.works.on_spot("tx", 3)
+	tower.left = 0.05
+	run(b, 0.3)
+	k = b.waves.known(w)
+	check(k.seen and not k.called and k.people == w.people() and k.around == w.around() and k.long_way == w.long_way and "%d people" % w.people() in b.waves.forecast(w) and Waves.side_text(w) in b.waves.forecast(w), "with a camera tower there, the size and the way they take as well")
+	check(not b.waves.known(b.waves.tomorrow[-1]).seen or b.waves.tomorrow[-1].area == "tx", "but only where it stands")
+	b.works.remove(b, "tx", tower)
+	run(b, 0.2)
+	check(not b.waves.known(w).seen, "and no longer once it is taken down")
+	run(b, w.at * Border.HOUR - Border.HOUR + 0.3 - b.clock)
+	check(heard.size() == 1 and heard[0][0] == "wave_soon" and heard[0][1] == "tx" and b.waves.known(w).called and b.waves.known(w).seen and b.waves.announced("tx") == w, "the chief calls one hour before")
 	run(b, Border.HOUR - 1.0)
 	check(not b.areas.tx.groups.any(func(g: Border.Group) -> bool: return g.wave), "nobody of them is there yet")
 	run(b, 1.5)
@@ -110,7 +120,7 @@ func _week() -> void:
 	while b.stakes.over.is_empty() and step < 60000:
 		step += 1
 		if step % 20 == 1:
-			play.act(b, "balanced")
+			play.act(b, "builder")
 		b.tick(0.1)
 		var d := b.day - 1
 		if b.report and b.report.day < Stakes.TERM and not b.report.day in promised:
@@ -136,6 +146,8 @@ func _week() -> void:
 	check(b.stakes.over.good, "a sensible player lasts the week (%s)" % b.stakes.over.title)
 	check(many[6] > many[0] * 6 and usual[6] + many[6] > (usual[0] + many[0]) * 1.3 and past[5] + past[6] > past[0] + past[1], "pressure rises: %d arrivals on the first day, %d on the last" % [usual[0] + many[0], usual[6] + many[6]])
 	var ok := promised.size() == Stakes.TERM - 1
+	var told := 0
+	var silent := 0
 	for day: int in promised:
 		var list: Array = promised[day][2]
 		ok = ok and promised[day][0].size() == Waves.WEEK[day].waves
@@ -145,9 +157,13 @@ func _week() -> void:
 			var text: String = promised[day][0][i]
 			var came: Dictionary = by.get(w.id, {"at": -9.0, "kinds": {}, "n": 0})
 			ok = ok and w.day == day + 1 and came.n == w.who.size() and absf(wrapf(Border.DAWN + came.at - said.hour, -12.0, 12.0)) < 0.6
-			var top: int = came.kinds.values().max() if came.kinds else -1
-			ok = ok and came.kinds.get(said.kind[0], 0) == top and Waves.PLACE[w.area] in text and (Waves.PLURAL[said.kind[0]] in text or Waves.SHORT[said.kind[0]] in text) and said.size in text
-	check(ok, "what the evening report forecast is what came: the place, the hour, how many and who")
+			ok = ok and Waves.PLACE[w.area] in text and Waves.clock_text(said.hour) in text and said.seen == ("people" in text)
+			if said.seen:
+				told += 1
+				ok = ok and "%d people" % w.people() in text and came.kinds.get(said.kind[0], 0) == came.kinds.values().max()
+			else:
+				silent += 1
+	check(ok and told and silent, "what the evening report forecast is what came: always the place and the hour (%d), and where a tower stood how many and who (%d)" % [told + silent, told])
 	# hours with nobody announced, against the same hours before there were waves
 	var calm := Border.new(8)
 	calm.waves.today.clear()
@@ -197,6 +213,23 @@ func _ending() -> void:
 	check(not b.waves.today[0].result.well and b.waves.today[0].result.in_time == 3, "someone who waited too long: not well")
 	b = ending(["in", "in", "in", "in"], true)
 	check(not b.waves.today[0].result.well and b.waves.today[0].result.safe == 3, "someone collapsed: not well")
+	# with many people at once an agent is called away while helping someone who collapsed
+	b = Border.new(12)
+	b.trouble.on = false
+	var ill := await_line(b, func(q: Border.Group) -> bool: return q.looks.size() == 1)
+	var home := "tx"
+	ill.thirst = 1.01
+	run(b, 0.2)
+	ill.helped = true  # someone has just reached them, and has to go
+	for g: Border.Agent in b.areas[home].agents:
+		b.order(home, g, "gate")
+	run(b, 25)
+	var fell: int = b.areas[home].count.down
+	check(fell == 1 and ill.state == "down", "someone half helped stays down, and does not collapse over and over (%d times)" % fell)
+	for g: Border.Agent in b.areas[home].agents:
+		b.order(home, g, "auto")
+	run(b, 40)
+	check(b.areas[home].count.down == 1 and ill.state != "down" and ill.thirst < 0.5, "and gets up once they had water")
 	# they end by themselves
 	b = Border.new(10)
 	var w := b.waves.today[0]

@@ -11,4 +11,5 @@ for p in rules stakes ends trouble weather 1 2 3; do
 done
 part papers papers_test.gd &
 part waves waves_test.gd &
+part works works_test.gd &
 wait

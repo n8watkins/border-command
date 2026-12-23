@@ -71,8 +71,8 @@ func _brief() -> void:
 ## What you are doing, how you can lose, and what to do first.
 func brief_words(w: Waves.Wave) -> String:
 	var k: Dictionary = game.sim.waves.known(w)
-	return "Keep three gates running for %d days. You lose if the public or Washington stops trusting you, or if a state's towns cannot cope. First: a %s group reaches %s at %s%s. Tell two agents there to watch the fence, for whoever goes around the gate." % [
-		Stakes.TERM, k.size, Waves.PLACE[k.area], "" if k.sure else "about ", Waves.clock_text(k.hour)]
+	return "Keep three gates running for %d days. You lose if the public or Washington stops trusting you, or if a state's towns cannot cope. First: a small group reaches %s at %s%s. Tell two agents there to watch the fence, and press B to build a camera tower for the nights to come." % [
+		Stakes.TERM, Waves.PLACE[k.area], "" if k.called else "about ", Waves.clock_text(k.hour)]
 
 
 func _brief_tick() -> void:
@@ -114,7 +114,7 @@ func line() -> String:
 	var k: Dictionary = game.sim.waves.known(w)
 	if w.stage == "coming":
 		return "Arriving now in %s: %d people" % [Border.NAMES[w.area], k.people]
-	return "Next: %s at %s%s, %s group" % [Border.NAMES[w.area], "" if k.sure else "about ", Waves.clock_text(k.hour), k.size]
+	return "Next: %s at %s%s%s" % [Border.NAMES[w.area], "" if k.called else "about ", Waves.clock_text(k.hour), ", %d people" % k.people if k.seen else ""]
 
 
 # ---------------------------------------------------------------- the strip
@@ -142,10 +142,7 @@ func _clicked(e: InputEvent) -> void:
 func words(w: Waves.Wave) -> Array:
 	var k: Dictionary = game.sim.waves.known(w)
 	var name_: String = Border.NAMES[w.area]
-	var when := ("" if k.sure else "about ") + Waves.clock_text(k.hour)
-	var kinds: String = Waves.SHORT[k.kind[0]]
-	if k.kind.size() > 1 and game.sim.waves.today.size() < 5:  # six cards leave room for one word
-		kinds += ", " + Waves.SHORT[k.kind[1]]
+	var when := ("" if k.called else "about ") + Waves.clock_text(k.hour)
 	match w.stage:
 		"done":
 			var r := w.result
@@ -155,9 +152,12 @@ func words(w: Waves.Wave) -> Array:
 		"coming", "here":
 			var p: Dictionary = game.sim.waves.progress(w)
 			return ["Now  %s" % name_, "%d of %d answered" % [p.answered, p.people], float(p.answered) / maxf(1.0, p.people)]
-	if k.sure:
-		return ["%s  %s" % [when, name_], "%d  %s" % [k.people, kinds], 0.0]
-	return ["%s  %s" % [when, name_], kinds, 0.0]
+	if not k.seen:
+		return ["%s  %s" % [when, name_], "Size unknown", 0.0]
+	var kinds: String = Waves.SHORT[k.kind[0]]
+	if k.kind.size() > 1 and game.sim.waves.today.size() < 5:  # six cards leave room for one word
+		kinds += ", " + Waves.SHORT[k.kind[1]]
+	return ["%s  %s" % [when, name_], "%d  %s" % [k.people, kinds], 0.0]
 
 
 func _draw_bar() -> void:
@@ -186,7 +186,7 @@ func _draw_bar() -> void:
 		var room := r.size.x - 20
 		var here_: bool = game.mode == "area" and game.here == w.area
 		bar.draw_string(font, Vector2(x, r.position.y + 14), q[0], HORIZONTAL_ALIGNMENT_LEFT, room, 13, DONE if over_ else (Desk.AMBER if here_ or w == ahead else Desk.PAPER))
-		if w.stage in ["planned", "called"]:  # a figure for each size: small, big, very big
+		if w.stage in ["planned", "called"] and sim.waves.known(w).seen:  # a figure for each size: small, big, very big
 			for n in {"small": 1, "big": 2, "very big": 3}[Waves.size_name(w)]:
 				_figure(Vector2(x + 4 + n * 9, r.position.y + 25), Desk.PAPER)
 			x += 34
@@ -218,7 +218,7 @@ func _draw_next() -> void:
 	var k: Dictionary = game.sim.waves.known(w)
 	var p: Vector2 = game.desk.pin(w.area)
 	draw_arc(p, 30.0 + 2.0 * sin(game.clock * 3.0), 0, TAU, 48, Color(Desk.AMBER, 0.9), 2.0, true)
-	var s := "Arriving now: %d people" % k.people if w.stage == "coming" else "Next: %s%s, %s" % ["" if k.sure else "about ", Waves.clock_text(k.hour), "%d people" % k.people if k.sure else k.size + " group"]
+	var s := "Arriving now: %d people" % k.people if w.stage == "coming" else "Next: %s%s%s" % ["" if k.called else "about ", Waves.clock_text(k.hour), ", %d people" % k.people if k.seen else ""]
 	var wide := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 20
 	# clear of each area's card and of the names on the map
 	var at: Vector2 = {"ca": Vector2(42, -13), "tx": Vector2(-wide / 2, -64), "fl": Vector2(-24, -66)}[w.area]
