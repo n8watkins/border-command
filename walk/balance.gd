@@ -2,8 +2,9 @@ extends SceneTree
 ## Plays whole careers without drawing them, in a few simple ways, to see that each ends as it should.
 ## godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed> [days]
 ## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening.
+## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
 
-const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing"]
+const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave"]
 
 
 func _init() -> void:
@@ -45,6 +46,9 @@ static func act(b: Border, style: String) -> void:
 	var s := b.stakes
 	if style == "nothing":
 		return
+	if style in ["judge", "rough", "wave"]:
+		_trouble(b, style)
+		style = "balanced"
 	for k: String in Border.AREAS:
 		var a: Border.Area = b.areas[k]
 		if not b.press_ready(a):
@@ -67,6 +71,27 @@ static func act(b: Border, style: String) -> void:
 			_orders(b)
 		"balanced":
 			_balanced(b)
+
+
+## Someone who is always there in Texas when there is trouble.
+static func _trouble(b: Border, style: String) -> void:
+	var t := b.trouble
+	var s := t.here("tx")
+	b.player_area = "tx" if s else ""
+	if not s:
+		return
+	b.player = s.middle() + Vector2(-1.0, 1.0)
+	b.player_face = Vector2(1, -1).normalized()
+	if s.stage == "held":
+		t.decide(b, s, "back" if s.worst >= 2 and not s.fine else "line")
+	elif style == "wave" or s.kind == "child" or (style == "judge" and s.fine and s.kind != "refuse"):
+		t.leave(b, s)
+	elif style == "rough":
+		t.act(b, s, "taser")
+	elif s.heat >= 3 or s.tried.has("talk") and s.temper > 0.6:
+		t.act(b, s, "spray" if s.tried.has("grab") and s.heat >= 2 else "grab")
+	else:
+		t.act(b, s, "talk")
 
 
 ## Whatever Washington says, as hard as it can be done.

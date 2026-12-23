@@ -26,6 +26,7 @@ var post_rect: ColorRect
 var hud: Hud
 var desk: Desk
 var you: You
+var scenes: Scenes  # trouble at the line
 
 var mode := "map"
 var here := "tx"
@@ -133,6 +134,9 @@ func _ready() -> void:
 	add_child(you)
 	you.build(self)
 	you.visible = false
+	scenes = Scenes.new()
+	add_child(scenes)
+	scenes.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
@@ -209,6 +213,7 @@ func _rehearse() -> void:
 		sim.tick(0.1)
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
+	scenes.warm = true
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
 	var i := 0
@@ -225,6 +230,7 @@ func _rehearse() -> void:
 	sim.clock = 15 * Border.HOUR  # and once more in the dark, with your flashlight on
 	await _frames(4)
 	torch.visible = false
+	scenes.warm = false
 	ready_ = false
 	folk.clear()
 	go_map()
@@ -249,6 +255,7 @@ func restart() -> void:
 
 func _begin() -> void:
 	hud.reset()
+	scenes.reset()
 	desk.picked = null
 	desk.capital.visible = false
 	desk.rules_box.visible = false
@@ -301,6 +308,7 @@ func _audio() -> void:
 	lines = JSON.parse_string(FileAccess.get_file_as_string("res://data/lines.json"))
 	for k in lines:
 		lines[k].stream = load("res://audio/voice/%s.wav" % k)
+	lines.merge(Scenes.press_lines())
 	voice = AudioStreamPlayer.new()
 	add_child(voice)
 
@@ -480,6 +488,7 @@ func land(at := Vector2.INF) -> void:
 		p = Vector2(-7.4, p.y)
 	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
 		p = Vector2(-7.4, -5.5)
+	p = Cells.beside(p)
 	for i in 3:  # nor in someone's back
 		for q in sim.areas[here].agents + sim.areas[here].groups:
 			if q != sim.driven:
@@ -508,6 +517,7 @@ func _leave_ground() -> void:
 		chief_at[here] = world.uv(pos)
 		chief_turn = yaw
 	end_talk()
+	scenes.shut()
 	wheel = false
 	sim.undrive()
 	sim.player_area = ""
@@ -573,8 +583,12 @@ func gate(on: bool) -> void:
 func open_wheel() -> void:
 	if halted() or talk_with:
 		return
+	scenes.shut()
 	wheel = true
 	wheel_pick = Vector2.ZERO
+	if scenes.wheel_open():
+		wheel_who = null
+		return
 	var p := folk.aimed(16.0)
 	wheel_who = p.tag if p and p.tag is Border.Agent else null
 	wheel_at = world.uv(aim())
@@ -583,8 +597,11 @@ func open_wheel() -> void:
 func close_wheel() -> void:
 	if not wheel:
 		return
-	wheel = false
 	var i := wheel_choice()
+	wheel = false
+	if scenes.wheel_on:
+		scenes.wheel_pick(i)
+		return
 	if i < 0:
 		return
 	var what: String = Border.ORDERS[i]
@@ -596,7 +613,19 @@ func close_wheel() -> void:
 func wheel_choice() -> int:
 	if wheel_pick.length() < 40:
 		return -1
-	return posmod(roundi(atan2(wheel_pick.x, -wheel_pick.y) / TAU * Border.ORDERS.size()), Border.ORDERS.size())
+	var n := wheel_names().size()
+	return posmod(roundi(atan2(wheel_pick.x, -wheel_pick.y) / TAU * n), n) if n else -1
+
+
+## What is written on the wheel, clockwise from the top: orders, or what to do about the people you are looking at.
+func wheel_names() -> Array:
+	if scenes.wheel_on:
+		return scenes.wheel_list().map(func(q: Array) -> String: return q[2])
+	return Border.ORDERS.map(func(o: String) -> String: return Border.ORDER_NAMES[o])
+
+
+func wheel_can(i: int) -> bool:
+	return not scenes.wheel_on or scenes.wheel_list()[i][3]
 
 
 ## Where the middle of the picture meets the ground on this side of the fence, up to 45 m away.
@@ -625,6 +654,9 @@ func ground_at(m: Vector2) -> Vector3:
 # ---------------------------------------------------------------- talking
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
+	var step_in := scenes.prompt()
+	if step_in or scenes.menu or scenes.cells.menu:
+		return step_in
 	var p := folk.aimed(3.4)
 	if not p or p.mouth.playing:
 		return ""
@@ -639,7 +671,7 @@ func can_use() -> String:
 
 
 func use() -> void:
-	if halted() or wheel or talk_with or can_use() == "":
+	if halted() or wheel or talk_with or scenes.use() or can_use() == "":
 		return
 	var p := folk.aimed(3.4)
 	if p.tag is Border.Agent:
@@ -696,6 +728,8 @@ func _choices() -> void:
 
 
 func choose(n: int) -> void:
+	if scenes.choose(n):
+		return
 	var g := talk_with
 	if not g:
 		return
@@ -809,6 +843,8 @@ func _key(k: int, down: bool) -> void:
 	if k == KEY_ESCAPE and down:
 		if talk_with and not hud.menu_open:
 			end_talk()
+		elif (scenes.menu or scenes.cells.menu) and not hud.menu_open:
+			scenes.shut()
 		elif desk.placing:
 			desk.placing = false
 		elif desk.capital.visible:
@@ -862,6 +898,13 @@ func _key(k: int, down: bool) -> void:
 		KEY_SPACE:
 			if mode != "ground":
 				pace = 1.0 if pace == 0 else 0.0
+		KEY_T:
+			scenes.visit()
+		KEY_J:
+			scenes.cells.open = mode == "area" and not scenes.cells.open
+		KEY_6:
+			if mode == "ground":
+				choose(n)
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			if mode == "ground":
 				choose(n)
@@ -918,7 +961,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 # ---------------------------------------------------------------- every frame
 func _process(dt: float) -> void:
-	if not ready_:
+	if not ready_ or scenes.frozen:
 		return
 	if args.has("trace"):
 		_trace()
@@ -959,6 +1002,7 @@ func _process(dt: float) -> void:
 			for i in steps:
 				_move(real / steps)
 			_camera(real)
+			scenes.shake(cam)
 			you.tick(real, 0.0)
 			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
 				end_talk()
@@ -973,6 +1017,7 @@ func _process(dt: float) -> void:
 			you.visible = mode == "ground" and fly > 0.93
 			post_rect.visible = mode == "ground" and fly > 0.5
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		world.set_hour(sim.hour())
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
@@ -1031,6 +1076,8 @@ func _move(dt: float) -> void:
 	if not auto:
 		want = _keys()
 		jog = Input.is_physical_key_pressed(KEY_SHIFT)
+	if sim.trouble.you_down > 0:
+		want = Vector2.ZERO
 	if want.length() > 1:
 		want = want.normalized()
 	var sp := JOG if jog else WALK
@@ -1199,6 +1246,7 @@ func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
 
 
 func _shot(q: PackedStringArray) -> void:
+	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
 	if what == "press":
 		sim.areas[q[1]].press_wait = 0
@@ -1242,9 +1290,18 @@ func _shot(q: PackedStringArray) -> void:
 		turn_ = deg_to_rad(float(q[6]))
 		if what == "pick":
 			desk.picked = sim.areas[here].agents[1]
+		desk.rules_box.visible = what == "rules"
+		if what.begins_with("trouble"):
+			await scenes.stage(what, Vector2.ZERO, 0, 0)
+		elif what.begins_with("jail"):
+			await scenes.cells.stage(what, Vector2.ZERO, 0, 0)
 	else:
 		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
+		if what.begins_with("trouble"):  # where you stand is then measured from the scene
+			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
+		elif what.begins_with("jail"):
+			await scenes.cells.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		match what:
 			"note":  # something arrives while you are standing there
 				sim.stakes.ask(sim, "hospital", here)
@@ -1546,6 +1603,7 @@ func _selftest() -> void:
 	choose(1)
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
+	await scenes.selftest(check, run)
 	# the news in person
 	rise()
 	sim.areas.fl.press_wait = 0
