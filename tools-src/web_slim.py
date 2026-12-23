@@ -65,5 +65,8 @@ presets = root / "export_presets.cfg"  # the page gets web_head.html, which shor
 s = presets.read_text()
 assert s.count('html/head_include=""') == 1
 head = "".join((Path(__file__).parent / f).read_text() for f in ("web_head.html", "web_calls.html")).replace("\\", "\\\\").replace('"', '\\"')
-presets.write_text(s.replace('html/head_include=""', f'html/head_include="{head}"'))
+assert s.count('html/custom_html_shell=""') == 1  # and the start screen is the page, see menu/
+presets.write_text(s.replace('html/head_include=""', f'html/head_include="{head}"').replace('html/custom_html_shell=""', 'html/custom_html_shell="res://start.html"'))
+for f in (root / "audio").glob("bed.ogg*"):  # the page plays the music itself
+    f.unlink()
 print(n, "pictures limited")
