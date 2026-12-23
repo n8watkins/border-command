@@ -2,6 +2,7 @@ extends Node3D
 ## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
 ## mode "map" is the country, "area" the view from above, "ground" your eyes.
 ## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth[=area,weather]   --tour   --run=<seconds the border runs first>
+## --clean (shots without any text)   --film=... (camera moves, see film.gd)
 ## --seed=<n>  the same people and boats every time   --trace  see _trace
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
@@ -83,9 +84,14 @@ var glitch := 0.0
 var sway := 0.7
 var effects := 0.85
 var mouse := 1.0
+var upside := 1.0  # -1 when the mouse looks the other way up and down
+var rehearsing := false  # behind the start screen: leave the mouse and the keys to that
+var options: Options
+var front: Front  # the start screen in a browser, and the music
 
 var auto_move := Vector2.ZERO
 var auto := false
+var film: Callable  # moves the camera instead of you, see film.gd
 var args := {}
 var sounds := {}
 var lines := {}
@@ -99,7 +105,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth")
+	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth") or args.has("film")
 	if auto:
 		get_window().unfocusable = true
 	cam = Camera3D.new()
@@ -108,6 +114,11 @@ func _ready() -> void:
 	add_child(cam)
 	_post()
 	_audio()
+	options = Options.new(self)
+	options.read()
+	front = Front.new()
+	add_child(front)
+	front.build(self)
 	sim = Border.new(5 if auto else int(args.get("seed", "0")), args.get("mode", Mode.FIRST))
 	hud = Hud.new()
 	hud.game = self
@@ -165,6 +176,7 @@ func _ready() -> void:
 	if World.simple():
 		await _rehearse()
 	_begin()
+	await front.entrance()
 	ready_ = true
 	if not auto and not args.has("meet") and not args.has("mode"):
 		start.open()
@@ -237,6 +249,7 @@ func _warm(w: World) -> void:
 
 ## People, your own arms and the bodycam picture need the same: stand at the gate for a moment, then start over.
 func _rehearse() -> void:
+	rehearsing = true
 	desk.load_text("Getting the people ready")
 	hud.visible = false
 	for i in 400:
@@ -270,6 +283,7 @@ func _rehearse() -> void:
 	scenes.warm = false
 	skies.rehearse = false
 	ready_ = false
+	rehearsing = false
 	folk.clear()
 	go_map()
 	map_zoom = 0
@@ -438,7 +452,7 @@ func halted() -> bool:
 
 
 func set_mouse() -> void:
-	if not auto:
+	if not auto and not rehearsing:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "ground" and not halted() and not sheet.on else Input.MOUSE_MODE_VISIBLE
 
 
@@ -874,7 +888,7 @@ func end_talk() -> void:
 
 # ---------------------------------------------------------------- input
 func _input(e: InputEvent) -> void:
-	if auto or not ready_:
+	if auto or not ready_ or rehearsing:
 		return
 	if mode == "ground" and not halted():
 		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
@@ -885,7 +899,7 @@ func _input(e: InputEvent) -> void:
 				wheel_pick = (wheel_pick + e.relative).limit_length(130)
 			else:
 				yaw -= e.relative.x * 0.0021 * mouse
-				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
+				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse * upside, -1.25, 0.95)
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN and _scrolled_out(e.factor):
 			rise()
 	if e is InputEventKey and not e.echo:
@@ -1065,6 +1079,7 @@ func _process(dt: float) -> void:
 		return
 	if args.has("trace"):
 		_trace()
+	front.tick()  # the music also goes on while everything else waits
 	var real := minf(dt, 0.35)  # on a slow computer you still walk at full speed, only less smoothly
 	dt = minf(dt, 0.05)
 	if halted():
@@ -1104,6 +1119,8 @@ func _process(dt: float) -> void:
 			_camera(real)
 			scenes.shake(cam)
 			you.tick(real, 0.0)
+			if film:
+				film.call()
 			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
 				end_talk()
 		else:
@@ -1151,7 +1168,7 @@ func _trace() -> void:
 	if now - _traced < 100:
 		return
 	_traced = now
-	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
+	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "asks": start.visible, "set": options.trace(), "at": hud.pause.trace(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
 		"u": snappedf(world.uv(pos).x, 0.1) if world else 0.0, "w": snappedf(world.uv(pos).y, 0.1) if world else 0.0,
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
@@ -1328,6 +1345,8 @@ func _run_auto() -> void:
 		sim.tick(0.1)
 	if args.has("tour"):
 		await _tour()
+	elif args.has("film"):
+		await Film.new().run(self)
 	elif args.has("smooth"):
 		await _smooth()
 	elif args.has("bench"):
@@ -1366,6 +1385,9 @@ func _hold_weather(k: String, what: String) -> void:
 
 
 func _shot(q: PackedStringArray) -> void:
+	if args.has("clean"):
+		hud.offset.y = 1e5
+		desk.offset.y = 1e5
 	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
 	var papers := what if what.begins_with("papers") else ""
@@ -1772,6 +1794,7 @@ func _selftest() -> void:
 	run.call(5)
 	check.call(sim.clock == c, "the menu pauses everything")
 	hud.menu(false)
+	await hud.pause.test(check)
 	# the end of a day
 	sim.clock = Border.DAY * sim.day - 1.0
 	run.call(40)

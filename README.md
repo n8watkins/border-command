@@ -17,6 +17,16 @@ Godot has one renderer for browsers, and it is simpler than the one on the PC.
 So the browser version has no lit dust in the air, coarser shadows, smaller pictures and shorter plant distances (`World.simple()` marks each difference).
 It opens Texas first and loads the other areas when you go there.
 
+The start screen is part of the web page (`tools-src/menu/`), so it is there before the game is.
+Everything on it works while the game downloads: start, how to play and settings.
+Press start early and the first day begins by itself once everything is there.
+On a line that proves fast in the first second the film and the music come at once.
+Otherwise the music waits until the whole game is downloaded and the film until it stands by, so they never hold it up; until then there is a still.
+The game stands by without drawing until then, and once it shows, the whole start screen is taken off the page.
+`walk/front.gd` is the game's side of it, and the list at the top of `menu.js` says what the two tell each other.
+A phone gets the title and a line saying that the game needs a computer, and downloads nothing big.
+A page whose start arguments are not empty is a test and goes straight into the game; add `?menu` to the address to see the start screen anyway.
+
 ## The game
 
 All three areas run all the time, whether you look at them or not.
@@ -61,7 +71,7 @@ After an hour the case has been looked into: holding someone for nothing costs y
 You can let people out from above or by standing in front of the cells.
 Children are never handcuffed, detained or jailed; when a parent is, a care worker stays with the child until the two are back together.
 
-Before the first day you choose how hard it should be.
+Before the first day, right after the start screen, you choose how hard it should be.
 Normal is the default and leaves time to look after each area; Hard brings bigger groups, several areas that need you at once from day 3, and less money.
 
 Some people arrive together: a morning shift, a ferry, a group that traveled through the night.
@@ -73,7 +83,7 @@ Most go to the gate and some around it, about 1 in 5 by day and half at night.
 Afterwards you hear how many were seen, stayed safe and were answered in time; when nearly all were, public trust goes up a little.
 Nobody turned back or detained ever adds to that.
 
-A building fund of its own, $60k at the start and $60k more every morning ($40k in hard mode, where everything also costs a quarter more), builds things and hires people, in each area on its own.
+A building fund of its own, $60k at the start and $60k more every morning ($45k in hard mode, where everything also costs two fifths more), builds things and hires people, in each area on its own.
 It buys nothing else, so building never takes money from the towns.
 Press B over an area to see what there is, what it costs, and what a purchase does to tomorrow's fund.
 A camera tower or a light mast goes on a marked spot, and where it stands matters: a tower only sees people going around the gate inside its circle.
@@ -112,10 +122,11 @@ Each day ends with a report on what happened in every area and what your decisio
 
 | Where | Controls |
 |---|---|
-| Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
+| First | 1 or Enter for Normal, 2 for Hard |
+| Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money, click a card of Arrivals along the top to go where that group comes |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
-| Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
+| Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
@@ -130,6 +141,9 @@ Each day ends with a report on what happened in every area and what your decisio
 `Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.
 `weather.gd` decides the weather and what it does, with dice of its own, and `skies.gd` draws it and plays its sounds.
+`pause.gd` is the menu under Esc, and `options.gd` keeps the settings: in the browser where the start screen keeps them too, on the PC in a file.
+`quality.gd` sets how good the picture is.
+`data/howto.json` holds the keys that the start screen and the pause menu show, so a new key goes there.
 `steps.gd` sounds your boots, clothes and breath and the feet of those near you, by the ground under them and what they are doing; `BOOTS`, `AGENT_BOOTS` and `SHOES` there pick who wears what.
 `ambience.gd` plays each place's own sounds under everything: wind, insects, surf, the harbor, the people waiting, rain on a roof; the numbers at its top are the mix.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
@@ -159,6 +173,9 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
 | `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
+| `menu/build.py` | The start screen as one page, from the files beside it; `menu/preview.py` makes one with a pretend game, to look at anywhere |
+| `film.sh`, `film_cut.sh` | The film behind the start screen: the moves in `film.txt`, recorded in the living game on the Windows graphics card, then cut together |
+| `music.py` | The music, and its loop |
 | `online.py` | The public site from the browser version: big files compressed and in pieces, for `wrangler deploy` (see `wrangler.jsonc`) |
 | `shots.sh` | Screenshots without a graphics card or a window |
 
@@ -186,8 +203,8 @@ The font and the scans keep their own licenses, listed below.
 ## Credits
 
 Ground, rust, rock and plant scans and the skies are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
-The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
+The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`), and so is Big Shoulders Display (`walk/fonts/OFL-BigShoulders.txt`).
 The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 The boots, scuffs and gear, and the sounds of the places, are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md` and `walk/audio/beds/CREDITS.md`.
-Everything else was made for this project, the sounds of rain, wind and thunder too: they are made with code.
+Everything else was made for this project, the music and the sounds of rain, wind and thunder too: they are made with code.
