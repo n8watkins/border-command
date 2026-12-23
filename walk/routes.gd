@@ -11,6 +11,7 @@ var gate: MeshInstance3D
 var side: MeshInstance3D
 var _shown := 0  # the wave these were made for
 var _light := 0.0
+var _area := ""
 
 
 func build(g: Node3D) -> void:
@@ -51,6 +52,10 @@ static func around(w: Waves.Wave) -> Array[Vector2]:
 func tick(dt: float) -> void:
 	var w: Waves.Wave = game.sim.waves.announced(game.here) if game.mode == "area" else null
 	_light = move_toward(_light, 1.0 if w else 0.0, dt * 0.8) if game.mode == "area" else 0.0
+	if game.here != _area:  # what was lit elsewhere does not follow you
+		_area = game.here
+		_light = 0.0
+		_shown = 0
 	if w and w.id != _shown:
 		_shown = w.id
 		_light = 0.0

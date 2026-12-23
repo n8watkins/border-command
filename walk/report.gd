@@ -61,7 +61,9 @@ func open(r: Dictionary) -> void:
 		if books.strain[k]:
 			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))
 	if r.has("waves"):
-		rows.add_child(_wrap(Waves.summary(r.waves.today), 15))
+		if r.waves.today:
+			rows.add_child(game.desk._title("Groups that came today", 17))
+		_columns(Waves.summary(r.waves.today).split("\n"))
 	# the worst of the day's reports, in the order they came
 	var said: Array = books.reports.duplicate()
 	while said.size() > 2:
@@ -82,7 +84,7 @@ func open(r: Dictionary) -> void:
 	var ahead: Array = r.get("waves", {}).get("tomorrow", [])
 	if ahead:
 		rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
-		rows.add_child(_wrap(("\n" if ahead.size() < 4 else "  ").join(ahead), 15))
+		_columns(ahead)
 	_end_with("Start day %d" % (r.day + 1), close)
 
 
@@ -147,6 +149,22 @@ func _wrap(s: String, size: int, tone := Desk.PAPER) -> Label:
 	l.custom_minimum_size = Vector2(980, 0)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
+
+
+## A few lines below each other, or in two columns when there are many: the day's report has to fit on the screen.
+func _columns(lines: Array) -> void:
+	if lines.size() < 4:
+		rows.add_child(_wrap("\n".join(lines), 15))
+		return
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 2)
+	rows.add_child(g)
+	for s: String in lines:
+		var l := _line(s, 15)
+		l.custom_minimum_size = Vector2(480, 0)
+		g.add_child(l)
 
 
 func _end_with(text: String, f: Callable) -> void:

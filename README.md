@@ -50,6 +50,14 @@ After an hour the case has been looked into: holding someone for nothing costs y
 You can let people out from above or by standing in front of the cells.
 Children are never handcuffed, detained or jailed; when a parent is, a care worker stays with the child until the two are back together.
 
+Some people arrive together: a morning shift, a ferry, a group that walked through the night.
+There is one such group on the first day and six on the last, they grow through the week, and between them it is quieter.
+Each day is planned the evening before, and the evening report says where the next day's groups are expected, about when and mostly who.
+A strip along the top shows today's groups, the area's chief calls one hour before, and the ways they will come are lit on the ground.
+Most go to the gate and some around it, about 1 in 5 by day and half at night.
+Afterwards you hear how many were seen, stayed safe and were answered in time; when nearly all were, public trust goes up a little.
+Nobody turned back or detained ever adds to that.
+
 You can lose.
 Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
 You spend the money on your agents' pay, on shelter and medical help, and on hospitals and towns in each state.
@@ -72,6 +80,8 @@ Each day ends with a report on what happened in every area and what your decisio
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
+`waves.gd` plans the groups that arrive together: `Waves.WEEK` says how hard each day is, and `known()` is the one place to ask what is known about a group.
+`strip.gd` shows them along the top and `routes.gd` lights the ways they come.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.

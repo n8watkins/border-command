@@ -146,7 +146,7 @@ func _week() -> void:
 			var came: Dictionary = by.get(w.id, {"at": -9.0, "kinds": {}, "n": 0})
 			ok = ok and w.day == day + 1 and came.n == w.who.size() and absf(wrapf(Border.DAWN + came.at - said.hour, -12.0, 12.0)) < 0.6
 			var top: int = came.kinds.values().max() if came.kinds else -1
-			ok = ok and came.kinds.get(said.kind[0], 0) == top and Waves.PLACE[w.area] in text and Waves.PLURAL[said.kind[0]] in text and said.size in text
+			ok = ok and came.kinds.get(said.kind[0], 0) == top and Waves.PLACE[w.area] in text and (Waves.PLURAL[said.kind[0]] in text or Waves.SHORT[said.kind[0]] in text) and said.size in text
 	check(ok, "what the evening report forecast is what came: the place, the hour, how many and who")
 	# hours with nobody announced, against the same hours before there were waves
 	var calm := Border.new(8)

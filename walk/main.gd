@@ -1233,6 +1233,8 @@ func _run_auto() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if args.has("hour"):  # start at another time of day
 		sim.clock = fposmod(float(args.hour) - Border.DAWN, 24.0) * Border.HOUR
+	if args.has("day"):  # on another day of the week, with the arrivals that belong to it
+		sim.waves.jump(sim, int(args.day), sim.clock / Border.HOUR)
 	for i in int(args.get("run", "45")) * 10:
 		sim.tick(0.1)
 	if args.has("tour"):
@@ -1652,12 +1654,23 @@ func _selftest() -> void:
 	run.call(40)
 	check.call(not sim.report.is_empty(), "a day ends with a report")
 	report.open(sim.report)
+	check.call(sim.report.waves.tomorrow.size() == sim.waves.today.size() and report.rows.get_children().any(func(q: Node) -> bool: return q is Label and q.text == "\n".join(sim.report.waves.tomorrow)), "the report ends with who is expected tomorrow")
 	c = sim.clock
 	run.call(5)
 	check.call(sim.clock == c and halted(), "the border waits while you read it")
 	_key(KEY_E, true)
 	run.call(5)
 	check.call(sim.clock > c and sim.report.is_empty(), "then the next day starts")
+	# a group is announced: on the strip, on the radio and on the ground
+	var group: Waves.Wave = sim.waves.today[0]
+	await enter(group.area)
+	run.call(5)
+	check.call(desk.strip.visible and desk.strip.bar.size.x > 1500 and not routes.visible, "a strip along the top says who comes today")
+	sim.clock = (sim.day - 1) * Border.DAY + group.at * Border.HOUR - Border.HOUR + 0.1
+	run.call(20)
+	check.call(group.stage == "called" and routes.visible and (hud.radio.visible or hud.queue.any(func(q: Dictionary) -> bool: return q.key == "")), "the chief calls an hour before, and the ways they come are lit")
+	go_map()
+	run.call(40)
 	sim.clock += Border.HOUR * 16
 	await enter("tx")
 	run.call(30)

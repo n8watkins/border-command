@@ -210,8 +210,10 @@ static func clock_text(hour: float) -> String:
 
 
 ## "A big group near El Paso at about 11:00, mostly families."
-func forecast(w: Wave) -> String:
+func forecast(w: Wave, brief := false) -> String:
 	var k := known(w)
+	if brief:  # for a day with many
+		return "%s about %s%s: %s, %s" % [PLACE[k.area], clock_text(k.hour), ", in the dark" if w.at >= NIGHT else "", k.size, SHORT[k.kind[0]]]
 	return "A %s group near %s at %s%s%s, mostly %s%s." % [k.size, PLACE[k.area], "" if k.sure else "about ", clock_text(k.hour), ", in the dark" if w.at >= NIGHT else "",
 		" and ".join(k.kind.map(func(q: String) -> String: return PLURAL[q])), ": %d people, %d of them around the gate" % [k.people, k.around] if k.sure else ""]
 
@@ -225,9 +227,9 @@ static func count_text(n: int) -> String:
 static func summary(list: Array) -> String:
 	if list.is_empty():
 		return "No large groups came today."
-	return "Groups that came today.  " + "  ".join(list.map(func(w: Wave) -> String:
+	return "\n".join(list.map(func(w: Wave) -> String:
 		var r := w.result
-		return "%s %s: %s" % [PLACE[w.area], clock_text(fmod(Border.DAWN + w.at, 24.0)), "%d people, went well." % r.people if r.well else "%d people, %d seen, %d safe, %d answered in time." % [r.people, r.seen, r.safe, r.in_time]]))
+		return "%s %s: %s" % [PLACE[w.area], clock_text(fmod(Border.DAWN + w.at, 24.0)), "%d people, it went well" % r.people if r.well else "%d of %d seen, %d safe, %d in time" % [r.seen, r.people, r.safe, r.in_time]]))
 
 
 ## What the chief says on the radio an hour before.
@@ -355,13 +357,24 @@ static func result_text(w: Wave) -> String:
 	return "Of the %d people who came at %s, %d were seen, %d stayed safe and %d were answered in time." % [r.people, clock_text(fmod(Border.DAWN + w.at, 24.0)), r.seen, r.safe, r.in_time]
 
 
+## For pictures and measurements: straight to a day and an hour (after seven), as if what came before had gone by.
+func jump(b: Border, day: int, hours: float) -> void:
+	b.day = day
+	b.clock = (day - 1) * Border.DAY + hours * Border.HOUR
+	today = _plan(day)
+	tomorrow = _plan(day + 1)
+	for w in today:
+		if w.at < hours:
+			_close(b, w)
+
+
 ## The evening: today's waves are over, tomorrow's plan becomes the day's, and the one after is made.
 ## Returns what the report needs: how today's went, and what is known about tomorrow's.
 func day_end(b: Border) -> Dictionary:
 	for w in today:
 		if w.stage in ["coming", "here"]:
 			_close(b, w)
-	var out := {"today": today, "tomorrow": tomorrow.map(func(w: Wave) -> String: return forecast(w))}
+	var out := {"today": today, "tomorrow": tomorrow.map(func(w: Wave) -> String: return forecast(w, tomorrow.size() > 3))}
 	today = tomorrow
 	tomorrow = _plan(b.day + 2)
 	return out

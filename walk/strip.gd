@@ -23,7 +23,7 @@ var _shine := {}  # wave id -> until when its card shines, because it went well
 func build(g: Node3D) -> void:
 	game = g
 	font = game.hud.font
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar = Control.new()
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -71,7 +71,7 @@ func _brief() -> void:
 ## What you are doing, how you can lose, and what to do first.
 func brief_words(w: Waves.Wave) -> String:
 	var k: Dictionary = game.sim.waves.known(w)
-	return "Keep three gates running for %d days. You lose if the public or Washington stops trusting you, or if a state's towns cannot cope. First: a %s group reaches %s at %s%s. Put two agents on the fence there, for whoever goes around the gate." % [
+	return "Keep three gates running for %d days. You lose if the public or Washington stops trusting you, or if a state's towns cannot cope. First: a %s group reaches %s at %s%s. Tell two agents there to watch the fence, for whoever goes around the gate." % [
 		Stakes.TERM, k.size, Waves.PLACE[k.area], "" if k.sure else "about ", Waves.clock_text(k.hour)]
 
 
@@ -79,7 +79,8 @@ func _brief_tick() -> void:
 	var sim: Border = game.sim
 	var desk: Desk = game.desk
 	var w: Waves.Wave = sim.waves.today[0] if sim.day == 1 and sim.waves.today else null
-	brief.visible = w != null and w.stage != "done" and not read and game.mode != "ground" and not game.zooming \
+	# from above it goes when the chief calls: from then on you need to see the ground
+	brief.visible = w != null and (w.stage == "planned" or w.stage == "called" and game.mode == "map") and not read and game.mode != "ground" and not game.zooming \
 		and not desk.capital.visible and not desk.ask.visible and not desk.choice.visible and not (game.mode == "map" and desk.rules_box.visible)
 	if not brief.visible:
 		return
@@ -142,13 +143,15 @@ func words(w: Waves.Wave) -> Array:
 	var k: Dictionary = game.sim.waves.known(w)
 	var name_: String = Border.NAMES[w.area]
 	var when := ("" if k.sure else "about ") + Waves.clock_text(k.hour)
-	var kinds := ", ".join(k.kind.map(func(q: String) -> String: return Waves.SHORT[q]))
+	var kinds: String = Waves.SHORT[k.kind[0]]
+	if k.kind.size() > 1 and game.sim.waves.today.size() < 5:  # six cards leave room for one word
+		kinds += ", " + Waves.SHORT[k.kind[1]]
 	match w.stage:
 		"done":
 			var r := w.result
 			if r.well:
 				return ["%s  %s" % [when, name_], "Went well  Public up", 1.0]
-			return ["%s  %s" % [when, name_], "%d of %d in time" % [r.in_time, r.people], 1.0]
+			return ["%s  %s" % [when, name_], "%d of %d in time" % [r.in_time, r.people] if r.people else "Over", 1.0]
 		"coming", "here":
 			var p: Dictionary = game.sim.waves.progress(w)
 			return ["Now  %s" % name_, "%d of %d answered" % [p.answered, p.people], float(p.answered) / maxf(1.0, p.people)]
@@ -159,7 +162,7 @@ func words(w: Waves.Wave) -> Array:
 
 func _draw_bar() -> void:
 	var sim: Border = game.sim
-	bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(Desk.INK, 0.80))
+	bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(Desk.INK, 0.90))
 	bar.draw_string(font, Vector2(16, 17), "Arrivals", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Desk.AMBER)
 	bar.draw_string(font, Vector2(16, 33), "today", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Desk.AMBER)
 	var ahead := sim.waves.next()
@@ -218,7 +221,7 @@ func _draw_next() -> void:
 	var s := "Arriving now: %d people" % k.people if w.stage == "coming" else "Next: %s%s, %s" % ["" if k.sure else "about ", Waves.clock_text(k.hour), "%d people" % k.people if k.sure else k.size + " group"]
 	var wide := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 20
 	# clear of each area's card and of the names on the map
-	var at: Vector2 = {"ca": Vector2(-38 - wide, -13), "tx": Vector2(-wide / 2, -64), "fl": Vector2(-24, -66)}[w.area]
+	var at: Vector2 = {"ca": Vector2(42, -13), "tx": Vector2(-wide / 2, -64), "fl": Vector2(-24, -66)}[w.area]
 	at = (p + at).clamp(Vector2(SIDE, Desk.TOP), get_viewport_rect().size - Vector2(wide + SIDE, 60))
 	draw_rect(Rect2(at, Vector2(wide, 27)), Color(Desk.AMBER, 0.95))
 	draw_string(font, at + Vector2(10, 19), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Desk.INK)
@@ -230,22 +233,27 @@ func _draw_ways() -> void:
 	if not w:
 		return
 	var k: Dictionary = game.sim.waves.known(w)
-	_label(Vector2(24.0, -3.4), "To the gate: %d" % (k.people - k.around), Desk.TEAL)
+	var gate := "To the gate: %d" % (k.people - k.around)
 	if k.around:
-		_label(Routes.around(w)[1] + Vector2(-8, 0), "May go around: %d" % k.around, Desk.AMBER)
+		var way := Routes.around(w)
+		# the first place along the way that is in sight, else it is said at the gate
+		if not [0.4, 0.7, 0.1, 1.0].any(func(f: float) -> bool: return _label(way[1].lerp(way[2], f), "May go around: %d" % k.around, Desk.AMBER)):
+			gate += "   Around it, %s: %d" % [Waves.side_text(w), k.around]
+	_label(Vector2(24.0, -3.4), gate, Desk.TEAL)
 
 
-func _label(uv: Vector2, s: String, c: Color) -> void:
+func _label(uv: Vector2, s: String, c: Color) -> bool:
 	var at: Vector3 = game.world.at(uv.x, uv.y) + Vector3(0, 0.4, 0)
 	if game.cam.is_position_behind(at):
-		return
+		return false
 	var size_ := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 	var r := Rect2(game.cam.unproject_position(at) - Vector2(size_.x / 2 + 8, 11), Vector2(size_.x + 16, 22))
 	var desk: Desk = game.desk
 	for box: Control in [desk.side, desk.get_node("others"), game.scenes.box, brief, desk.news_box, game.hud.radio, desk.ask, desk.choice, desk.help, desk.capital, desk.rules_box]:
 		if box.visible and r.intersects(box.get_global_rect()):
-			return  # not over the words of an open panel
-	if r.position.y < Desk.TOP:
-		return
+			return false  # not over the words of an open panel
+	if not Rect2(Vector2(SIDE, Desk.TOP), size - Vector2(2 * SIDE, Desk.TOP + 46)).encloses(r):
+		return false
 	draw_rect(r, Color(Desk.INK, 0.78))
 	draw_string(font, r.position + Vector2(8, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+	return true
