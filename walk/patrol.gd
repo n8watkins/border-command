@@ -117,6 +117,8 @@ func _people(b: Border, a: Border.Area, r: Ride) -> Array[Vector2]:
 		out.append(s.kid)
 	if b.player_area == a.key and not r.you:
 		out.append(b.player)
+	elif b.player_area != a.key and a.key in b.cars.chiefs:
+		out.append(b.cars.chiefs[a.key])
 	return out
 
 

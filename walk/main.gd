@@ -517,6 +517,8 @@ func chief_name(k: String) -> String:
 
 ## Where this area's chief is, or behind the booths at the start of the day, with the whole gate in view and room to walk.
 func chief_spot() -> Vector2:
+	if here in sim.cars.chiefs:  # they may have stepped out of a lane
+		chief_at[here] = sim.cars.chiefs[here]
 	return chief_at.get(here, Vector2(-9.5, -5.5) if Cars.has(here) else Vector2(-9.5, 0.5))  # with the lanes for cars in view, too
 
 
@@ -532,7 +534,10 @@ func _show_chief(dt: float) -> void:
 		chief.setup(look_, look_ == "bell")
 	var at := chief_spot()
 	chief.visible = true
-	chief.track(dt, shore.at(at), chief_turn, 0.0, "")
+	var go: Vector2 = sim.cars.aside.get(here, at) - at
+	if go.length() > 0.1:
+		chief_turn = atan2(-go.x, go.y)
+	chief.track(dt, shore.at(at), chief_turn, Cars.HURRY if go.length() > 0.1 else 0.0, "")
 
 
 func take(g: Border.Agent) -> void:
@@ -590,6 +595,8 @@ func land(at := Vector2.INF) -> void:
 func _leave_ground() -> void:
 	if not sim.driven:
 		chief_at[here] = world.uv(pos)
+		if Cars.has(here):
+			sim.cars.chiefs[here] = chief_at[here]
 		chief_turn = yaw
 	drive.out()
 	end_talk()

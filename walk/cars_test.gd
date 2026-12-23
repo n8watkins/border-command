@@ -275,6 +275,22 @@ func _people_first() -> void:
 	check(g.car.nose().x > -8.7, "and behind the barrier")
 	b.player_area = ""
 	check(until(b, 60, func() -> bool: return not g in b.areas.tx.groups), "it goes on once you step aside")
+	for from: Vector2 in [Vector2(20, Cars.AT.tx.lanes[0]), Vector2(9, Cars.AT.tx.lanes[1] - 0.8), Vector2(-9, Cars.AT.tx.lanes[0]), Vector2(-11, -45), Vector2(30, Cars.AT.tx.out)]:
+		b = empty()
+		b.cars.fill(b, b.areas.tx, 10)
+		b.cars.chiefs.tx = Cars.reach(b.areas.tx, from)
+		var hit := 0
+		var off := -1.0
+		for i in 600:
+			b.tick(0.1)
+			var p: Vector2 = b.cars.chiefs.tx
+			for c in b.areas.tx.cars:
+				var d: Vector2 = p - c.mid()
+				if absf(d.dot(c.dir)) < c.size().len / 2 - 0.05 and absf(d.dot(c.dir.orthogonal())) < c.size().wide / 2 - 0.05:
+					hit += 1
+			if off < 0.0 and not Cars.driveway("tx", p):
+				off = i * 0.1
+		check(hit == 0 and off >= 0.0 and off < 25.0, "you go up and leave your chief at %s: they are off the road after %.0f s, and no car touches them (%d)" % [from, off, hit])
 	done = true
 
 

@@ -29,6 +29,7 @@ const GAP := 2.1  # between bumpers in the queue
 const SLOW := 3.4  # around corners
 const FAST := 11.0
 const COOL := 0.3  # how much faster than nothing people get thirsty in a car, against standing in the sun
+const HURRY := 1.8  # how fast a chief gets out of the lane
 const STAY := 70.0  # in secondary, as long as in the tent
 
 static var SIZE: Dictionary = {}  # of each kind, from data/cars.json
@@ -101,6 +102,10 @@ var arms := {}  # area -> how far each barrier is up, 0 to 1
 var gates := {}  # area -> how far the car gate is open
 var _id := 0
 var _walkers: Array[Vector2] = []
+
+
+var chiefs := {}  # area -> where you left its chief standing when you went up
+var aside := {}  # area -> where that chief is walking to, out of the way
 
 
 func _init(seed_ := 0) -> void:
@@ -366,6 +371,7 @@ func _sit(c: Car) -> void:
 func step(b: Border, a: Border.Area, dt: float) -> void:
 	if not has(a.key):
 		return
+	_step_aside(b, a, dt)
 	_walkers = _people(b, a)
 	for c in a.cars:
 		c.last = [c.axle, c.dir, c.rolled, c.turn]
@@ -389,6 +395,35 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 	gates[a.key] = move_toward(gates[a.key], 1.0 if open else 0.0, dt * 0.4)
 
 
+## Do cars come through here?
+static func driveway(k: String, p: Vector2) -> bool:
+	return paved(k, p.x, p.y) or has(k) and p.y < -9.0 and absf(p.x - ROAD) < 2.6
+
+
+## You went up and left your chief standing in a lane: they walk off it, and the cars wait until they have.
+func _step_aside(b: Border, a: Border.Area, dt: float) -> void:
+	if b.player_area == a.key or not a.key in chiefs:
+		return
+	var p: Vector2 = chiefs[a.key]
+	if not driveway(a.key, p):
+		aside.erase(a.key)
+		return
+	if not a.key in aside:
+		aside[a.key] = _curb(a, p)
+	var to: Vector2 = aside[a.key]
+	chiefs[a.key] = walk(a, p, (to - p).limit_length(HURRY * dt), to)
+
+
+## The nearest place beside the lanes, on the same side of the fence.
+func _curb(a: Border.Area, p: Vector2) -> Vector2:
+	for i in range(1, 60):
+		for n in 24:
+			var q := p + Vector2.from_angle(TAU * n / 24.0) * i * 0.5
+			if absf(q.x) > 2.5 and signf(q.x) == signf(p.x) and not driveway(a.key, q) and not solids(a).any(func(o: Array) -> bool: return _inside(o, q)):
+				return q + (q - p).normalized() * 0.3
+	return p
+
+
 ## The cars of a lane, the first one first.
 func _lane(a: Border.Area, lane: int) -> Array:
 	var out := a.cars.filter(func(c: Car) -> bool: return c.lane == lane and c.phase == "lane")
@@ -409,6 +444,8 @@ func _people(b: Border, a: Border.Area) -> Array[Vector2]:
 		out.append(s.kid)
 	if b.player_area == a.key:
 		out.append(b.player)
+	elif a.key in chiefs:
+		out.append(chiefs[a.key])
 	var r := b.patrol.of(a.key)
 	if r and (r.car.mid().y < -4.0 or r.car.speed != 0.0):
 		out.append_array(b.patrol.outline(a.key))
