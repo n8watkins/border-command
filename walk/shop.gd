@@ -7,7 +7,8 @@ const WIDTH := 440
 const DIM := Color(0.95, 0.94, 0.90, 0.72)
 const ROWS := 4
 const SMALL := 3
-const OVERVIEW := 84.0  # how high you go when it opens
+## where you look when it opens, and from how high, to have the spots beside the panel
+const OVERVIEW := {"tx": [Vector2(-7.0, 9.0), 84.0], "ca": [Vector2(-7.0, 9.0), 84.0], "fl": [Vector2(6.0, 17.0), 92.0]}
 
 var game: Node3D
 var desk: Desk
@@ -58,7 +59,7 @@ func build(d: Desk) -> void:
 	sums.add_theme_constant_override("h_separation", 12)
 	sums.add_theme_constant_override("v_separation", 1)
 	v.add_child(sums)
-	for s: String in ["Building fund, for this panel only", "Comes in every morning", "Daily money, for pay, shelter and towns", "", "Left of it every day"]:
+	for s: String in ["Building fund", "Added every morning", "Daily money, for pay and towns", "", "Left of it every day"]:
 		var l := desk.hud.label(14, DIM)
 		l.text = s
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -149,8 +150,9 @@ func toggle() -> void:
 		game.scenes.box.visible = false
 		# far enough up to see every spot, to the left of this panel
 		_came = [game.focus, game.height_to]
-		game.height_to = maxf(game.height_to, OVERVIEW)
-		game.focus =Vector2(-7.0, 9.0) + Vector2(cos(game.turn_), sin(game.turn_)) * 30.0
+		var over: Array = OVERVIEW[game.here]
+		game.height_to = maxf(game.height_to, over[1])
+		game.focus = over[0] + Vector2(cos(game.turn_), sin(game.turn_)) * 30.0
 		refresh()
 
 
@@ -230,7 +232,7 @@ func refresh() -> void:
 	var say := [cash(floori(w.fund)), cash(w.fund_a_day(), true), cash(ceili(s.money)), "%s  %s" % [cash(s.income(b), true), cash(-s.daily_cost())], cash(over, true)]
 	for i in say.size():
 		sum_values[i].text = say[i]
-	(sums.get_child(6) as Label).text = "In and out every day" + (", %s for hires" % cash(hired) if hired else "")
+	(sums.get_child(6) as Label).text = "In and out every day" if not hired else "In and out, %s for hires" % cash(hired)
 	sum_values[0].add_theme_color_override("font_color", Desk.AMBER)
 	sum_values[4].add_theme_color_override("font_color", Desk.RED if over < 0 else Desk.TEAL)
 	var list := []  # [name, price, does, [note, color], button, allowed, what it does]
@@ -304,7 +306,7 @@ func _built(k: String, q: Works.Thing) -> Array:
 		var cost := w.price(q.item, q.level + 1)
 		var no := w.why_not_better(b, k, q)
 		out.append(["Next: " + l.name.to_lower(), cash(cost), l.does, _after(no, cost), "Upgrade", no == "", func() -> void: w.better(b, k, q), false])
-	out.append(["Take it down", cash(w.worth(q), true), "Half of what you paid goes back into the fund, and the spot is free again.", ["", DIM], "Take down", true, func() -> void: w.remove(b, k, q), false])
+	out.append(["Take it down", cash(w.worth(q), true), "Half of what you paid goes back into the fund.", ["", DIM], "Take down", true, func() -> void: w.remove(b, k, q), false])
 	return out
 
 

@@ -30,7 +30,7 @@ const RUN := 2.5
 ## how far an agent notices someone going around the gate: out along the fence, and while busy with something else
 const SIGHT := 14.0
 const BUSY_SIGHT := 8.0
-const SLIP := Vector2(0.25, 0.5)  # what each person who gets past the fence costs with the public and with Washington, on top of the rest
+const SLIP := Vector2(0.3, 0.6)  # what each person who gets past the fence costs with the public and with Washington, on top of the rest
 const HOUR := 30.0 # seconds at normal speed
 const DAY := 24 * HOUR
 const DAWN := 7.0  # when a day's shift starts, and the last one ends

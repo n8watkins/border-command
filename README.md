@@ -50,12 +50,16 @@ After an hour the case has been looked into: holding someone for nothing costs y
 You can let people out from above or by standing in front of the cells.
 Children are never handcuffed, detained or jailed; when a parent is, a care worker stays with the child until the two are back together.
 
-Money that is left over builds things and hires people, in each area on its own.
-Press B over an area to see what there is, what it costs, and what a purchase does to tomorrow's money.
-A camera tower or a light mast goes on one of six marked spots, and where it stands matters: a tower only sees people going around the gate inside its circle.
+A building fund of its own, $60k at the start and $60k more every morning, builds things and hires people, in each area on its own.
+It buys nothing else, so building never takes money from the towns.
+Press B over an area to see what there is, what it costs, and what a purchase does to tomorrow's fund.
+A camera tower or a light mast goes on a marked spot, and where it stands matters: a tower only sees people going around the gate inside its circle.
+Every area has spots of its own, and nothing sees through the containers in Miami or past the edge of the bluff in San Diego.
 A tower has three levels: a camera, a long lens that sees farther, and night vision; before that it is nearly blind at night, except in the light of a mast.
 An extra gate lane shortens the line when an agent works it.
-People you hire arrive with a name, take orders like the others, cost money every day, and leave when they are not paid.
+People you hire arrive with a name and take orders like the others.
+Their pay comes out of your daily money, and they leave when there is none.
+Everyone who gets past the fence costs you trust with the public and more with Washington.
 Building takes a few hours, and you see the site and then the finished thing from above and on the ground.
 What you bought stays until you take it down, for half of the price; a new career starts with nothing.
 You are never paid for stopping people or for turning them back.
@@ -86,6 +90,7 @@ Each day ends with a report on what happened in every area and what your decisio
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 `works.gd` holds everything money can build or hire: one table with levels, prices, ranges and what needs what, and one function for every price.
+`Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
@@ -122,7 +127,7 @@ Checks:
 - `godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed>` plays whole careers in one style (`let_all_in`, `turn_all_back`, `orders`, `balanced`, `nothing`) to check the balance.
   `judge`, `rough` and `wave` are `balanced` with trouble in Texas handled in person: with care, with the taser, or by calling everything fine.
   `papers` and `hunch` are `balanced` with papers in Texas checked in person: asking about what is odd, or detaining for it at once.
-  `builder` and `spender` are `balanced` and buy things: only what leaves enough for the towns, or whatever there is money for; `careless` is `nothing` with the purchases of `builder`.
+  `builder`, `cameras` and `spender` are `balanced` and buy things: a sensible mix, only towers, or everyone there is to hire and then whatever the fund pays for; `careless` is `nothing` with the purchases of `builder`.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
 - `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.
   `--built=towerD3+mastC1` starts with things standing in Texas, by item, spot and level.

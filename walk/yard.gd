@@ -491,6 +491,11 @@ func _draw_marks() -> void:
 	var mouse := marks.get_local_mouse_position()
 	var hover := spot_at(mouse) if shop.visible and not game.auto and not shop.get_global_rect().has_point(mouse) else -1
 	if shop.visible:
+		for i in Works.SPOTS[k].size():  # every ring before the first word, so no line runs through one
+			if not works().on_spot(k, i):
+				var on: bool = i == shop.spot or i == hover
+				var closed: bool = Works.SPOTS[k][i].has("later")
+				_ring(Works.spot_at(k, i), 1.7, Desk.AMBER if on else Color(Desk.PAPER, 0.5 if closed else 1.0), 3.0 if on else 2.0, closed, 0.35 if on else (0.0 if closed else 0.15))
 		for q: Works.Thing in works().things[k]:
 			if q.spot >= 0 and q.level and q.spot != shop.spot:
 				_ring(place(q), works().reach(q, game.sim.dark()), Color(Desk.TEAL if q.item == "tower" else Desk.AMBER, 0.55), 1.5, false, 0.0, true)
@@ -499,7 +504,6 @@ func _draw_marks() -> void:
 			_show_range(k, at, shop, used)
 	for i in Works.SPOTS[k].size():
 		var at := Works.spot_at(k, i)
-		var closed: bool = Works.SPOTS[k][i].has("later")
 		var q := works().on_spot(k, i)
 		var on: bool = i == shop.spot or i == hover
 		var back := Color(Desk.AMBER, 0.95) if on else Color(Desk.INK, 0.82)
@@ -516,7 +520,6 @@ func _draw_marks() -> void:
 					what += ", %s left" % hours(q.left)
 				_chip(top, "%s  %s" % [Works.LETTERS[i], what], back, ink, used, q.done() if q.working() else -1.0)
 		elif shop.visible:
-			_ring(at, 1.7, Desk.AMBER if on else Color(Desk.PAPER, 0.5 if closed else 1.0), 3.0 if on else 2.0, closed, 0.35 if on else (0.0 if closed else 0.15))
 			var p := _screen(at, 0.6)
 			if p != Vector2.INF:
 				_chip(p, Works.LETTERS[i], back, ink, used)
@@ -565,7 +568,7 @@ func _draw_spotted(k: String) -> void:
 					marks.draw_dashed_line(from, p, Color(Desk.RED, 0.85), 2.0, 9.0)
 		var room := Rect2(Vector2(360, Desk.TOP + 70), marks.size - Vector2(400, Desk.TOP + 130))
 		if room.has_point(p):
-			marks.draw_arc(p, 16 + beat * 20, 0, TAU, 40, Color(Desk.RED, 1.0 - beat), 3.0, true)
+			marks.draw_arc(p, 16 + beat * 8, 0, TAU, 40, Color(Desk.RED, 1.0 - beat), 3.0, true)
 			marks.draw_arc(p, 16, 0, TAU, 40, Desk.RED, 2.5, true)
 			continue
 		var e := p.clamp(room.position, room.end)
