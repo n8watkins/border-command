@@ -320,6 +320,7 @@ func choices(fact: String, list: Array) -> void:
 	talk_fact.text = fact
 	talk_fact.visible = fact != ""
 	for c in talk_rows.get_children():
+		talk_rows.remove_child(c)
 		c.queue_free()
 	for q in list:
 		var r := HBoxContainer.new()
@@ -332,6 +333,7 @@ func choices(fact: String, list: Array) -> void:
 		r.add_child(l)
 		talk_rows.add_child(r)
 	talk_box.reset_size.call_deferred()
+	get_tree().process_frame.connect(talk_box.reset_size, CONNECT_ONE_SHOT)  # once the words have wrapped
 
 
 ## Words in two rows, about as long as each other.

@@ -132,22 +132,21 @@ func eyes() -> Vector3:
 
 
 var _owed := 0.0
-var _turn := randi() % 6
+var _late := randf_range(0.85, 1.15)  # so not everyone moves on the same frame
 
 
-## A browser has one thread for everything, so there the joints of people far away move every second or third frame,
-## and of people out of the picture every sixth. Everyone still walks at full smoothness.
+## A browser has one thread for everything, so there the joints of people far away move 20 to 35 times a second,
+## and of people out of the picture 8 times. Everyone still walks at full smoothness.
 func _process(dt: float) -> void:
 	if anim == null or anim.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL or not is_visible_in_tree():
 		return
 	_owed += dt
-	_turn += 1
 	var cam := get_viewport().get_camera_3d()
 	var far := cam.global_position.distance_to(global_position) * cam.fov / 75.0
-	var every := 1 if far < 7.0 else 2 if far < 16.0 else 3
+	var wait := 0.012 if far < 7.0 else 0.028 if far < 16.0 else 0.045
 	if far > 4.0 and not cam.is_position_in_frustum(global_position + Vector3(0, 1, 0)):
-		every = 6
-	if _turn % every == 0:
+		wait = 0.12
+	if _owed >= wait * _late:
 		anim.advance(_owed)
 		_owed = 0.0
 

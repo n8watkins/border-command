@@ -154,7 +154,7 @@ func _list() -> Array[Jail.Held]:
 
 
 func line(h: Jail.Held) -> String:
-	var how := "on the way" if h.stage != "in" else "%d h" % floori(h.t / Border.HOUR)
+	var how := "on the way" if h.stage != "in" else ("%d h" % floori(h.t / Border.HOUR) if h.t >= Border.HOUR else "less than an hour")
 	if h.told:
 		how += ", " + ("the case holds up" if h.good else "nothing against them")
 	return "%s, %s: %s" % [PEOPLE.get(h.g.looks[0], "Someone"), Jail.WHY[h.why], how]
