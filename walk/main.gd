@@ -232,6 +232,10 @@ func restart() -> void:
 func _begin() -> void:
 	hud.reset()
 	desk.picked = null
+	desk.capital.visible = false
+	desk.rules_box.visible = false
+	report.visible = false
+	hush(false)  # the closing screen had quietened everything
 	pace = 1.0
 	_quiet.clear()
 	later.clear()
@@ -323,6 +327,11 @@ func after(sec: float, f: Callable) -> void:
 
 ## The chief of an area calls in when something happens where you are not looking.
 func _heard(area: String, what: String, _who: RefCounted) -> void:
+	# on the ground the screen stays clear: one line says that something is waiting upstairs
+	if what in ["report", "order"] and mode == "ground" and (what == "order" or not sim.stakes.card.is_empty()):
+		hud.note("New order from Washington. Tab to go up and read it." if what == "order" else "A report needs your answer. Tab to go up and read it.")
+	if area == "":
+		return
 	if auto or (mode != "map" and area == here and what != "press"):
 		return
 	var key := "%s_%s" % [CHIEF[area], what]
@@ -678,7 +687,7 @@ func choose(n: int) -> void:
 				g.thirst = 0
 				g.helped = true
 				sim.areas[here].count.helped += 1
-				sim._mood(0.8, 0)
+				sim._feel(0.8, 0)
 				you.do("right", "palm", 2.2)
 				shout("you_water")
 				_choices()
@@ -713,7 +722,10 @@ func _input(e: InputEvent) -> void:
 
 func _key(k: int, down: bool) -> void:
 	if report.visible:
-		if down and k in [KEY_ENTER, KEY_SPACE, KEY_E, KEY_ESCAPE]:
+		if sim.stakes.over:  # only Enter or the button, so a stray key does not throw the summary away
+			if down and k == KEY_ENTER:
+				restart()
+		elif down and k in [KEY_ENTER, KEY_SPACE, KEY_E, KEY_ESCAPE]:
 			report.close()
 		return
 	if k == KEY_ESCAPE and down:
@@ -721,6 +733,8 @@ func _key(k: int, down: bool) -> void:
 			end_talk()
 		elif desk.placing:
 			desk.placing = false
+		elif desk.capital.visible:
+			desk.capital.visible = false
 		else:
 			hud.menu(not hud.menu_open)
 		return
@@ -778,6 +792,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed):
 		return
 	if mode == "map":
+		if desk.capital.visible:
+			return
+		if e.button_index == MOUSE_BUTTON_LEFT and desk.on_dc(e.position):
+			desk.open_capital(true)
+			return
 		if e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_WHEEL_UP]:
 			var k := desk.pin_at(e.position)
 			if e.button_index == MOUSE_BUTTON_WHEEL_UP and not k:  # scrolling anywhere takes the closest one
@@ -820,6 +839,13 @@ func _process(dt: float) -> void:
 		return
 	clock += dt
 	sim.tick(dt * (1.0 if mode == "ground" else pace))
+	if sim.stakes.over:  # the career is over, whatever you were doing
+		if talk_with:
+			end_talk()
+		wheel = false
+		report.open_end()
+		hud.tick(0.0)
+		return
 	if sim.report and not talk_with and not wheel and (not auto or args.has("report")):
 		report.open(sim.report)
 		return
@@ -1065,9 +1091,27 @@ func _shot(q: PackedStringArray) -> void:
 			sim.tick(0.1)
 	if what.begins_with("h"):  # at this hour
 		sim.clock = fposmod(float(what.substr(1)) - Border.DAWN, 24.0) * Border.HOUR
-	if what == "report":
-		sim._day_over()
+	if what == "report":  # the end of the first day, played by the rules as they stand
+		sim.clock = Border.DAY * sim.day - 1.0
+		for i in 20:
+			sim.tick(0.1)
 		report.open(sim.report)
+	if what == "washington":
+		desk.open_capital(true)
+	if what == "choice":
+		sim.stakes.ask(sim, "forged_case" if q[1] == "fl" else ("ranch" if q[1] == "ca" else "hospital"), q[1])
+	if what == "hard":  # a bad stretch: strained towns and little trust
+		sim.stakes.towns.tx = {"hospitals": 88.0, "costs": 92.0, "media": 40.0}
+		sim.stakes.strain.tx = 1
+		sim.public = 19.0
+		sim.stakes.ask(sim, "rent", "tx")
+	if what == "lost" or what == "term":  # a whole career, then the closing screen
+		var b: Script = load("res://balance.gd")
+		if what == "term":
+			b.play(sim, "balanced")
+		else:
+			b.play(sim, "nothing")
+		report.open_end()
 	if what == "radio":
 		hud.say(0, "vega_slipped")
 	if q[2] == "map":
@@ -1086,6 +1130,9 @@ func _shot(q: PackedStringArray) -> void:
 		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
 		match what:
+			"note":  # something arrives while you are standing there
+				sim.stakes.ask(sim, "hospital", here)
+				hud.say(0, "vega_slipped")
 			"wheel":
 				open_wheel()
 				wheel_pick = Vector2(95, 10)
@@ -1389,5 +1436,37 @@ func _selftest() -> void:
 	restart()
 	run.call(30)
 	check.call(mode == "map" and sim.clock < 5, "a new shift starts over")
+	# Washington, the money and a report that needs an answer
+	check.call(desk.on_dc(desk.map_pic.position + Desk.DC * desk.map_pic.size.x / 1400.0) and desk.dc_card.visible, "Washington is on the map")
+	desk.open_capital(true)
+	run.call(10)
+	check.call(desk.capital.visible and desk.capital.order_text.text == sim.stakes.order.text, "it opens with today's order")
+	desk.capital.town_buttons.tx[2].pressed.emit()
+	desk.capital.pay_buttons[2].pressed.emit()
+	desk.capital.care_buttons[0].pressed.emit()
+	check.call(sim.stakes.support.tx == 2 and sim.stakes.pay == 2 and sim.stakes.care == 0, "its buttons set the money")
+	_key(KEY_ESCAPE, true)
+	run.call(10)
+	check.call(not desk.capital.visible and not hud.menu_open, "Esc closes it")
+	sim.stakes.ask(sim, "hospital", "tx")
+	run.call(10)
+	check.call(desk.choice.visible and desk.choice_rows.get_child_count() == 3, "a report asks for a decision")
+	var had := sim.stakes.money
+	(desk.choice_rows.get_child(0) as Button).pressed.emit()
+	run.call(10)
+	check.call(not desk.choice.visible and sim.stakes.money < had - 20, "and the answer costs what it says")
+	# losing, and starting again
+	await enter("tx")
+	run.call(30)
+	land(Vector2(-8, 4))
+	run.call(30)
+	sim.public = 0.0
+	run.call(10)
+	check.call(report.visible and halted() and sim.stakes.over.title != "", "losing shows why, even on the ground")
+	_key(KEY_E, true)
+	check.call(report.visible, "a stray key does not close it")
+	_key(KEY_ENTER, true)
+	run.call(30)
+	check.call(not report.visible and mode == "map" and sim.stakes.over.is_empty() and sim.day == 1 and sim.public > 55, "and Enter starts again")
 	print("SELFTEST ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 	get_tree().quit(0 if bad.is_empty() else 1)

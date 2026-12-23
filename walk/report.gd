@@ -1,6 +1,7 @@
 class_name Report
 extends CanvasLayer
 ## The end of a day: what happened in each area, and what your decisions led to. The border waits while you read.
+## The same sheet closes a career, with every day of it.
 
 const COLS := [["in", "Let in"], ["process", "Processed"], ["back", "Turned back"], ["caught", "Stopped"], ["slipped", "Got past"], ["helped", "Helped"], ["down", "Collapsed"]]
 
@@ -23,43 +24,122 @@ func build(g: Node3D) -> void:
 	box = game.desk._box(0.96)
 	mid.add_child(box)
 	rows = VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 12)
-	rows.custom_minimum_size = Vector2(860, 0)
+	rows.add_theme_constant_override("separation", 9)
+	rows.custom_minimum_size = Vector2(980, 0)
 	box.add_child(rows)
 
 
 func open(r: Dictionary) -> void:
-	for c in rows.get_children():
-		rows.remove_child(c)
-		c.queue_free()
-	rows.add_child(game.desk._title("Day %d is over" % r.day, 28))
+	_clear()
+	var books: Dictionary = r.books
+	rows.add_child(game.desk._title("Day %d of %d is over" % [r.day, Stakes.TERM], 28))
 	rows.add_child(_line(_verdict(r), 17))
+	var trust := HBoxContainer.new()
+	trust.add_theme_constant_override("separation", 40)
+	rows.add_child(trust)
 	for q in [["public", "The public"], ["washington", "Washington"]]:
 		var d: int = roundi(r[q[0]][1]) - roundi(r[q[0]][0])
-		rows.add_child(_line("%s: %d, %s" % [q[1], roundi(r[q[0]][1]), "the same as this morning" if d == 0 else "%s %d since this morning" % ["up" if d > 0 else "down", absi(d)]], 16,
+		trust.add_child(_line("%s: %d, %s" % [q[1], roundi(r[q[0]][1]), "the same as this morning" if d == 0 else "%s %d since this morning" % ["up" if d > 0 else "down", absi(d)]], 16,
 			Desk.TEAL if d > 0 else (Desk.RED if d < -4 else Desk.PAPER)))
-	var g := GridContainer.new()
-	g.columns = COLS.size() + 1
-	g.add_theme_constant_override("h_separation", 22)
-	g.add_theme_constant_override("v_separation", 8)
-	rows.add_child(g)
-	g.add_child(_line("", 14))
-	for c in COLS:
-		g.add_child(_line(c[1], 14, Color(Desk.PAPER, 0.7)))
+	rows.add_child(_wrap("Order: %s %s" % [books.order, "Kept. Washington +%d and $%dk." % [books.trust, books.bonus] if books.kept else "Not kept. Washington -%d." % books.trust], 15,
+		Desk.TEAL if books.kept else Color(1.0, 0.72, 0.64)))
+	var head: Array = COLS.map(func(c: Array) -> String: return c[1]) + ["Towns"]
+	var g := _table(head)
 	for k: String in Border.AREAS:
 		g.add_child(_line(Border.NAMES[k], 16, Desk.AMBER))
 		for c in COLS:
 			var n: int = r.count[k][c[0]]
-			var l := _line(str(n), 18, Desk.RED if n and c[0] in ["slipped", "down"] else Desk.PAPER)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			g.add_child(l)
-	if r.led:
+			_cell(g, str(n), Desk.RED if n and c[0] in ["slipped", "down"] else Desk.PAPER)
+		var p: int = books.towns[k]
+		_cell(g, str(p), Desk.RED if p >= Stakes.OVERWHELMED else (Desk.AMBER if p >= Stakes.STRAINED else Desk.TEAL))
+	for k: String in Border.AREAS:
+		if books.strain[k]:
+			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))
+	# the worst of the day's reports, in the order they came
+	var said: Array = books.reports.duplicate()
+	while said.size() > 3:
+		var at := 0
+		for i in said.size():
+			if said[i].tone > said[at].tone:
+				at = i
+		said.remove_at(at)
+	if said:
+		rows.add_child(game.desk._title("Reports", 17))
+		for q: Dictionary in said:
+			rows.add_child(_wrap("%s%s: %s" % [q.from, ", " + Border.NAMES[q.area] if q.area else "", q.text], 14, Desk.PAPER if q.tone >= 0 else Color(1.0, 0.72, 0.64)))
+	var led: Array = r.led.slice(0, 2 if said.size() > 1 else 3)
+	if led:
 		rows.add_child(game.desk._title("What it led to", 17))
-		for q: Dictionary in r.led:
-			var l := _line("%s%s%s" % [Border.NAMES[q.area] + ": " if q.area else "", q.text, "  (%d times)" % q.n if q.n > 1 else ""], 15, Desk.PAPER if q.tone > 0 else Color(1.0, 0.72, 0.64))
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			rows.add_child(l)
-	var b: Button = game.desk._button("Start day %d" % (r.day + 1), close, 18)
+		for q: Dictionary in led:
+			rows.add_child(_wrap("%s%s%s" % [Border.NAMES[q.area] + ": " if q.area else "", q.text, "  (%d times)" % q.n if q.n > 1 else ""], 14, Desk.PAPER if q.tone > 0 else Color(1.0, 0.72, 0.64)))
+	_end_with("Start day %d" % (r.day + 1), close)
+
+
+## The career is over: why, every day of it, and a fresh start.
+func open_end() -> void:
+	if visible and rows.has_meta("end"):
+		return
+	_clear()
+	rows.set_meta("end", true)
+	var over: Dictionary = game.sim.stakes.over
+	var history: Array = game.sim.stakes.history
+	rows.add_child(game.desk._title(over.title, 30))
+	rows.add_child(_wrap(over.why, 17, Desk.PAPER if over.good else Color(1.0, 0.72, 0.64)))
+	rows.add_child(_line("In the job %d %s.  Trust when it ended: the public %d, Washington %d." % [game.sim.day, "day" if game.sim.day == 1 else "days", roundi(game.sim.public), roundi(game.sim.washington)], 16))
+	if history:
+		var g := _table(["Public", "Washington", "Order", "California", "Texas", "Florida"], "Evening")
+		for h: Dictionary in history:
+			g.add_child(_line("Day %d" % h.day, 16, Desk.AMBER))
+			_cell(g, str(h.public), Desk.PAPER)
+			_cell(g, str(h.washington), Desk.PAPER)
+			_cell(g, "kept" if h.kept else "not kept", Desk.TEAL if h.kept else Desk.PAPER, 15)
+			for k: String in Border.AREAS:
+				var p: int = h.towns[k]
+				_cell(g, str(p), Desk.RED if p >= Stakes.OVERWHELMED else (Desk.AMBER if p >= Stakes.STRAINED else Desk.TEAL))
+		rows.add_child(_line("The last three columns are how hard pressed each state's towns were: from %d strained, from %d overwhelmed." % [Stakes.STRAINED, Stakes.OVERWHELMED], 13, Color(Desk.PAPER, 0.65)))
+	# the whole career in one line, the day under way included
+	var sum := {}
+	for k: String in Border.AREAS:
+		for c: String in game.sim.areas[k].count:
+			sum[c] = sum.get(c, 0) + game.sim.areas[k].count[c]
+	rows.add_child(_wrap("All told: %d let in, %d sent to processing, %d turned back, %d got past the fence, %d given help, %d collapsed." % [sum["in"], sum.process, sum.back, sum.slipped, sum.helped, sum.down], 16))
+	_end_with("Start again", game.restart)
+
+
+func _clear() -> void:
+	rows.remove_meta("end")
+	for c in rows.get_children():
+		rows.remove_child(c)
+		c.queue_free()
+
+
+func _table(head: Array, first := "") -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = head.size() + 1
+	g.add_theme_constant_override("h_separation", 24)
+	g.add_theme_constant_override("v_separation", 6)
+	rows.add_child(g)
+	g.add_child(_line(first, 14, Color(Desk.PAPER, 0.7)))
+	for c: String in head:
+		_cell(g, c, Color(Desk.PAPER, 0.7), 14)
+	return g
+
+
+func _cell(g: GridContainer, s: String, tone: Color, size := 17) -> void:
+	var l := _line(s, size, tone)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g.add_child(l)
+
+
+func _wrap(s: String, size: int, tone := Desk.PAPER) -> Label:
+	var l := _line(s, size, tone)
+	l.custom_minimum_size = Vector2(980, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _end_with(text: String, f: Callable) -> void:
+	var b: Button = game.desk._button(text, f, 18)
 	game.desk._style(b, true)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(0, 46)
@@ -91,11 +171,11 @@ func _verdict(r: Dictionary) -> String:
 		down += r.count[k].down
 	var p: float = r.public[1] - r.public[0]
 	var w: float = r.washington[1] - r.washington[0]
-	if down > 2:
+	if down > 6:
 		return "Too many people collapsed while they waited."
 	if p < -4 and w < -4:
 		return "Nobody is happy with you tonight."
-	if past > 8:
+	if past > 14:
 		return "The fence leaked all day, and Washington noticed."
 	if p < -4:
 		return "Washington got what it wanted. The public did not."

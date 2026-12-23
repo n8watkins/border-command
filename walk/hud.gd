@@ -30,6 +30,7 @@ var pause: Control
 var queue: Array[Dictionary] = []
 var talk_left := 0.0
 var note_left := 0.0
+var waiting_note := ""
 var t := 0.0
 var level := 0.0
 var wheel: Control
@@ -283,6 +284,7 @@ func reset() -> void:
 	queue.clear()
 	talk_left = 0
 	note_left = 0
+	waiting_note = ""
 	radio.visible = false
 	note_box.visible = false
 	prompt.visible = false
@@ -305,6 +307,11 @@ func caption(key: String) -> void:
 	note_text.text = l.text if l.who == "seven" else "%s: %s" % [names.get(l.who, ""), l.text]
 	note_box.reset_size()
 	note_left = l.stream.get_length() + 0.7
+
+
+## A line of plain news along the bottom, with no voice to it. It waits while anyone is speaking.
+func note(text: String) -> void:
+	waiting_note = text
 
 
 ## The choices while you talk to someone: [[key, text], ...]
@@ -383,6 +390,11 @@ func tick(dt: float) -> void:
 			radio.visible = false
 			game.play("radio_off", -16)
 	note_left -= dt
+	if waiting_note and note_left <= 0 and not game.talk_with and game.mode == "ground":
+		note_text.text = waiting_note
+		note_box.reset_size()
+		note_left = 5.0
+		waiting_note = ""
 	note_box.visible = note_left > 0
 	note_box.position.y = note_box.get_viewport_rect().size.y - 40 - note_box.size.y - (radio.size.y + 12 if radio.visible else 0.0)
 	wheel.visible = game.wheel
