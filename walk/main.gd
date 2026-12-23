@@ -250,6 +250,9 @@ func _rehearse() -> void:
 	for i in 400:
 		sim.tick(0.1)
 	ready_ = true
+	sim.cars.fill(sim, sim.areas.tx, 14)  # cars near and far, or the first line you walk up to stops the game
+	await _stand("tx", 6, -9.0, -35, -3)
+	await _frames(6)
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	scenes.warm = true
 	sheet.rehearse()
@@ -274,12 +277,15 @@ func _rehearse() -> void:
 	await _frames(2)
 	sim.clock = 15 * Border.HOUR  # and once more in the dark, with your flashlight on
 	await _frames(4)
+	await _stand("tx", 6, -9.0, -35, -3)
+	await _frames(4)
 	torch.visible = false
 	scenes.warm = false
 	skies.rehearse = false
 	ready_ = false
 	folk.clear()
 	go_map()
+	chief_at.clear()
 	map_zoom = 0
 	zooming = false
 	remove_child(world)
