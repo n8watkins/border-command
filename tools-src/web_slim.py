@@ -1,6 +1,8 @@
 """Tells Godot to import smaller pictures and voices in the browser copy of the project. Run by web.sh: python web_slim.py <project copy>"""
+import json
 import re
 import sys
+from array import array
 from pathlib import Path
 
 root = Path(sys.argv[1])
@@ -28,6 +30,10 @@ for f in (root / "tex").rglob("*.import"):
     name = str(f.relative_to(root / "tex")).removesuffix(".import")
     k = limit(name)
     s = f.read_text()
+    if "compress/mode=2" in s and not name.endswith(".hdr"):  # a tenth of the download; the card unpacks it to more memory
+        s = s.replace("compress/mode=2", "compress/mode=1")
+        s, hit = re.subn(r"compress/lossy_quality=[\d.]+", "compress/lossy_quality=0.8", s)
+        assert hit == 1, name
     if k:
         s, hit = re.subn(r"process/size_limit=\d+", f"process/size_limit={k}", s)
         assert hit == 1, name
@@ -37,6 +43,24 @@ for f in (root / "audio" / "voice").glob("*.import"):  # speech at a fifth of th
     s, hit = re.subn(r"compress/mode=\d", "compress/mode=2", f.read_text())
     assert hit == 1, f.name
     f.write_text(s)
+for area in ("tx", "fl"):  # the ground in a sixth of the size, the way world.py's grid16 writes it and World._unpack reads it
+    w = root / "data" / area / "world.json"
+    data = json.loads(w.read_text())
+    for part in ("near", "far"):
+        info = data[part]
+        raw = array("f", (w.parent / f"{part}.bin").read_bytes())
+        nx, ns = info["nx"], info["ns"]
+        assert len(raw) == nx * ns * 6
+        low, unit = -40.0, 0.0025
+        high = [round((v - low) / unit) for v in raw[0::6]]
+        assert min(high) > 0 and max(high) < 65536, (area, part, min(high), max(high))
+        rows = array("f")  # where the road and the fence are, for each row
+        for j in range(ns):
+            rows.extend((info["x0"] - raw[j * nx * 6 + 4], info["x0"] - raw[j * nx * 6 + 5]))
+        turn = [array("b", (round(v * 127) for v in raw[k::6])) for k in (1, 3)]
+        (w.parent / f"{part}.bin").write_bytes(rows.tobytes() + array("H", high).tobytes() + turn[0].tobytes() + turn[1].tobytes())
+        info.update(low=low, unit=unit)
+    w.write_text(json.dumps(data, separators=(",", ":")))
 presets = root / "export_presets.cfg"  # the page gets web_head.html, which shortens the first load
 s = presets.read_text()
 assert s.count('html/head_include=""') == 1

@@ -1,7 +1,7 @@
 extends Node3D
 ## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
 ## mode "map" is the country, "area" the view from above, "ground" your eyes.
-## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --tour   --run=<seconds the border runs first>
+## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth   --tour   --run=<seconds the border runs first>
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
 const EYE := 1.42  # chest-mounted camera
@@ -86,7 +86,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour")
+	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth")
 	if auto:
 		get_window().unfocusable = true
 	cam = Camera3D.new()
@@ -204,7 +204,19 @@ func _rehearse() -> void:
 		sim.tick(0.1)
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
-	await _frames(4)
+	set_process(false)  # keeps the stock from being sent home
+	folk.stock()
+	var i := 0
+	for k: String in folk.people:
+		if k.begins_with("stock "):
+			folk.people[k].position = pos + Vector3(2.0 + i / 7 * 0.9, 0, -2.4 + i % 7 * 0.8)
+			i += 1
+	await _frames(3)
+	world.set_hour(21.0)  # lamps on is another shader for each of them
+	torch.visible = true
+	await _frames(3)
+	set_process(true)
+	await _frames(2)
 	sim.clock = 15 * Border.HOUR  # and once more in the dark, with your flashlight on
 	await _frames(4)
 	torch.visible = false
@@ -1058,6 +1070,8 @@ func _run_auto() -> void:
 		sim.tick(0.1)
 	if args.has("tour"):
 		await _tour()
+	elif args.has("smooth"):
+		await _smooth()
 	elif args.has("bench"):
 		await _bench()
 	else:
@@ -1214,6 +1228,40 @@ func _tour() -> void:
 	await _wait(1.6)
 	await enter("ca")
 	await _wait(3.5)
+
+
+## Walks the line, turns around, goes up and comes back down, and reports every frame that took much too long.
+func _smooth() -> void:
+	var all: Array[float] = []
+	for part in ["walk", "turn", "up", "down"]:
+		if part == "walk":
+			await _stand("tx", -9.5, -30, 0, -3)
+		elif part == "up":
+			rise()
+		elif part == "down":
+			land(Vector2(-8, 3))
+		var ms: Array[float] = []
+		var notes: Array[String] = []
+		var last := Time.get_ticks_usec()
+		var from := last
+		var sky := world._sky_at
+		var bodies := folk.get_child_count()
+		while last - from < (12e6 if part == "walk" else 7e6):
+			if part == "walk":
+				pos.z -= 0.0045 * (ms[-1] if ms else 0.0)
+			elif part == "turn":
+				yaw += 0.0009 * (ms[-1] if ms else 0.0)
+			await get_tree().process_frame
+			var n := Time.get_ticks_usec()
+			ms.append((n - last) / 1000.0)
+			if ms[-1] > 25.0:
+				notes.append("%.0f ms at %.1f s%s%s" % [ms[-1], (n - from) / 1e6, " (sky)" if world._sky_at != sky else "", " (new body)" if folk.get_child_count() != bodies else ""])
+			sky = world._sky_at
+			bodies = folk.get_child_count()
+			last = n
+		all.append_array(ms)
+		ms.sort()
+		print("BENCH SMOOTH %s: middle %.1f ms, slowest 1 in 100 %.1f ms, slowest %.1f ms, %d frames over 25 ms: %s" % [part, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1], notes.size(), ", ".join(notes.slice(0, 7))])
 
 
 func _bench() -> void:

@@ -16,4 +16,22 @@
     return send.call(this, shader, text);
   };
 })();
+// Saves up to half of every frame. At the end of every frame Godot's browser layer asks whether SCISSOR_TEST is on,
+// and Chrome stops the whole game until the graphics card has caught up before it answers.
+// The answer only changes when the game itself switches it, so remember it here.
+(() => {
+  const gl = WebGL2RenderingContext.prototype, { enable, disable, getParameter } = gl;
+  const SCISSOR = gl.SCISSOR_TEST, on = new WeakMap();
+  gl.enable = function (what) {
+    if (what === SCISSOR) on.set(this, true);
+    enable.call(this, what);
+  };
+  gl.disable = function (what) {
+    if (what === SCISSOR) on.set(this, false);
+    disable.call(this, what);
+  };
+  gl.getParameter = function (what) {
+    return what === SCISSOR ? on.get(this) ?? false : getParameter.call(this, what);
+  };
+})();
 </script>
