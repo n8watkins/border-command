@@ -10,6 +10,15 @@ const LOOK := {
 	"fl": {"sun": [118.0, 27.0], "color": Color(1.0, 0.90, 0.76), "power": 3.4, "sky": "sky_fl", "sky_sun": 72.3, "haze": Color(0.58, 0.66, 0.72), "air": Color(0.88, 0.93, 0.95), "fog": 0.005, "warm": 1.14},
 }
 const SEA := {"ca": -13.4, "fl": -2.0}
+## How far you get in an area, in (u, v) like the border. land: where you can come down, focus: what the camera above can look at,
+## walk: first and last meter ahead, left of the road and right of the fence on foot.
+const LIMITS := {
+	"tx": {"land": [Vector2(-30, -40), Vector2(22, 60)], "focus": [Vector2(-60, -80), Vector2(46, 150)], "walk": [-9.0, 205.0], "left": 30.0, "right": 44.0},
+	"ca": {"land": [Vector2(-205, -185), Vector2(68, 235)], "focus": [Vector2(-205, -185), Vector2(68, 215)], "walk": [-130.0, 300.0], "left": 200.0, "right": 70.0},
+	"fl": {"land": [Vector2(-30, -40), Vector2(22, 60)], "focus": [Vector2(-60, -80), Vector2(46, 150)], "walk": [-9.0, 205.0], "left": 30.0, "right": 33.0},
+}
+const WADE := 0.95  # how deep you can go into the water
+const STEEP := 0.95  # rise per meter that nobody climbs
 
 var area := "tx"
 var gate := 60.0
@@ -17,8 +26,8 @@ var lids: Array[MeshInstance3D] = []  # the roofs over the gate and the tent
 var leaves: Array[MeshInstance3D] = []  # the two halves of the gate
 var leaf_at := 1.0
 var data: Dictionary
-var near_info: Dictionary
-var near_h := PackedFloat32Array()
+var grids: Array[Grid] = []  # the ground you can stand on, finest first
+var water := -1000.0  # height of the water, where you can walk into it
 var solids := {}  # cell -> Array of Vector3(x, z, radius)
 var sun: DirectionalLight3D
 var env: Environment
@@ -31,6 +40,7 @@ var glare := 1.0  # how much the sun can blind the camera
 var dark := 0.0  # 1 at night
 var lamps: Array = []  # [light, how strong at night]
 var city: ShaderMaterial
+var skyline: ShaderMaterial  # what stands kilometers away
 var _sky: ShaderMaterial
 var _sky_at := -1.0
 var _base := {}
@@ -49,11 +59,34 @@ const RANGE := {"grass": [26.0, 60.0, true, false], "stone": [14.0, 38.0, false,
 	"palm": [55.0, 900.0, true, true], "boulder": [45.0, 400.0, true, true], "saguaro": [60.0, 900.0, true, true], "cholla": [30.0, 160.0, true, true], "pear": [22.0, 160.0, true, true]}
 
 
+class Grid:
+	var x0 := 0.0
+	var s0 := 0.0
+	var step := 1.0
+	var nx := 0
+	var ns := 0
+	var h := PackedFloat32Array()
+
+	func _init(info: Dictionary) -> void:
+		x0 = info.x0
+		s0 = info.s0
+		step = info.step
+		nx = int(info.nx)
+		ns = int(info.ns)
+		h.resize(nx * ns)
+
+	func holds(x: float, s: float) -> bool:
+		return x >= x0 and s >= s0 and x < x0 + (nx - 1) * step and s < s0 + (ns - 1) * step
+
+const PATCHED := {"lucida": "lucida_e", "othonna": "othonna_e", "burchellii": "burchellii_small", "palm": "palm_a"}
+
+
 func build(area_: String) -> void:
 	area = area_
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s/world.json" % area))
 	gate = data.gate
-	near_info = data.near
+	if data.has("shore"):
+		water = data.shore.level
 	_light()
 	_ground()
 	_mountains()
@@ -65,6 +98,8 @@ func build(area_: String) -> void:
 		_sea()
 	if area == "fl":
 		_harbor()
+	if area == "ca":
+		_bay()
 	_dust()
 
 
@@ -193,6 +228,8 @@ func set_hour(h: float) -> void:
 		l[0].visible = lit > 0.02
 	if city:
 		city.set_shader_parameter("lit", 0.12 + 0.9 * dark)
+	if skyline:
+		skyline.set_shader_parameter("dark", dark)
 	if absf(h - _sky_at) > 0.06:  # a new sky is costly, so it moves in small steps
 		_sky_at = h
 		env.sky_rotation = Vector3(0, -(az - deg_to_rad(float(lk.sky_sun))), 0)
@@ -231,6 +268,7 @@ func _ground_material() -> ShaderMaterial:
 	m.set_shader_parameter("harbor", float(area == "fl"))
 	m.set_shader_parameter("green", float(area == "ca"))
 	m.set_shader_parameter("beach", -11.0 if area == "ca" else -100.0)
+	m.set_shader_parameter("tide", water)
 	if simple():  # without lit air the asphalt reads as a black hole and the sand on it as rust
 		m.set_shader_parameter("tar_tone", 0.19)
 		m.set_shader_parameter("blown", 0.22)
@@ -239,16 +277,21 @@ func _ground_material() -> ShaderMaterial:
 
 func _ground() -> void:
 	var mat := _ground_material()
-	for part in ["far", "near"]:
+	for part in ["far", "mid", "near"]:
+		if not part in data:
+			continue
 		var info: Dictionary = data[part]
-		var raw := FileAccess.get_file_as_bytes("res://data/%s/%s.bin" % [area, part]).to_float32_array()
+		var bytes := FileAccess.get_file_as_bytes("res://data/%s/%s.bin" % [area, part])
+		var raw := _unpack(bytes, info) if "unit" in info else bytes.to_float32_array()
 		var nx := int(info.nx)
 		var ns := int(info.ns)
 		var st := float(info.step)
-		if part == "near":
-			near_h.resize(nx * ns)
+		if part != "far":
+			var g := Grid.new(info)
 			for i in nx * ns:
-				near_h[i] = raw[i * 6]
+				g.h[i] = raw[i * 6]
+			grids.push_front(g)
+		var gone: float = info.get("low", -INF)  # ground nobody sees is left out
 		var cs := 50
 		for cz in range(0, ns - 1, cs):
 			for cx in range(0, nx - 1, cs):
@@ -267,7 +310,11 @@ func _ground() -> void:
 				for j in h - 1:
 					for i in w - 1:
 						var a := j * w + i
+						if minf(minf(v[a].y, v[a + 1].y), minf(v[a + w].y, v[a + w + 1].y)) <= gone:
+							continue
 						ix.append_array([a, a + w, a + 1, a + 1, a + w, a + w + 1])
+				if ix.is_empty():
+					continue
 				var arr := []
 				arr.resize(Mesh.ARRAY_MAX)
 				arr[Mesh.ARRAY_VERTEX] = v
@@ -280,21 +327,96 @@ func _ground() -> void:
 				var mi := MeshInstance3D.new()
 				mi.mesh = am
 				mi.set_meta("ground", true)
+				if part == "far" and "mid" in data:  # too far out to throw a shadow on anything you see
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mi)
+
+
+## The packed ground of world.py's grid16, laid out like the other files: height, normal, distance from road and fence.
+func _unpack(b: PackedByteArray, info: Dictionary) -> PackedFloat32Array:
+	var nx := int(info.nx)
+	var ns := int(info.ns)
+	var n := nx * ns
+	var rows := b.slice(0, ns * 8).to_float32_array()
+	var hs := ns * 8
+	var ns_x := hs + n * 2
+	var ns_z := ns_x + n
+	var out := PackedFloat32Array()
+	out.resize(n * 6)
+	for j in ns:
+		for i in nx:
+			var k := j * nx + i
+			var q := k * 6
+			var a := b.decode_s8(ns_x + k) / 127.0
+			var c := b.decode_s8(ns_z + k) / 127.0
+			var x: float = info.x0 + i * info.step
+			out[q] = info.low + b.decode_u16(hs + k * 2) * info.unit
+			out[q + 1] = a
+			out[q + 2] = sqrt(maxf(0.0, 1.0 - a * a - c * c))
+			out[q + 3] = c
+			out[q + 4] = x - rows[j * 2]
+			out[q + 5] = x - rows[j * 2 + 1]
+	return out
 
 
 ## Ground height at a point, smooth between samples.
 func ground(x: float, z: float) -> float:
-	var st := float(near_info.step)
-	var fx := clampf((x - near_info.x0) / st, 0, near_info.nx - 1.001)
-	var fs := clampf((-z - near_info.s0) / st, 0, near_info.ns - 1.001)
+	var g := grids[-1]
+	for q in grids:
+		if q.holds(x, -z):
+			g = q
+			break
+	var fx := clampf((x - g.x0) / g.step, 0, g.nx - 1.001)
+	var fs := clampf((-z - g.s0) / g.step, 0, g.ns - 1.001)
 	var i := int(fx)
 	var j := int(fs)
 	var u := fx - i
 	var w := fs - j
-	var nx := int(near_info.nx)
+	var nx := g.nx
 	var a := j * nx + i
-	return lerpf(lerpf(near_h[a], near_h[a + 1], u), lerpf(near_h[a + nx], near_h[a + nx + 1], u), w)
+	return lerpf(lerpf(g.h[a], g.h[a + 1], u), lerpf(g.h[a + nx], g.h[a + nx + 1], u), w)
+
+
+## The ground, or the water over it.
+func surface(x: float, z: float) -> float:
+	return maxf(ground(x, z), water)
+
+
+## Which way is up at a point (x, z), and by how much per meter.
+func slope(p: Vector2) -> Vector2:
+	return Vector2(ground(p.x + 0.6, p.y) - ground(p.x - 0.6, p.y), ground(p.x, p.y + 0.6) - ground(p.x, p.y - 0.6)) / 1.2
+
+
+## One step from `was` to `p` (x, z), held back by deep water and by a face too steep to walk on.
+func footing(was: Vector2, p: Vector2) -> Vector2:
+	if water < -999.0:
+		return p
+	var up := slope(p)
+	if up.length() > STEEP and up.length() > slope(was).length():
+		var n := up.normalized()
+		p -= n * (p - was).dot(n)  # along the face
+		if slope(p).length() > STEEP:
+			p = was
+	for i in 3:  # back to where you can still stand
+		var under := water - WADE - ground(p.x, p.y)
+		if under <= 0:
+			break
+		up = slope(p)
+		p += up.normalized() * minf(0.5, under / maxf(up.length(), 0.02))
+	return p
+
+
+## The closest place toward the gate where someone can stand, for a spot (u, v).
+func dry(p: Vector2) -> Vector2:
+	if water < -999.0:
+		return p
+	var home := Vector2(9.0 if p.x > 0 else -9.0, 0)
+	for i in 400:
+		var a := at(p.x, p.y)
+		if a.y > water - WADE * 0.6 and slope(Vector2(a.x, a.z)).length() < STEEP or p.distance_to(home) < 1.0:
+			break
+		p = p.move_toward(home, 0.7)
+	return p
 
 
 ## Road center and fence line, by distance ahead.
@@ -432,9 +554,9 @@ func _pick(m: Dictionary, prefix: String) -> Mesh:
 	return null
 
 
-func _multi(mesh: Mesh, xf: Array, from: float, to: float, shadow: bool, origin: Vector3) -> void:
+func _multi(mesh: Mesh, xf: Array, from: float, to: float, shadow: bool, origin: Vector3) -> MultiMeshInstance3D:
 	if mesh == null or xf.is_empty():
-		return
+		return null
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -451,24 +573,44 @@ func _multi(mesh: Mesh, xf: Array, from: float, to: float, shadow: bool, origin:
 	n.visibility_range_end = to
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+	return n
+
+
+func _patch(key: Array) -> Array:
+	return [PATCHED.get(key[0].get_slice("_", 0), key[0]), floori(key[1] / 3.0), floori(key[2] / 3.0)]
 
 
 func _scatter() -> void:
 	var cells := {}
+	var wide: Grid = grids[-1] if "mid" in data else null
+	var patches := {}  # the same plants over three cells by three, one kind and one draw per patch, for when you are far away
 	for p in data.points:
-		var size := CELL if absf(p[3]) < 245 else CELL * 4
+		var close: bool = wide.holds(p[1], -p[3]) if wide else absf(p[3]) < 245
+		var size := CELL if close else CELL * 4
 		var key := [p[0], floori(p[1] / size), floori(p[3] / size), size]
 		var b := Basis(Vector3.UP, p[4]).scaled(Vector3.ONE * p[5])
 		if p[0].begins_with("stone") or p[0].begins_with("rock") or p[0].begins_with("boulder"):
 			b = b * Basis(Vector3.RIGHT, sin(p[4] * 7.0) * 0.25)
 		if not key in cells:
 			cells[key] = []
-		cells[key].append(Transform3D(b, Vector3(p[1], p[2], p[3])))
+		var xf := Transform3D(b, Vector3(p[1], p[2], p[3]))
+		cells[key].append(xf)
+		if wide and close and key[0].get_slice("_", 0) in PATCHED:
+			var pk := _patch(key)
+			if not pk in patches:
+				patches[pk] = []
+			patches[pk].append(xf)
 		if p[0] in SOLID:
 			var c := Vector2i(floori(p[1] / 4), floori(p[3] / 4))
 			if not c in solids:
 				solids[c] = []
 			solids[c].append(Vector3(p[1], p[3], SOLID[p[0]] * p[5]))
+	var over := {}
+	for pk in patches:
+		var r: Array = RANGE[pk[0].get_slice("_", 0)]
+		_kind = pk[0].get_slice("_", 0)
+		var o := Vector3((pk[1] + 0.5) * CELL * 3, patches[pk][0].origin.y, (pk[2] + 0.5) * CELL * 3)
+		over[pk] = _multi(_pick(model(pk[0]), "far_"), patches[pk], 95.0, r[1] * (0.7 if simple() else 1.0), false, o)
 	for key in cells:
 		var r: Array = RANGE[key[0].get_slice("_", 0)]
 		if simple():  # detail closer in, and only what is near throws a shadow
@@ -479,8 +621,9 @@ func _scatter() -> void:
 		var xf: Array = cells[key]
 		var o := Vector3((key[1] + 0.5) * size, xf[0].origin.y, (key[2] + 0.5) * size)
 		if size == CELL:
-			_multi(_pick(m, "near_"), xf, 0, r[0], r[2], o)
-			_multi(_pick(m, "far_"), xf, r[0], r[1], r[3], o)
+			for n: MultiMeshInstance3D in [_multi(_pick(m, "near_"), xf, 0, r[0], r[2], o), _multi(_pick(m, "far_"), xf, r[0], r[1], r[3], o)]:
+				if n and _patch(key) in over:
+					n.visibility_parent = n.get_path_to(over[_patch(key)])  # shown only while the patch is not
 		else:
 			_multi(_pick(m, "far_"), xf, 0, r[1] + 300, false, o)
 
@@ -635,11 +778,94 @@ func _sea() -> void:
 		m.set_shader_parameter("deep", Color(0.02, 0.16, 0.18))
 		m.set_shader_parameter("shallow", Color(0.05, 0.30, 0.28))
 		m.set_shader_parameter("chop", 0.5)
+	if "shore" in data:  # how far the water is from the beach, for the breakers
+		var f: Dictionary = data.far
+		var img := Image.create_from_data(int(f.nx), int(f.ns), false, Image.FORMAT_RH, FileAccess.get_file_as_bytes("res://data/%s/shore.bin" % area))
+		m.set_shader_parameter("shore_t", ImageTexture.create_from_image(img))
+		m.set_shader_parameter("shore_at", Vector4(f.x0, f.s0, f.nx * f.step, f.ns * f.step))
+		var l: Array = data.shore.line
+		var way := Vector2(l[-1][0] - l[0][0], l[-1][1] - l[0][1]).normalized()
+		m.set_shader_parameter("shore_dir", way)
+		m.set_shader_parameter("surf", 1.0)
 	var n := MeshInstance3D.new()
 	n.mesh = q
 	n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position.y = SEA[area]
+	add_child(n)
+
+
+## What you see across the bay from California: a long point, some islands, the city, and a pier down the beach.
+func _bay() -> void:
+	var haze := ShaderMaterial.new()
+	haze.shader = load("res://shaders/haze.gdshader")
+	skyline = haze
+	var r := RandomNumberGenerator.new()
+	r.seed = 8
+	# from, to (degrees from straight ahead), distance, height
+	for q in [[-104.0, -67.0, 2900.0, 105.0], [-128.0, -98.0, 2300.0, 20.0], [-17.0, -8.0, 4300.0, 190.0], [-6.5, -3.0, 4500.0, 95.0]]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 40
+		for i in n + 1:
+			var f := float(i) / n
+			var a := deg_to_rad(lerpf(q[0], q[1], f))
+			var top: float = q[3] * pow(sin(PI * f), 0.55) * (0.8 + 0.13 * sin(f * 9.0 + q[3]) + 0.07 * sin(f * 31.0))
+			for y: float in [-30.0, water + top]:
+				st.set_color(Color(0.12, 0.14, 0.15, clampf(q[2] / 5200.0, 0, 1)))
+				st.add_vertex(Vector3(sin(a) * q[2], y, -cos(a) * q[2]))
+		for i in n:
+			for k in [0, 1, 2, 2, 1, 3]:
+				st.add_index(i * 2 + k)
+		_far_off(st.commit(), haze)
+	var blocks := []
+	for i in 90:  # downtown, tallest in the middle
+		var a := deg_to_rad(-112.0 + 4.6 * r.randfn())
+		var mid := exp(-pow((rad_to_deg(a) + 112.0) / 5.0, 2.0))
+		var s := Vector3(r.randf_range(16, 34), r.randf_range(12, 30) + mid * r.randf_range(5, 95), r.randf_range(16, 34)) + Vector3(0, 40, 0)
+		var d := r.randf_range(2050, 2250)
+		blocks.append([Transform3D(Basis(Vector3.UP, 0.6).scaled_local(s), Vector3(sin(a) * d, water - 25 + s.y / 2, -cos(a) * d)), Color(0.20, 0.21, 0.23, 0.62 + 0.14 * r.randf())])
+	_boxes(blocks, haze)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.20, 0.17, 0.14)
+	wood.roughness = 0.9
+	var pier := []
+	var out := Vector3(-0.72, 0, -0.69)  # straight out to sea
+	var turn := Basis.looking_at(out)
+	var foot_ := Vector3(-446, water, 318)
+	for i in 26:
+		var c := foot_ + out * (i * 12.0)
+		pier.append([Transform3D(turn.scaled_local(Vector3(6, 0.9, 12.2)), c + Vector3(0, 7.2, 0)), Color.WHITE])
+		for side in [-2.4, 2.4]:
+			pier.append([Transform3D(turn.scaled_local(Vector3(0.6, 14, 0.6)), c + turn.x * side), Color.WHITE])
+	for h: Array in [[300.0, 14.0, 5.5], [286.0, 9.0, 4.0], [120.0, 7.0, 3.5]]:
+		pier.append([Transform3D(turn.scaled_local(Vector3(h[1], h[2], h[1])), foot_ + out * h[0] + Vector3(0, 7.6 + h[2] / 2, 0)), Color.WHITE])
+	_boxes(pier, wood)
+
+
+func _far_off(mesh: Mesh, m: Material) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+## Many boxes in one draw: list of [transform, color].
+func _boxes(list: Array, m: Material) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var b := BoxMesh.new()
+	b.material = m
+	mm.mesh = b
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i][0])
+		mm.set_instance_color(i, list[i][1])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 
 

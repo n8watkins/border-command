@@ -14,11 +14,14 @@ uniform float gate = 60.0;
 uniform float harbor = 0.0;  // 1 for paved harbor land with lawns
 uniform float green = 0.0;  // 1 where winter rain keeps the hills green
 uniform float beach = -100.0;  // below this height the ground is sand
+uniform float tide = -1000.0;  // height of the sea
 uniform float tar_tone = 0.105;  // how light the asphalt is
 uniform float blown = 0.45;  // how much sand lies on it
 varying vec3 wp;
+varying float flat_;  // 1 on level ground, 0 on a wall
 
 void vertex() {
+	flat_ = NORMAL.y;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	TANGENT = normalize(vec3(1.0, 0.0, 0.0) - NORMAL * NORMAL.x);
 	BINORMAL = normalize(cross(NORMAL, TANGENT));
@@ -89,7 +92,16 @@ void fragment() {
 	float grain = dot(gc, vec3(0.33));
 	col = mix(col, grain * vec3(0.95, 1.05, 0.45), grow * green * 0.8);
 	float sand = 1.0 - smoothstep(beach, beach + 1.8, wp.y);
-	col = mix(col, grain * vec3(1.65, 1.40, 1.05), sand);
+	float bare = green * smoothstep(0.86, 0.70, flat_ + (mid.g - 0.5) * 0.16);  // sandstone shows where the bluff is steep
+	float layer = texture(noise_t, vec2(wp.y * 0.21, (p.x + p.y) / 160.0)).r;
+	col = mix(col, (grain * 0.7 + 0.12) * vec3(1.45, 1.08, 0.72) * mix(0.72, 1.18, layer), bare);
+	float ripple = 0.94 + 0.12 * mid.b;
+	col = mix(col, (grain * 0.55 + 0.17) * vec3(1.50, 1.27, 0.95) * ripple, sand * (1.0 - bare));
+	float over = wp.y - tide + (mid.r - 0.5) * 0.16;  // height above the water
+	float wrack = sand * smoothstep(0.07, 0.0, abs(over - 0.92 + (mid.g - 0.5) * 0.2)) * smoothstep(0.42, 0.62, big.g) * smoothstep(0.40, 0.70, texture(noise_t, p / 0.9).r);  // weed left by the high tide
+	col = mix(col, vec3(0.09, 0.07, 0.04), wrack * 0.55);
+	float wet = sand * (1.0 - smoothstep(0.22, 0.52, over));
+	col *= 1.0 - 0.52 * wet;
 	float u = UV.y;
 	float v = -wp.z - gate;
 	float edge = (mid.r - 0.5) * 1.6;
@@ -113,8 +125,8 @@ void fragment() {
 
 	ALBEDO = col;
 	NORMAL_MAP = nor;
-	NORMAL_MAP_DEPTH = mix(1.35, 0.6, smoothstep(10.0, 60.0, dist));
-	ROUGHNESS = clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12;
+	NORMAL_MAP_DEPTH = mix(1.35, 0.6, smoothstep(10.0, 60.0, dist)) * (1.0 - 0.45 * sand) * (1.0 - 0.8 * wet);
+	ROUGHNESS = clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12 - wet * 0.62;
 	AO = mix(1.0, arm.r, 0.85);
-	SPECULAR = 0.22;
+	SPECULAR = 0.22 + wet * 0.3;
 }

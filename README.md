@@ -44,6 +44,12 @@ Each day ends with a report on what happened in every area and what your decisio
 `border.gd` is the whole simulation and knows nothing about the screen.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
+California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
+There is a second way down farther along the bluff.
+You can wade in up to your thighs, and no deeper.
+`shore` in `walk/data/ca/world.json` lists points on the waterline as `[u, v, up the beach u, up the beach v]`, and `open` says between which of them nothing stands in the way of a landing.
+`World.LIMITS` holds how far you can walk, land and look in each area.
+
 The scene is generated.
 The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `walk/tex` and `walk/audio`:
 
@@ -68,7 +74,7 @@ Checks:
 
 - `tools-src/border_test.sh` tests the rules of the border.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
-- `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground.
+- `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.
 
 ## License
 
