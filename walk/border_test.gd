@@ -30,8 +30,13 @@ func _init() -> void:
 		_sea()
 	elif part and part[0] == "child":
 		_child()
+	elif part and part[0] == "both":
+		_both()
+		done = true
 	elif part and part[0] == "ends":
 		_ends()
+	elif part and part[0] == "trouble":
+		_trouble()
 	else:
 		_rules()
 	if not done:
@@ -145,6 +150,319 @@ func _stakes() -> void:
 	check(n.areas.tx.agents.all(func(g: Border.Agent) -> bool: return g.order == "auto"), "and after a while use their own judgment again")
 
 	done = true
+
+## A scene in Texas with the people in place and nobody else near, and you a step away.
+func scene(kind: String, fine: bool, seed_ := 31) -> Border:
+	var b := Border.new(seed_)
+	b.trouble.on = false
+	for i in 4000:
+		if b.trouble.start(b, "tx", kind, fine):
+			break
+		b.tick(0.1)
+	b.trouble.on = true
+	var s: Trouble.Scene = b.trouble.scenes.tx
+	for i in s.who.size():
+		if s.stage == "gather":
+			s.who[i].pos = b.trouble._mark(s, i)
+			s.who[i].path.clear()
+	if s.victim:
+		s.victim.pos = s.spot + Vector2(-0.4, 0)
+	b.tick(0.11)
+	near(b)
+	s.yours = 60.0
+	return b
+
+
+func near(b: Border) -> void:
+	var s: Trouble.Scene = b.trouble.scenes.tx
+	b.player_area = "tx"
+	b.player = s.middle() + Vector2(-0.9, 0.9)
+	b.player_face = Vector2(1, -1).normalized()
+
+
+## Do something to person 0, with the dice falling your way, and wait until it has happened.
+func use_(b: Border, how: String, lucky := true) -> String:
+	var s: Trouble.Scene = b.trouble.scenes.tx
+	near(b)
+	var no := b.trouble.act(b, s, how)
+	if no:
+		return no
+	var r: RandomNumberGenerator = b.trouble._rng.tx
+	for i in 4000:
+		var was := r.state
+		if (r.randf() < 0.05) if lucky else (r.randf() > 0.96):
+			r.state = was
+			break
+	while s.doing:
+		b.tick(0.1)
+	return ""
+
+
+## Trouble at the line: what it is, what you may do about it, and what the agents do when you are not there.
+func _trouble() -> void:
+	# force on a child is impossible, whichever way it is tried
+	var c := scene("child", true)
+	var t := c.trouble
+	var s: Trouble.Scene = t.scenes.tx
+	var bell: Border.Agent = c.areas.tx.agents[1]
+	bell.pos = s.middle()
+	check(Trouble.child(s.who[0]), "the child scene has a child in it")
+	for how: String in Trouble.FORCE:
+		near(c)
+		c.player = s.kid
+		check(t.act(c, s, how) == "Never on a child" and t.act(c, s, how, 0, bell) == "Never on a child" and s.doing.is_empty(), "%s on a child is refused, for you and for an agent" % how)
+		check(t.send(c, s, bell, how) == null and s.sent == null, "%s on a child cannot be ordered from above" % how)
+		t._land(c, c.areas.tx, s, how, 0, null, false)
+		s.doing = {"how": how, "i": 0, "by": null, "left": 0.0, "order": false}
+		c.tick(0.1)
+		check(s.shot.is_empty() and t.tape.is_empty() and not s.tried.has(how) and s.stage == "on", "%s on a child does nothing even when forced through" % how)
+		s.sent = bell
+		s.sent_how = how
+		check(t._plan(c, s, bell) == "talk", "an agent told to use %s on a child talks instead" % how)
+		s.sent = null
+	t.rule = "hard"
+	check(t._plan(c, s, bell) == "talk", "nor under the hardest rule")
+	run(c, 40)
+	check(t.tape.is_empty() and not t.scenes.has("tx"), "and it ends by itself with nobody touched")
+	# a family in any other scene is safe as well, and so is a child standing by
+	var f := scene("fight", false)
+	s = f.trouble.scenes.tx
+	var kid := Border.Group.new()
+	kid.looks = ["mother", "child"]
+	kid.state = "tent"
+	kid.pos = s.who[0].pos + Vector2(1.2, 0)
+	f.areas.tx.groups.append(kid)
+	near(f)
+	check(f.trouble.act(f, s, "spray") == "Child too close" and f.trouble.act(f, s, "taser") == "Child too close", "no spray and no taser with a child close by")
+	s.who[0].looks = ["mother", "child"]
+	check(Trouble.FORCE.all(func(how: String) -> bool: return f.trouble.act(f, s, how) == "Never on a child"), "no force on a family in any scene")
+
+	# every kind, harmless and real, comes to an end with nobody but the agents there, and everyone is back in the border
+	for kind: String in Trouble.KINDS:
+		for fine in ([true] if kind == "child" else [true, false]):
+			var b := scene(kind, fine)
+			b.player_area = ""
+			s = b.trouble.scenes.tx
+			s.yours = 0.0
+			var who := s.who.duplicate()
+			var i := 0
+			while b.trouble.scenes.get("tx") == s and i < 900:
+				b.tick(0.1)
+				i += 1
+			var home: bool = who.all(func(g: Border.Group) -> bool: return g.state != "trouble")
+			check(s.stage == "done" and home and i < 900, "%s, %s: over after %d s without you (%s)" % [kind, "nothing" if fine else "real", i / 10, ", ".join(s.tried.keys()) if s.tried else "nobody touched"])
+			if fine:
+				check(not s.shot, "%s: under the usual rule nobody is grabbed for nothing" % kind)
+
+	# too much and too little
+	var calm := scene("film", true)
+	var w := calm.public
+	use_(calm, "talk")
+	check(calm.public > w and calm.trouble.day.tx.words == 1, "words are enough for someone who films (%+.1f)" % (calm.public - w))
+	var hard := scene("film", true)
+	hard.areas.tx.press_wait = 0
+	w = hard.public
+	var had: float = hard.stakes.towns.tx.media
+	check(use_(hard, "taser") == "", "a taser can be used on someone who films")
+	check(hard.public < w - 5 and hard.stakes.towns.tx.media > had + 10, "and it costs you dearly (%+.1f)" % (hard.public - w))
+	check(hard.areas.tx.story == "force" and hard.stakes.reports.any(func(q: Dictionary) -> bool: return q.from == "Bodycam"), "the news asks about it, and it is in the reports")
+	hard.answer("tx", "change")
+	check(hard.trouble.rule == "calm", "promising a change makes agents use less force")
+	hard.clock = Border.DAY - 0.05
+	run(hard, 1)
+	check(hard.report.trouble.much == 1 and "taser" in hard.report.trouble.clip and "taser" in Trouble.summary(hard.report.trouble), "the day's report shows the clip")
+	check(hard.trouble.day.tx.much == 0, "and the next day starts clean")
+	var fair := scene("fight", false)
+	w = fair.washington
+	use_(fair, "grab")
+	s = fair.trouble.scenes.tx
+	check(s.stage == "held" and fair.trouble.tape[-1].over == 0 and fair.washington > w, "holding a man who fights is not too much")
+	fair.trouble.decide(fair, s, "back")
+	run(fair, 90)
+	check(s.stage == "done" and fair.areas.tx.count.back >= 1, "and you can turn him back")
+	var idle := scene("fight", false)
+	w = idle.public
+	for g: Border.Agent in idle.areas.tx.agents:
+		idle.order("tx", g, "gate")
+	idle.trouble.leave(idle, idle.trouble.scenes.tx)
+	while idle.trouble.scenes.has("tx"):
+		idle.tick(0.1)
+	check(idle.public < w - 1.2 and idle.trouble.day.tx.little == 1, "calling a real fight fine costs you (%+.1f)" % (idle.public - w))
+	var right := scene("fight", true)
+	w = right.public
+	right.trouble.leave(right, right.trouble.scenes.tx)
+	check(right.public > w and not right.trouble.scenes.has("tx"), "seeing that it was only two brothers pays")
+
+	# it can go wrong
+	var bad := scene("fight", false)
+	use_(bad, "grab", false)
+	check(bad.trouble.you_down > 0 and bad.trouble.scenes.tx.stage == "on", "a grab can fail and put you on the ground")
+	check(bad.trouble.act(bad, bad.trouble.scenes.tx, "talk") == "Not right now", "where you can do nothing for a moment")
+	var push := scene("shove", false)
+	var hit: Border.Agent = push.trouble.scenes.tx.victim
+	run(push, 3)
+	check(hit.floored > 0, "an agent can be knocked down")
+	run(push, 5)
+	check(hit.floored <= 0, "and gets up again")
+	var far := scene("fight", false)
+	near(far)
+	far.player += Vector2(-4, 4)
+	s = far.trouble.scenes.tx
+	check(["talk", "grab", "spray"].all(func(how: String) -> bool: return far.trouble.why_not(far, s, how, 0) == "Too far away") and far.trouble.why_not(far, s, "taser", 0) == "", "only the taser reaches %.0f m" % far.player.distance_to(s.who[0].pos))
+	use_(far, "taser", false)
+	near(far)
+	check(far.trouble.act(far, s, "taser").begins_with("Loading"), "and has to be loaded again after a miss")
+
+	_jail()
+
+	# from above, and the rule for agents
+	var up := scene("argue", false)
+	up.player_area = ""
+	s = up.trouble.scenes.tx
+	s.yours = 0.0
+	var cole: Border.Agent = up.areas.tx.agents[2]
+	up.order("tx", cole, "spot", Vector2(-12, -9))
+	check(up.trouble.send(up, s, cole, "grab") == cole, "you can send an agent you picked")
+	run(up, 1.5)
+	check(cole.task == "trouble", "and they drop what they were doing")
+	run(up, 30)
+	check(up.trouble.tape and up.trouble.tape[0].you and "grabbed" in up.trouble.tape[0].text, "they do it your way, and it counts as yours")
+	var force := {}
+	for rule: String in Trouble.RULES:
+		var b := Border.new(33)
+		b.trouble.rule = rule
+		for i in 6:
+			run(b, 100)
+			b.trouble.rule = rule
+		var sum := {"force": 0, "much": 0, "scenes": 0}
+		for k: String in Border.AREAS:
+			for q: String in sum:
+				sum[q] += b.trouble.day[k][q]
+		force[rule] = sum
+		check(b.trouble.tape.filter(func(q: Dictionary) -> bool: return rule == "calm" and not "grabbed" in q.text and q.over >= 0).is_empty(), "%s: %d scenes, force %d times, too much %d times" % [rule, sum.scenes, sum.force, sum.much])
+	var career := Border.new(1)  # and a whole career, dealing with it yourself in Texas
+	(load("res://balance.gd") as Script).play(career, "judge")
+	check(career.stakes.over.good, "careful judgment: %s, the public %d, Washington %d" % [career.stakes.over.title, career.public, career.washington])
+	check(force.hard.much > force.fair.much and force.calm.force <= force.fair.force, "agents follow your rule for force")
+	done = true
+
+
+## Handcuffs, the way to the cell, and what comes after.
+func _jail() -> void:
+	var b := scene("fight", false)
+	var t := b.trouble
+	var s: Trouble.Scene = t.scenes.tx
+	var g := s.who[0]
+	near(b)
+	check(t.arrest(b, "tx", g, null, "violence") == "Not under control yet", "nobody is handcuffed in the middle of a fight")
+	use_(b, "grab")
+	g = s.who[s.hold]
+	var other := s.who[1 - s.hold]
+	check(t.arrest(b, "tx", g, null, "looks") == "No such reason", "it takes a reason")
+	check(t.arrest(b, "tx", g, null, "violence") == "" and g.state == "custody" and not t.scenes.has("tx"), "after a takedown you can put someone in handcuffs")
+	check(other.state != "trouble" or t.of(other) != null, "and the other one is free to go")
+	var h := t.jail.find(g)
+	var sec := 0
+	while h.stage != "in" and sec < 120:
+		run(b, 1)
+		sec += 1
+	check(h.stage == "in" and g.pos.distance_to(Jail.cell_spot(h.cell)) < 0.3 and h.by != b.driven, "an agent walks them to a cell (%d s)" % sec)
+	var money := b.stakes.money
+	var cost := b.stakes.daily_cost() / 24.0
+	run(b, Border.HOUR)
+	check(absf(money - b.stakes.money - cost - Jail.COST) < 0.2, "a cell costs $%dk an hour" % Jail.COST)
+	run(b, 5)
+	check(h.told and b.trouble.day.tx.wrong == 0, "there was a good reason")
+	run(b, Jail.HOLD)
+	check(t.jail.find(g) == null and g.state == "leaving", "and after %d hours they are handed over" % (Jail.HOLD / Border.HOUR))
+	run(b, 90)
+	check(not g in b.areas.tx.groups, "and gone")
+
+	# without a reason
+	b = Border.new(41)
+	t = b.trouble
+	t.on = false
+	b.areas.tx.press_wait = 9999.0  # no other story first
+	var good: Border.Group = await_line(b, func(q: Border.Group) -> bool: return q.papers == "good" and q.looks.size() == 1)
+	b.player_area = "tx"
+	b.player = good.pos + Vector2(-9, 0)
+	check(t.arrest(b, "tx", good, null, "false_papers") == "Too far away", "you have to be there")
+	b.player = good.pos + Vector2(-1, 0)
+	check(t.arrest(b, "tx", good, null, "false_papers") == "", "someone in line can be detained too")
+	h = t.jail.find(good)
+	while h.stage != "in":
+		b.tick(0.1)
+	var w := b.public
+	run(b, Jail.REVIEW - 0.5)
+	b.areas.tx.press_wait = 0
+	run(b, 1)
+	check(b.public < w - 2.5 and t.day.tx.wrong == 1 and b.areas.tx.story == "jail", "holding someone for nothing costs you (%+.1f), and the news asks" % (b.public - w))
+	check("without good reason: 1" in Trouble.summary({"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 1, "wrong": 1, "clip": ""}), "it is in the day's report")
+	b.answer("tx", "change")
+	check(t.jail.find(good) == null and good.state == "caught", "promising a change lets them go")
+	run(b, 40)
+	check(good.state in ["line", "check", "leaving", "tent"] or not good in b.areas.tx.groups, "back to their place in line")
+	var bad: Border.Group = await_line(b, func(q: Border.Group) -> bool: return q.papers == "forged")
+	b.player = bad.pos + Vector2(-1, 0)
+	check(t.arrest(b, "tx", bad, null, "false_papers") == "" and t.jail.find(bad).good, "forged papers are a good reason")
+	var back: float = b.stakes.today.get("back", 0.0)
+	h = t.jail.find(bad)
+	while h.stage != "in":
+		b.tick(0.1)
+	t.jail._out(b, h)
+	check(b.stakes.today.get("back", 0.0) == back + 1, "and they are turned back afterwards")
+
+	# children
+	b = Border.new(42)
+	t = b.trouble
+	t.on = false
+	var fam: Border.Group = await_line(b, func(q: Border.Group) -> bool: return Trouble.child(q))
+	b.player_area = "tx"
+	b.player = fam.pos + Vector2(-1, 0)
+	check(t.arrest(b, "tx", fam, null, "refused_order") == "", "a parent can be detained")
+	h = t.jail.find(fam)
+	check(not Trouble.child(fam) and h.kid and h.kid.state == "care", "the child is not: it stays with a care worker")
+	for why: String in Jail.WHY:
+		check(t.arrest(b, "tx", h.kid, null, why) == "Never a child" and t.arrest(b, "tx", h.kid, b.areas.tx.agents[1], why, true) == "Never a child", "a child is never detained for %s" % why)
+	var alone := false
+	while h.stage != "in":
+		b.tick(0.1)
+		alone = alone or h.stage == "walk" and h.t < 0.2 and h.carer.pos.distance_to(h.kid.pos) > 2.0
+	run(b, 30)
+	check(not alone and h.kid.pos.distance_to(h.carer.pos) < 1.2 and h.kid.pos.x > Jail.FRONT + 1.0, "someone is with the child before the parent goes, and it never sees a cell")
+	t.jail.let_go(b, h)
+	run(b, 40)
+	check(fam.looks == ["mother", "child"] and fam.state in ["tent", "leaving"] and b.areas.tx.groups.all(func(q: Border.Group) -> bool: return q.kind != "care"), "and the two are back together after")
+
+	# no more places than there are
+	b = Border.new(43)
+	t = b.trouble
+	t.on = false
+	for i in Jail.PLACES:
+		var q: Border.Group = await_line(b, func(o: Border.Group) -> bool: return not Trouble.child(o))
+		check(t.arrest(b, "tx", q, null, "refused_order", true) == "", "place %d of %d" % [i + 1, Jail.PLACES])
+	var last: Border.Group = await_line(b, func(o: Border.Group) -> bool: return not Trouble.child(o))
+	check(t.arrest(b, "tx", last, null, "refused_order", true) == "The jail is full", "and then it is full")
+	run(b, 100)
+	check(t.jail.of_area("tx").all(func(o: Jail.Held) -> bool: return o.stage == "in"), "all of them were brought in")
+
+	# with nobody there
+	b = scene("fight", false)
+	b.player_area = ""
+	b.trouble.scenes.tx.yours = 0.0
+	run(b, 80)
+	check(b.trouble.day.tx.jailed == 1 and b.trouble.jail.of_area("tx").size() == 1 and b.trouble.jail.of_area("tx")[0].good, "agents do the same by themselves")
+
+
+## The first one in Texas's line who fits.
+func await_line(b: Border, fits: Callable) -> Border.Group:
+	for i in 6000:
+		for g: Border.Group in b.areas.tx.groups:
+			if g.state == "line" and fits.call(g):
+				return g
+		b.tick(0.1)
+	return null
+
 
 ## How a career ends, and whole careers played in simple ways. balance.gd runs more of them.
 func _ends() -> void:
@@ -329,6 +647,107 @@ func _sea() -> void:
 	run(w, 170)
 	check(on.pos.distance_to(Vector2(-4, 0)) < 5, "and back up")
 	done = true
+
+
+## Trouble at the line, the jail and the sea at the same time.
+func _both() -> void:
+	# someone in the water comes before someone in the line
+	for kind: String in ["fight", "jump", "alarm"]:
+		var b := quiet(8)
+		for k: String in Border.AREAS:
+			b.trouble._next[k] = 9999.0
+		var a: Border.Area = b.areas.ca
+		b.sea.launch(b, a, "adrift", 1)
+		var t := 0
+		while not a.agents.any(func(g: Border.Agent) -> bool: return g.task == "rescue") and t < 60:
+			run(b, 1)
+			t += 1
+		var on_it := a.agents.filter(func(g: Border.Agent) -> bool: return g.task == "rescue")
+		var at: Border.Group = on_it[0].target
+		while a.line().size() < 3:
+			b._arrive(a)
+			a.groups[-1].kind = "worker"
+			a.groups[-1].looks = ["worker"]
+			a.groups[-1].state = "line"
+			a.groups[-1].path.clear()
+			a.groups[-1].pos = Vector2(3.0 + 2.1 * a.line().size(), 0)
+		check(b.trouble.start(b, "ca", kind, false), "%s in San Diego while people are in the water" % kind)
+		var stayed := true
+		t = 0
+		while at.state in ["swim", "towed"] and t < 300:
+			run(b, 1)
+			t += 1
+			stayed = stayed and (on_it[0].task in Sea.JOBS or not at.state in ["swim", "towed"])
+		check(stayed and a.count.guard == 0, "%s: whoever is at a rescue stays there" % kind)
+		check(b.trouble.send(b, b.trouble.here("ca"), null, "talk") not in on_it if b.trouble.here("ca") else true, "%s: and is not the one you send by just saying go" % kind)
+	# and an agent with someone in their hands does not let go for it
+	var h := Border.new(12)
+	for k: String in h.sea.coasts:
+		h.sea.coasts[k].next = INF
+	h.trouble.on = false
+	var man: Border.Group = await_in(h, "ca", func(q: Border.Group) -> bool: return not Trouble.child(q))
+	check(h.trouble.arrest(h, "ca", man, null, "refused_order", true) == "", "someone in San Diego is detained")
+	var held := h.trouble.jail.find(man)
+	var t := 0
+	while held.stage != "walk" and t < 60:
+		run(h, 1)
+		t += 1
+	var by := held.by
+	h.sea.launch(h, h.areas.ca, "adrift", 1)
+	var kept := true
+	while held.stage == "walk":
+		h.tick(0.1)
+		kept = kept and held.by == by
+	check(kept and held.stage == "in", "the agent who takes them to the cell finishes that first")
+	# a detained adult who came by sea: the child stays with a care worker, for good if it is not their child
+	for real: bool in [true, false]:
+		for how: String in ["time", "you", "early"]:
+			var d := quiet(7)
+			d.trouble.on = false
+			var g := boat_with(d, "ca", "landing", real, true)
+			var a: Border.Area = d.areas.ca
+			var k: Sea.Kin = g.wet.kin
+			t = 0
+			while not (g.state == "ashore" and g.path.is_empty()) and t < 300:
+				run(d, 1)
+				t += 1
+			d.sea._to_gate(d, a, g)
+			t = 0
+			while not g.state in ["line", "check"] and t < 300:
+				run(d, 1)
+				t += 1
+			var id := "%s, %s" % ["a parent" if real else "not the parent", how]
+			check(d.trouble.arrest(d, "ca", g, null, "false_papers", true) == "" and not Trouble.child(g) and d.trouble.jail.find(g).kid != null, "%s: detained, and the child is not" % id)
+			var j := d.trouble.jail.find(g)
+			check(j.good == not real, "%s: there is a reason only if it is not their child" % id)
+			if how == "early":
+				run(d, 2)
+				d.trouble.jail.let_go(d, j)
+			else:
+				t = 0
+				while j.stage != "in" and t < 200:
+					run(d, 1)
+					t += 1
+				check(j.stage == "in" and j.kid.pos.distance_to(j.carer.pos) < 1.6, "%s: the care worker is with the child" % id)
+				if how == "you":
+					d.trouble.jail.let_go(d, j)
+				else:
+					run(d, Jail.HOLD + 1)
+			var never := true
+			for i in 260:
+				run(d, 1)
+				never = never and (real or not Trouble.child(g))
+			check(never and k.end == ("family" if real else "care"), "%s: in the end the child is with %s (%s)" % [id, "the parent" if real else "a care worker", k.end])
+			check(d.trouble.jail._meet.is_empty() and not a.groups.has(j.kid) and not a.groups.has(j.carer) and not a.groups.any(func(q: Border.Group) -> bool: return q == g and q.state == "care"), "%s: and nobody is left standing there" % id)
+
+
+func await_in(b: Border, k: String, fits: Callable) -> Border.Group:
+	for i in 3000:
+		for g: Border.Group in b.areas[k].groups:
+			if g.state == "line" and fits.call(g):
+				return g
+		b.tick(0.1)
+	return null
 
 
 ## The adult and the child: fair clues, real families among them, and a child who is safe whatever you do.

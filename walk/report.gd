@@ -52,6 +52,9 @@ func open(r: Dictionary) -> void:
 			_cell(g, str(n), Desk.RED if n and c[0] in ["slipped", "down"] else Desk.PAPER)
 		var p: int = books.towns[k]
 		_cell(g, str(p), Desk.RED if p >= Stakes.OVERWHELMED else (Desk.AMBER if p >= Stakes.STRAINED else Desk.TEAL))
+	var scenes: Dictionary = r.get("trouble", {})
+	if scenes.get("scenes", 0) or scenes.get("jailed", 0) or scenes.get("wrong", 0):
+		rows.add_child(_wrap(Trouble.summary(scenes), 15, Color(1.0, 0.72, 0.64) if scenes.much or scenes.little or scenes.wrong else Desk.PAPER))
 	for k: String in Border.AREAS:
 		if books.strain[k]:
 			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))

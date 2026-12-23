@@ -580,7 +580,10 @@ func _choices() -> void:
 			list.append(["5", "Decide"])
 		elif not k.want_apart:
 			list.append(["5", "Hear the child alone, with an agent beside them"])
-	game.hud.choices(fact, list + [["E", "Leave it to your agents"]])
+	# on the side where the child is not
+	var child: Vector3 = game.cam.global_transform.affine_inverse() * at(k.spot if k.apart or k.want_apart else g.pos)
+	var adult: Vector3 = game.cam.global_transform.affine_inverse() * at(g.pos)
+	game.hud.choices(fact, list + [["E", "Leave it to your agents"]], (k.apart or k.want_apart) and child.x > adult.x)
 
 
 ## Your answer to one of those choices. True when it was about the sea.
@@ -1096,7 +1099,7 @@ func stage(what: String, k: String) -> void:
 
 ## Puts you near them, u and v meters away and looking at them, turned by yaw and pitch.
 func pose_shot(what: String, u: float, v: float, turn: float, tilt: float) -> void:
-	if not what in ["sea_tow", "sea_ashore", "sea_talk", "sea_apart", "sea_decide"]:
+	if not what in ["sea_land", "sea_tow", "sea_ashore", "sea_talk", "sea_apart", "sea_decide"]:
 		return
 	await game._stand(game.here, _star.pos.x + u, _star.pos.y + v, 0, tilt)
 	var to: Vector3 = game.world.at(_star.pos.x, _star.pos.y) - game.pos
@@ -1104,10 +1107,10 @@ func pose_shot(what: String, u: float, v: float, turn: float, tilt: float) -> vo
 	game.look = Vector2(game.yaw, game.pitch)
 	game.last_look = game.look
 	await game._frames(3)
-	if not what in ["sea_tow", "sea_ashore"]:
+	if not what in ["sea_land", "sea_tow", "sea_ashore"]:
 		game.use()
 	game.yaw += deg_to_rad(turn)
-	if what in ["sea_tow", "sea_ashore"]:
+	if what in ["sea_land", "sea_tow", "sea_ashore"]:
 		return
 	await game._frames(2)
 	game.choose(1)

@@ -51,6 +51,9 @@ const FIXES := {
 	"forged": "Check papers carefully",
 	"sea": "Keep two agents at the water",
 	"split": "Check papers carefully",
+	"force": "Agents use less force from now on",
+	"unsafe": "Agents step in sooner from now on",
+	"jail": "Let go everyone held without good reason",
 }
 
 
@@ -67,7 +70,8 @@ class Agent:
 	var lane := -1
 	var target: Group
 	var beat := 1.0  # which way along the fence
-	var busy := ""  # what the body is doing while standing: check, help, look
+	var busy := ""  # what the body is doing while standing: check, help, look, or what trouble.gd says
+	var floored := 0.0  # seconds until they are back on their feet
 
 
 class Group:
@@ -76,7 +80,8 @@ class Group:
 	var looks: Array = []
 	var papers := "none"  # good, forged, none
 	var honest := true
-	var state := "coming"  # coming, line, check, tent, leaving, runner, caught, down, asking
+	var state := "coming"  # coming, line, check, tent, leaving, runner, caught, down, asking, trouble, custody, care
+	var place := 0  # lower stands further ahead in line
 	var pos := Vector2.ZERO
 	var heading := Vector2(-1, 0)
 	var speed := 0.0
@@ -138,6 +143,7 @@ var _left := 0.0
 var _id := 0
 var stakes: Stakes
 var sea: Sea
+var trouble: Trouble
 
 signal happened(area: String, what: String, who: RefCounted)
 
@@ -164,6 +170,7 @@ func _init(seed_ := 0) -> void:
 	_mark()
 	sea = Sea.new(seed_)
 	stakes = Stakes.new(seed_)
+	trouble = Trouble.new(seed_)
 	stakes.day_start(self)
 
 
@@ -193,7 +200,7 @@ func _day_over() -> void:
 	var led: Array = _led.values()
 	# the worst first, then what happened most
 	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
-	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books}
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self)}
 	for k in AREAS:
 		report.count[k] = {}
 		for c in areas[k].count:
@@ -291,7 +298,7 @@ func answer(area: String, choice: String) -> void:
 	var a: Area = areas[area]
 	if not a.press or a.story == "":
 		return
-	var firm: bool = a.story in ["slipped", "forged"]  # here a change pleases Washington
+	var firm: bool = a.story in ["slipped", "forged", "unsafe"]  # here a change pleases Washington
 	stakes.answered(a.key, choice)
 	match choice:
 		"stand":
@@ -329,6 +336,12 @@ func _fix(a: Area) -> void:
 			set_careful(true)
 		"sea":
 			_promise(a, "spot")
+		"force":
+			trouble.set_rule(self, "calm" if trouble.rule == "fair" else "fair")
+		"unsafe":
+			trouble.set_rule(self, "fair" if trouble.rule == "calm" else "hard")
+		"jail":
+			trouble.jail.release_wrong(self, a.key)
 
 
 ## What you promise the news takes two agents for a while, so the gate keeps going. Then they use their own judgment again.
@@ -382,6 +395,7 @@ func _step(dt: float) -> void:
 		for g in a.agents:
 			_agent(a, g, dt)
 	stakes.step(self, dt)
+	trouble.step(self, dt)
 
 
 ## Word gets around: the more you let in, the more people set out; the more you turn back, the fewer.
@@ -400,6 +414,7 @@ func _arrive(a: Area) -> void:
 	var g := Group.new()
 	_id += 1
 	g.id = _id
+	g.place = _id
 	g.kind = KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
 	g.tale = a.rng.randi() % 2
@@ -428,7 +443,7 @@ func _arrive(a: Area) -> void:
 ## Everyone in line has a place in it, and moves up when it gets shorter.
 func _line_up(a: Area) -> void:
 	var l := a.line()
-	l.sort_custom(func(x: Group, y: Group) -> bool: return x.id < y.id)
+	l.sort_custom(func(x: Group, y: Group) -> bool: return x.place < y.place)
 	var lanes := [true, true]
 	for g in a.groups:
 		if g.lane >= 0 and g.state in ["check", "caught"]:
@@ -464,6 +479,12 @@ func _staff(a: Area, lane: int) -> Agent:
 
 
 func _group(a: Area, g: Group, dt: float) -> void:
+	if g.state == "trouble":
+		trouble.move(self, g, dt)
+		return
+	if g.state in ["custody", "care"]:
+		trouble.jail.move(self, g, dt)
+		return
 	if g.wet and sea.group(self, a, g, dt):
 		return
 	_walk(g, dt, RUN if g.state == "runner" else WALK)
@@ -610,7 +631,8 @@ func _assign(a: Area) -> void:
 	for g in a.groups:
 		if g.state == "down" and not g.helped:
 			pick.call("help", "help", g)
-	sea.assign(self, a, taken, give)
+	sea.assign(self, a, taken, give)  # people in the water come first
+	trouble.staff(self, a, taken, give)
 	for g in a.groups:
 		if g.state == "runner" and _seen(a, g):
 			pick.call("fence", "chase", g)
@@ -650,6 +672,10 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 		g.speed = g.pos.distance_to(player) / dt
 		g.pos = player
 		g.heading = player_face
+		return
+	if g.floored > 0:
+		g.floored -= dt
+		g.speed = 0
 		return
 	var to := g.pos
 	var fast := false
@@ -715,6 +741,12 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			else:
 				g.order = "auto"
 				g.task = ""
+		"trouble", "jail":
+			var q := trouble.work(self, a, g, dt)
+			to = q.to
+			face = q.face
+			fast = q.fast
+			busy = q.busy
 	var last := to
 	to = Sea.toward(a.key, g.pos, to)
 	var d := to - g.pos
@@ -822,7 +854,7 @@ func _note(area: String, text: String, tone: int) -> void:
 
 
 func _is_report(text: String) -> bool:
-	return ["Police:", "Care worker:", "Sheriff", "Hospital", "Mayor", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
+	return ["Police:", "Care worker:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
 
 
 ## One word for how an area is doing, for the map: calm, busy, trouble.
@@ -830,6 +862,6 @@ func state(area: String) -> String:
 	var a: Area = areas[area]
 	if sea.trouble(area, a):
 		return "trouble"
-	if a.press or not a.open or stakes.pressure(area) >= Stakes.OVERWHELMED or a.groups.any(func(g: Group) -> bool: return g.state == "down" and not g.helped) or a.waiting() > 9:
+	if a.press or not a.open or stakes.pressure(area) >= Stakes.OVERWHELMED or a.groups.any(func(g: Group) -> bool: return g.state == "down" and not g.helped) or a.waiting() > 9 or (trouble.here(area) and trouble.here(area).heat >= 2):
 		return "trouble"
 	return "busy" if a.waiting() > 5 or a.in_tent() >= stakes.tent_room() or stakes.pressure(area) >= Stakes.STRAINED else "calm"

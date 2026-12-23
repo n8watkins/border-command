@@ -30,13 +30,20 @@ You can also be one of the agents: the others carry on without them, and you can
 When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
 Public trust and Washington's trust move with what happens.
 
-People also arrive by sea, off San Diego and Miami.
-Some boats land people and leave; others are found adrift, with people already swimming.
-Agents wade in or throw a line, and so can you: people in the water get cold and slow, and if nobody comes the Coast Guard has to fetch them.
-Some of the children come with an adult whose story does not quite add up.
-You can ask both of them the same questions, look at the papers, have the child step aside with an agent, and then decide, or leave it to your agents and your rule for families.
-Some really are families, and separating one by mistake costs you trust.
-A child is always safe in the end, with a parent or with a care worker, whatever you do.
+| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
+| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, throws a line or hands over a blanket, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
+| Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
+
+`border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
+`shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
+
+| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, T goes to the trouble, J shows the jail, Space pauses |
+| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks or steps in, 1-6 choose what to say or do, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
+| Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
+
+`border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
+`trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
+`jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 
 You can lose.
 Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
@@ -55,12 +62,14 @@ Each day ends with a report on what happened in every area and what your decisio
 | Where | Controls |
 |---|---|
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
-| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
-| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, throws a line or hands over a blanket, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
+| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, T goes to the trouble, J shows the jail, Space pauses |
+| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
+`trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
+`jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
@@ -94,6 +103,7 @@ Checks:
 
 - `tools-src/border_test.sh` tests the rules of the border.
 - `godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed>` plays whole careers in one style (`let_all_in`, `turn_all_back`, `orders`, `balanced`, `nothing`) to check the balance.
+  `judge`, `rough` and `wave` are `balanced` with trouble in Texas handled in person: with care, with the taser, or by calling everything fine.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
 - `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.
 

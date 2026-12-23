@@ -23,6 +23,7 @@ const GULLY := [Vector2(-125, -2), Vector2(-112, -44), Vector2(-92, -52)]  # the
 const THROW := 21.0  # how far a line reaches
 const HAUL := 1.15
 const WADE_AT := 14.0  # closer in than this you can stand on San Diego's sand
+const JOBS := ["rescue", "tend", "mind", "shore"]  # what agents do at the water
 const CREW := 2  # agents that go to the water by themselves, one while the line is long; the others keep the gate going
 const ALONE := 80.0  # seconds people wait on the beach before they set out by themselves
 const ASK_TIME := 12.0
@@ -258,6 +259,7 @@ func _group(b: Border, a: Border.Area, c: Coast, family: bool) -> Border.Group:
 	var g := Border.Group.new()
 	b._id += 1
 	g.id = b._id
+	g.place = b._id
 	g.wet = Wet.new()
 	g.wet.area = a.key
 	g.wet.strong = c.rng.randf_range(0.75, 1.15)
@@ -612,6 +614,8 @@ func _to_gate(b: Border, _a: Border.Area, g: Border.Group) -> void:
 	_together(g)
 	g.state = "caught"
 	g.lane = -1
+	b._id += 1
+	g.place = b._id  # behind everyone who is there already
 	b._send(g, [Vector2(23, 1.5)] if g.pos.x > 0 else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
 
 
@@ -741,6 +745,18 @@ func checked(b: Border, a: Border.Area, g: Border.Group) -> bool:
 	return false
 
 
+## An adult who came by sea with a child leaves the jail, and was not the parent: the child stays with the care worker for good.
+func kept(b: Border, a: Border.Area, g: Border.Group) -> void:
+	var k: Kin = g.wet.kin
+	k.done = true
+	k.end = "care"
+	k.apart = false
+	g.wet.kin = null
+	a.count.care += 1
+	b.stakes.sea(b, a.key, "right")
+	b._note(a.key, "The adult in the cell was not the child's parent. The child is safe, with a care worker.", 1)
+
+
 ## What comes out later. Both ways the child is safe.
 func follow_up(b: Border, what: String, k: String, kin: Kin) -> void:
 	if what == "child_found":
@@ -851,7 +867,7 @@ func assign(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
 	for j: Array in jobs:
 		var best: Border.Agent
 		for g: Border.Agent in a.agents:
-			if g in taken or g == b.driven:
+			if g in taken or g == b.driven or g.floored > 0 or b.trouble.tied(g) or (j[1] != "rescue" and g.task in ["trouble", "jail"]):
 				continue
 			var posted := g.order == "spot" and by_water(a.key, g.spot)
 			var free: bool = posted or (g.order in ["auto", "help"] and sent < crew) or (g.order == "fence" and sent < crew and j[1] == "shore") or (j[1] == "mind" and g.order != "gate")

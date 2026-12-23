@@ -12,12 +12,13 @@ const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(10
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
 const TOP := 118  # where things start under the top bar
-const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand",
+const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "jail": "taking someone in",
 	"rescue": "pulling someone in", "tend": "warming someone up", "mind": "with a child", "shore": "meeting a boat", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
 	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?",
-	"sea": "People had to be pulled out of the sea by the Coast Guard. Where were your agents?", "split": "A child was taken from a real parent for hours. How did that happen?"}
+	"sea": "People had to be pulled out of the sea by the Coast Guard. Where were your agents?", "split": "A child was taken from a real parent for hours. How did that happen?",
+	"force": Scenes.PRESS.ask_force, "unsafe": Scenes.PRESS.ask_unsafe, "jail": Scenes.PRESS.ask_jail}
 
 var game: Node3D
 var hud: Hud
@@ -31,9 +32,11 @@ var side_title: Label
 var crew_rows: VBoxContainer
 var order_rows: VBoxContainer
 var gate_button: Button
+var jail_button: Button
 var rules_box: PanelContainer
 var rule_buttons := {}
 var care_buttons: Array[Button] = []
+var force_buttons := {}  # how much force agents may use
 var others := {}
 var bars := {}
 var clock: Label
@@ -282,6 +285,8 @@ func _side() -> void:
 	v.add_child(_title("Gate"))
 	gate_button = _button("", func() -> void: game.sim.set_open(game.here, not game.sim.areas[game.here].open))
 	v.add_child(gate_button)
+	jail_button = _button("", func() -> void: game.scenes.cells.open = not game.scenes.cells.open)
+	v.add_child(jail_button)
 	# the two areas you are not looking at
 	var o := HBoxContainer.new()
 	o.name = "others"
@@ -333,6 +338,14 @@ func _rules() -> void:
 	for i in 2:
 		var b := _button(["Quick", "Careful"][i], func() -> void: game.sim.set_careful(i == 1))
 		care_buttons.append(b)
+		g.add_child(b)
+	g.add_child(Control.new())
+	var tl := hud.label(15)
+	tl.text = "In trouble "
+	g.add_child(tl)
+	for r: String in Trouble.RULES:
+		var b := _button(Trouble.RULE_NAMES[r], func() -> void: game.sim.trouble.set_rule(game.sim, r))
+		force_buttons[r] = b
 		g.add_child(b)
 
 
@@ -501,6 +514,8 @@ func _status(k: String) -> String:
 	var sea: String = game.sim.sea.trouble(k, a)
 	if sea:
 		return sea
+	if game.sim.trouble.here(k) and game.sim.trouble.here(k).heat:
+		return Trouble.KINDS[game.sim.trouble.here(k).kind].tag.replace("\"", "")
 	if not a.open:
 		return "Gate closed"
 	var towns: String = game.sim.stakes.mood_of(k)
@@ -539,6 +554,8 @@ func _draw_tags() -> void:
 		var r := Rect2(p + Vector2(-size.x / 2 - 7, -25), Vector2(size.x + 14, 21))
 		while used.any(func(o: Rect2) -> bool: return o.intersects(r)):
 			r.position.y -= 23  # agents standing together get a stack of names
+		if game.scenes.box.visible and r.intersects(game.scenes.box.get_rect()):
+			continue  # not over the words of an open panel
 		used.append(r)
 		over.draw_rect(r, Color(AMBER, 0.95) if on else Color(INK, 0.78))
 		over.draw_string(hud.font, r.position + Vector2(7, 15), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK if on else TEAL)
@@ -556,6 +573,8 @@ func _draw_tags() -> void:
 			c = RED
 		elif g.state == "asking":
 			s = "News"
+		elif g.state == "custody" and g.pos.x > Jail.FRONT:
+			s = "Detained"
 		elif g.state == "line" and g.thirst > 0.6:
 			s = "Thirsty"
 		if not s:
@@ -641,6 +660,8 @@ func tick(dt: float) -> void:
 			_style(rule_buttons[k][r], sim.rules[k] == r, {"in": TEAL, "process": AMBER, "back": RED}[r])
 	for i in 2:
 		_style(care_buttons[i], sim.careful == (i == 1))
+	for r: String in force_buttons:
+		_style(force_buttons[r], sim.trouble.rule == r, {"calm": TEAL, "fair": AMBER, "hard": RED}[r])
 	for k: String in cards:
 		var a: Border.Area = sim.areas[k]
 		var l: Label = cards[k].find_child("s", true, false)
@@ -726,3 +747,5 @@ func _area(a: Border.Area) -> void:
 		_style(order_rows.get_child(i), (placing and i == 4) or (not placing and same and Border.ORDERS[i] == now))
 	gate_button.text = "G  Close the gate" if a.open else "G  Open the gate"
 	_style(gate_button, not a.open, RED)
+	jail_button.text = "J  Jail: %d of %d" % [game.sim.trouble.jail.of_area(game.here).size(), Jail.PLACES]
+	_style(jail_button, game.scenes.cells.open)
