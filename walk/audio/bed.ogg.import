@@ -12,8 +12,8 @@ dest_files=["res://.godot/imported/bed.ogg-ecbf0d2ae1b610f121017bc7823809b7.oggv
 
 [params]
 
-loop=false
-loop_offset=0
-bpm=0
-beat_count=0
+loop=true
+loop_offset=1.0
+bpm=60.0
+beat_count=49
 bar_beats=4

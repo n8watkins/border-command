@@ -20,7 +20,7 @@
       [["W", "A", "S", "D"], "Walk, with Shift to jog"],
       [["look"], "Look around"],
       [["E"], "Talk to someone, step in, help"],
-      [["1", "6"], "Choose what to say or do"],
+      [["1-6"], "Choose what to say or do"],
       [["Q"], "Hold for the circle of orders"],
       [["F"], "Flashlight, at night"],
       [["Tab"], "Back up"]

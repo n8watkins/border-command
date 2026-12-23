@@ -84,6 +84,9 @@ var breath := 0.0
 var sway := 0.7
 var effects := 0.85
 var mouse := 1.0
+var upside := 1.0  # -1 when the mouse looks the other way up and down
+var options: Options
+var front: Front  # the start screen in a browser, and the music
 
 var auto_move := Vector2.ZERO
 var auto := false
@@ -108,6 +111,11 @@ func _ready() -> void:
 	add_child(cam)
 	_post()
 	_audio()
+	options = Options.new(self)
+	options.read()
+	front = Front.new()
+	add_child(front)
+	front.build(self)
 	sim = Border.new(5 if auto else int(args.get("seed", "0")))
 	hud = Hud.new()
 	hud.game = self
@@ -159,6 +167,7 @@ func _ready() -> void:
 	if World.simple():
 		await _rehearse()
 	_begin()
+	await front.entrance()
 	ready_ = true
 	if auto:
 		_run_auto()
@@ -856,7 +865,7 @@ func _input(e: InputEvent) -> void:
 				wheel_pick = (wheel_pick + e.relative).limit_length(130)
 			else:
 				yaw -= e.relative.x * 0.0021 * mouse
-				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
+				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse * upside, -1.25, 0.95)
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN and _scrolled_out(e.factor):
 			rise()
 	if e is InputEventKey and not e.echo:
@@ -1108,6 +1117,7 @@ func _process(dt: float) -> void:
 			hud.say(0.5, "hayes_public")
 	hud.tick(dt)
 	desk.tick(dt)
+	front.tick()
 
 
 var _traced := 0
@@ -1119,7 +1129,7 @@ func _trace() -> void:
 	if now - _traced < 100:
 		return
 	_traced = now
-	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
+	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "set": options.trace(), "at": hud.pause.trace(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
 		"u": snappedf(world.uv(pos).x, 0.1) if world else 0.0, "w": snappedf(world.uv(pos).y, 0.1) if world else 0.0,
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
@@ -1739,6 +1749,7 @@ func _selftest() -> void:
 	run.call(5)
 	check.call(sim.clock == c, "the menu pauses everything")
 	hud.menu(false)
+	await hud.pause.test(check)
 	# the end of a day
 	sim.clock = Border.DAY * sim.day - 1.0
 	run.call(40)

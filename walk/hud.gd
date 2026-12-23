@@ -29,7 +29,7 @@ var prompt_text: Label
 var talk_box: PanelContainer
 var talk_rows: VBoxContainer
 var talk_fact: Label
-var pause: Control
+var pause: PauseMenu
 var queue: Array[Dictionary] = []
 var talk_left := 0.0
 var note_left := 0.0
@@ -221,60 +221,10 @@ func build() -> void:
 	ground.add_child(wheel)
 	wheel.draw.connect(_draw_wheel)
 
-	pause = _menu()
+	pause = PauseMenu.new()
+	pause.build(game, self)
 	root.add_child(pause)
 	reset()
-
-
-func _slider(v: VBoxContainer, name_: String, lo: float, hi: float, val: float, f: Callable) -> void:
-	var l := label(17)
-	l.text = name_
-	v.add_child(l)
-	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = 0.01
-	s.value = val
-	s.custom_minimum_size = Vector2(0, 26)
-	s.value_changed.connect(f)
-	v.add_child(s)
-
-
-func _menu() -> Control:
-	var full := ColorRect.new()
-	full.color = Color(0, 0, 0, 0.55)
-	full.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var c := CenterContainer.new()
-	c.set_anchors_preset(Control.PRESET_FULL_RECT)
-	full.add_child(c)
-	var p := panel(0.92)
-	p.mouse_filter = Control.MOUSE_FILTER_STOP
-	c.add_child(p)
-	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(480, 0)
-	v.add_theme_constant_override("separation", 13)
-	p.add_child(v)
-	var h := label(24, AMBER)
-	h.text = "Paused"
-	v.add_child(h)
-	_slider(v, "Camera sway (all the way down is steady)", 0, 1.3, game.sway, func(x: float) -> void: game.sway = x)
-	_slider(v, "Camera effects (grain, lens, blur)", 0, 1.2, game.effects, func(x: float) -> void: game.effects = x)
-	_slider(v, "Mouse speed", 0.2, 3, game.mouse, func(x: float) -> void: game.mouse = x)
-	_slider(v, "Sound", 0, 1, 1, func(x: float) -> void: AudioServer.set_bus_volume_db(0, linear_to_db(x)))
-	var q := OptionButton.new()
-	q.add_theme_font_override("font", font)
-	q.add_theme_font_size_override("font_size", 17)
-	q.custom_minimum_size = Vector2(0, 42)
-	for n in ["Picture: best", "Picture: balanced", "Picture: fast"]:
-		q.add_item(n)
-	q.item_selected.connect(quality)
-	v.add_child(q)
-	v.add_child(button("Back to work", func() -> void: menu(false)))
-	v.add_child(button("Start a new shift", func() -> void:
-		menu(false)
-		game.restart()))
-	v.add_child(button("Quit", func() -> void: get_tree().quit()))
-	return full
 
 
 ## Without the picture and wide, so that it fits where little room is left.
@@ -287,17 +237,9 @@ func radio_small(on: bool) -> void:
 	radio.reset_size()
 
 
-func quality(i: int) -> void:
-	var vp := get_viewport()
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if i == 0 else Viewport.SCALING_3D_MODE_FSR2
-	vp.scaling_3d_scale = [1.0, 0.77, 0.59][i]
-	vp.use_taa = i == 0
-	RenderingServer.directional_shadow_atlas_set_size([8192, 4096, 2048][i], false)
-	game.quality = i
-	game.set_look()
-
-
 func menu(open: bool) -> void:
+	if not open and pause.back():
+		return
 	menu_open = open
 	pause.visible = open
 	game.hush(open)

@@ -17,9 +17,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 /* the film stands still while the game starts: a little darker, so it looks meant */
 .hold { background: var(--ink); opacity: 0; transition: opacity 0.7s ease-out; }
 .held .hold { opacity: 0.34; }
-.shade { background: linear-gradient(90deg, rgb(18 14 12 / 0.93) 0, rgb(18 14 12 / 0.8) 26%, rgb(18 14 12 / 0.35) 52%, rgb(18 14 12 / 0) 74%), linear-gradient(0deg, rgb(18 14 12 / 0.8) 0, rgb(18 14 12 / 0) 26%); }
+.shade { background: linear-gradient(90deg, rgb(18 14 12 / 0.93) 0, rgb(18 14 12 / 0.84) 22%, rgb(18 14 12 / 0.66) 38%, rgb(18 14 12 / 0.36) 54%, rgb(18 14 12 / 0.14) 70%, rgb(18 14 12 / 0.04) 84%, rgb(18 14 12 / 0) 100%), linear-gradient(0deg, rgb(18 14 12 / 0.82) 0, rgb(18 14 12 / 0.5) 9%, rgb(18 14 12 / 0.14) 20%, rgb(18 14 12 / 0) 30%); }
 .back::after { content: ""; position: fixed; inset: 0; background: rgb(18 14 12 / 0.8); opacity: 0; transition: opacity 0.25s; }
 #menu:is([data-view="how"], [data-view="settings"]) .back::after { opacity: 1; }
+#menu[data-view="wait"] .back::after { opacity: 0.5; }
 
 h1, h2, h3, .item { font-family: "Big Shoulders Display", Impact, sans-serif; font-weight: 800; text-transform: uppercase; margin: 0; }
 h1 { font-size: clamp(64px, min(12vw, 21vh), 232px); line-height: 0.84; letter-spacing: 0.005em; margin-left: -0.03em; }
@@ -44,7 +45,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .back-button:hover { border-color: var(--amber); color: var(--amber); }
 #v-wait, #v-phone, #v-failed { margin-top: clamp(14px, 4vh, 44px); }
 .lead { color: var(--amber); max-width: 46ch; }
-.tips { list-style: none; margin: clamp(10px, 2.2vh, 22px) 0 0; padding: 0; display: grid; gap: clamp(7px, 1.3vh, 14px); max-width: 54ch; }
+.tips { font-size: 0.93em; list-style: none; margin: clamp(10px, 2.2vh, 22px) 0 0; padding: 0; display: grid; gap: clamp(7px, 1.3vh, 14px); max-width: 54ch; }
 .small { color: var(--dim); max-width: 60ch; margin-top: 14px; }
 
 .columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 3.2vw, 64px); width: 100%; margin-top: clamp(10px, 2.4vh, 30px); }
@@ -91,7 +92,7 @@ footer { margin-top: auto; padding: 16px 0 clamp(8px, 2.4vh, 26px); display: gri
   .columns { grid-template-columns: 1fr; }
   .about { min-height: 0; }
   .settings { grid-template-columns: 1fr 5ch; column-gap: 14px; row-gap: 0; width: 100%; }
-  .settings :is(label, span) { grid-column: 1 / 3; }
+  .settings :is(label, span) { grid-column: 1 / 3; min-height: 0; margin-top: 12px; }
   .pick { grid-column: 1 / 3; }
 }
 @media (prefers-reduced-motion: reduce) {
