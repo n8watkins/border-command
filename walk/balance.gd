@@ -3,8 +3,9 @@ extends SceneTree
 ## godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed> [days]
 ## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening.
 ## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
+## papers and hunch are balanced too, and look through papers at the Texas gate in person: asking about what is odd, or detaining for it at once.
 
-const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave"]
+const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch"]
 
 
 func _init() -> void:
@@ -49,6 +50,9 @@ static func act(b: Border, style: String) -> void:
 	if style in ["judge", "rough", "wave"]:
 		_trouble(b, style)
 		style = "balanced"
+	if style in ["papers", "hunch"]:
+		_papers(b, style == "papers")
+		style = "balanced"
 	for k: String in Border.AREAS:
 		var a: Border.Area = b.areas[k]
 		if not b.press_ready(a):
@@ -92,6 +96,37 @@ static func _trouble(b: Border, style: String) -> void:
 		t.act(b, s, "spray" if s.tried.has("grab") and s.heat >= 2 else "grab")
 	else:
 		t.act(b, s, "talk")
+
+
+## Someone at the Texas gate who looks through one person's papers after the other.
+static func _papers(b: Border, ask: bool) -> void:
+	var a: Border.Area = b.areas.tx
+	b.player_area = "tx"
+	for g in a.groups:
+		if not g.talking:
+			continue
+		if g.state != "line":
+			g.talking = false
+			continue
+		b.player = g.pos + Vector2(-1.2, 0.6)
+		if b.clock - float(g.get_meta("since")) < (25.0 if ask else 10.0):
+			return
+		var c := b.checks
+		var f := c.show(b, g)
+		for q: String in f.words:
+			c.question(f, q)
+		for q: Array in Papers.oddities(f, Papers.today(b)):
+			c.mark(f, q[0])
+			if ask:
+				c.explain(f, q[0])
+		if f.unexplained().is_empty() or c.detain(b, "tx", g):
+			b.decide("tx", g, b.rules[g.kind] if f.unexplained().is_empty() else "process")
+		return
+	for g in a.line():
+		if g.state == "line" and g.pos.x < 6.0:
+			g.talking = true
+			g.set_meta("since", b.clock)
+			return
 
 
 ## Whatever Washington says, as hard as it can be done.
