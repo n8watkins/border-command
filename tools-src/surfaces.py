@@ -121,21 +121,7 @@ def swell(sec, lo):
 
 save("wind", loop(bp(R.normal(size=N), 60, 420) * swell(1.6, 0.25) + 0.35 * bp(R.normal(size=N), 500, 1600) * swell(0.9, 0.05)), 0.55)
 save("mic", loop(lp(R.normal(size=N), 110) * swell(0.35, 0) ** 3), 0.6)
-for i in range(6):
-    m = int(S * 0.34)
-    t = np.arange(m) / S
-    x = np.zeros(m)
-    for _ in range(70):
-        p = int(R.beta(1.6, 3.4) * m * 0.8)
-        q = min(int(S * R.uniform(0.002, 0.009)), m - p)
-        x[p : p + q] += R.normal(size=q) * np.exp(-np.linspace(0, 5, q)) * R.uniform(0.2, 1)
-    x = bp(x, 700, 6500) * 0.8 + bp(R.normal(size=m), 300, 2400) * np.exp(-(((t - 0.09) / 0.06) ** 2)) * 0.10
-    save(f"step{i}", x + np.sin(2 * np.pi * 70 * t) * np.exp(-t * 32) * 0.25, 0.6)
-for i in range(3):
-    m = int(S * 0.3)
-    t = np.linspace(0, 1, m)
-    save(f"gear{i}", bp(R.normal(size=m), 1200, 5200) * np.sin(np.pi * t) ** 2 * (0.5 + 0.5 * np.sin(t * R.uniform(20, 50))), 0.4)
-m = int(S * 3.6)
+m = int(S * 3.6)  # the boots are real recordings: see steps.py
 t = np.arange(m) / S
 b = np.sin(np.pi * np.clip(t / 1.4, 0, 1)) ** 2 + 0.8 * np.sin(np.pi * np.clip((t - 1.7) / 1.7, 0, 1)) ** 2
 save("breath", bp(R.normal(size=m), 350, 1500) * b, 0.4)
