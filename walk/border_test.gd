@@ -70,7 +70,7 @@ func _alone(s: int) -> void:
 func _stakes() -> void:
 	var b := Border.new(11)
 	var s := b.stakes
-	check(s.order.text != "" and s.money == 50 + Stakes.BUDGET + 60, "the first morning brings an order and pay ($%dk)" % s.money)
+	check(s.order.text != "" and s.money == 50 + b.level.budget + 60, "the first morning brings an order and pay ($%dk)" % s.money)
 	var had := s.money
 	run(b, 72)
 	check(absf(had - s.money - s.daily_cost() * 0.1) < 1.0, "money is spent through the day")
@@ -137,11 +137,13 @@ func _stakes() -> void:
 	check(s.card.is_empty() and s._later.size() == 1, "a report left too long has consequences")
 	run(r, 0.4 * Border.DAY)
 	check(s.reports.any(func(q: Dictionary) -> bool: return "sleeping in cars" in q.text), "and they arrive later")
-	var told := Border.new(17)
-	told.stakes.forged_in = 0
-	run(told, Border.DAY - 20)
-	var police: Array = told.stakes.reports.filter(func(q: Dictionary) -> bool: return q.from == "Police" and "week" in q.text)
-	check(police and police.all(func(q: Dictionary) -> bool: return not "forged" in q.text), "most police reports have nothing to do with the border")
+	var police := []
+	for i in 10:  # about one report a day, so ten first days
+		var told := Border.new(11 + i)
+		run(told, Border.DAY - 20)
+		police.append_array(told.stakes.reports.filter(func(q: Dictionary) -> bool: return q.from == "Police" and "week" in q.text))
+	var forged := police.filter(func(q: Dictionary) -> bool: return "forged" in q.text).size()
+	check(police.size() >= 5 and forged * 2 < police.size(), "most police reports have nothing to do with the border (%d of %d do)" % [forged, police.size()])
 	# the news promise does not leave the gate empty
 	var n := Border.new(18)
 	n.areas.tx.press_wait = 0
@@ -333,7 +335,7 @@ func _trouble() -> void:
 	for rule: String in Trouble.RULES:
 		var sum := {"force": 0, "much": 0, "scenes": 0}
 		var mild := true
-		for seed_ in [33, 34]:  # one game alone is a handful of scenes, too few to compare the rules by
+		for seed_ in [33, 34, 35]:  # one game alone is a handful of scenes, too few to compare the rules by
 			var b := Border.new(seed_)
 			b.trouble.rule = rule
 			for i in 6:
@@ -388,6 +390,7 @@ func _jail() -> void:
 	t = b.trouble
 	t.on = false
 	b.areas.tx.press_wait = 9999.0  # no other story first
+	b.waves.today.clear()  # nor thanks for a group that went well
 	var good: Border.Group = await_line(b, func(q: Border.Group) -> bool: return q.papers == "good" and q.looks.size() == 1)
 	b.player_area = "tx"
 	b.player = good.pos + Vector2(-9, 0)
@@ -1066,7 +1069,7 @@ func _rules() -> void:
 	check(d.dark() and noon > 1.5 and d.heat() < 1.0, "noon is hot and nights are cool")
 	# you decide by hand
 	var h := Border.new(7)
-	run(h, 25)
+	run(h, 5)
 	var g: Border.Group = h.areas.ca.line()[0]
 	h.decide("ca", g, "in")
 	run(h, 90)

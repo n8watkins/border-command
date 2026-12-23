@@ -322,10 +322,11 @@ func _people() -> bool:
 	run(b, Border.HOUR + 1.0)
 	var g: Border.Agent = w.hired(b, "tx")[0]
 	check(b.areas.tx.agents.size() == 5 and g.name != "", "an hour later %s is there" % g.name)
-	check(s.daily_cost() == cost + 8 and w.upkeep() == 8, "and costs $8k a day")
+	var pay := w.a_day("agent")
+	check(pay > 0 and s.daily_cost() == cost + pay and w.upkeep() == pay, "and costs $%dk a day" % pay)
 	var had := s.money
 	run(b, 72)
-	check(absf(had - s.money - (cost + 8) * 0.1) < 1.0 and w.fund == 80.0, "which comes out of the daily money, not the fund")
+	check(absf(had - s.money - (cost + pay) * 0.1) < 1.0 and w.fund == 80.0, "which comes out of the daily money, not the fund")
 	b.order("tx", g, "fence")
 	run(b, 30)
 	check(g.task in ["patrol", "chase"], "they take orders (%s)" % g.task)

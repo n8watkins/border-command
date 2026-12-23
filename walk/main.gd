@@ -29,6 +29,7 @@ var hud: Hud
 var desk: Desk
 var you: You
 var scenes: Scenes  # trouble at the line
+var routes: Routes  # the ways the next group will take
 var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
@@ -40,6 +41,7 @@ var here := "tx"
 var ready_ := false
 var pace := 1.0
 var report: Report
+var start: Start
 var torch: SpotLight3D
 var torch_on := true
 var quality := 0
@@ -109,7 +111,7 @@ func _ready() -> void:
 	add_child(cam)
 	_post()
 	_audio()
-	sim = Border.new(5 if auto else int(args.get("seed", "0")))
+	sim = Border.new(5 if auto else int(args.get("seed", "0")), args.get("mode", Mode.FIRST))
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -151,6 +153,9 @@ func _ready() -> void:
 	scenes = Scenes.new()
 	add_child(scenes)
 	scenes.build(self)
+	routes = Routes.new()
+	add_child(routes)
+	routes.build(self)
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
@@ -163,10 +168,15 @@ func _ready() -> void:
 	yard = Yard.new()
 	add_child(yard)
 	yard.build(self)
+	start = Start.new()
+	add_child(start)
+	start.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
 	ready_ = true
+	if not auto and not args.has("meet") and not args.has("mode"):
+		start.open()
 	if auto:
 		_run_auto()
 	elif args.has("meet"):
@@ -247,12 +257,14 @@ func _rehearse() -> void:
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
 	meet.rehearse(folk.people["stock mother"])
+	routes.rehearse(true)
 	var i := 0
 	for k: String in folk.people:
 		if k.begins_with("stock "):
 			folk.people[k].position = pos + Vector3(2.0 + i / 7 * 0.9, 0, -2.4 + i % 7 * 0.8)
 			i += 1
 	await _frames(3)
+	routes.rehearse(false)
 	skies.rehearse = true  # after a clear day: storms turn the lamps on
 	skies.tick(0.02, true)
 	world.set_hour(12.0)
@@ -274,16 +286,24 @@ func _rehearse() -> void:
 	map_zoom = 0
 	zooming = false
 	remove_child(world)
-	sim = Border.new(5 if auto else int(args.get("seed", "0")))
+	sim = Border.new(5 if auto else int(args.get("seed", "0")), args.get("mode", Mode.FIRST))
 	hud.visible = true
 	desk.load_text("")
 	if auto:
 		print("READY ", Time.get_ticks_msec())
 
 
+## Over with this career: choose how hard the next one should be.
 func restart() -> void:
+	report.visible = false
+	go_map()
+	start.open()
+
+
+## A new career.
+func begin(how: String) -> void:
 	chief_at.clear()
-	sim = Border.new()
+	sim = Border.new(5 if auto else int(args.get("seed", "0")), how)
 	folk.clear()
 	go_map()
 	map_zoom = 0
@@ -294,6 +314,7 @@ func _begin() -> void:
 	hud.reset()
 	scenes.reset()
 	kit.reset()
+	desk.strip.reset()
 	desk.picked = null
 	desk.capital.visible = false
 	desk.rules_box.visible = false
@@ -395,7 +416,11 @@ func after(sec: float, f: Callable) -> void:
 
 
 ## The chief of an area calls in when something happens where you are not looking.
-func _heard(area: String, what: String, _who: RefCounted) -> void:
+func _heard(area: String, what: String, who: RefCounted) -> void:
+	if what == "wave_soon":
+		hud.tell(CHIEF[area], sim.waves.call_text(who))
+	elif what == "wave_over":
+		desk.strip.over(who)
 	# on the ground the screen stays clear: one line says that something is waiting upstairs
 	if what in ["report", "order"] and mode == "ground" and (what == "order" or not sim.stakes.card.is_empty()):
 		hud.note("New order from Washington. Tab to go up and read it." if what == "order" else "A report needs your answer. Tab to go up and read it.")
@@ -418,7 +443,7 @@ func _heard(area: String, what: String, _who: RefCounted) -> void:
 # ---------------------------------------------------------------- moving between the views
 ## The border waits while the menu or the day's report is open.
 func halted() -> bool:
-	return hud.menu_open or report.visible
+	return hud.menu_open or report.visible or start.visible
 
 
 func set_mouse() -> void:
@@ -494,9 +519,9 @@ func chief_name(k: String) -> String:
 	return String(CHIEF[k]).capitalize()
 
 
-## Where this area's chief is, or beside the gate at the start of the day.
+## Where this area's chief is, or behind the booths at the start of the day, with the whole gate in view and room to walk.
 func chief_spot() -> Vector2:
-	return chief_at.get(here, Vector2(-4.4, 5.0))
+	return chief_at.get(here, Vector2(-9.5, 0.5))
 
 
 ## From above you see the chief standing where you left them.
@@ -886,6 +911,10 @@ func _keys() -> Vector2:
 
 
 func _key(k: int, down: bool) -> void:
+	if start.visible:
+		if down:
+			start.key(k)
+		return
 	if report.visible:
 		if sim.stakes.over:  # only Enter or the button, so a stray key does not throw the summary away
 			if down and k == KEY_ENTER:
@@ -1096,6 +1125,7 @@ func _process(dt: float) -> void:
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		kit.tick(dt)
 		meet.tick(real)
+		routes.tick(dt)
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
 		yard.tick(dt)
@@ -1301,6 +1331,8 @@ func _run_auto() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if args.has("hour"):  # start at another time of day
 		sim.clock = fposmod(float(args.hour) - Border.DAWN, 24.0) * Border.HOUR
+	if args.has("day"):  # on another day of the week, with the arrivals that belong to it
+		sim.waves.jump(sim, int(args.day), sim.clock / Border.HOUR)
 	if args.has("built"):  # start with these standing in Texas, see Shop.stage
 		desk.shop.stage("build:" + args.built)
 	for i in int(args.get("run", "45")) * 10:
@@ -1533,12 +1565,14 @@ func _smooth() -> void:
 			var n := Time.get_ticks_usec()
 			ms.append((n - last) / 1000.0)
 			if ms[-1] > 25.0:
-				notes.append("%.0f ms at %.1f s%s%s" % [ms[-1], (n - from) / 1e6, " (sky)" if world._sky_at != sky else "", " (new body)" if folk.get_child_count() != bodies else ""])
+				notes.append("%4.0f ms at %.1f s%s%s%s" % [ms[-1], (n - from) / 1e6, " (ways lit)" if routes.visible else ""," (sky)" if world._sky_at != sky else "", " (new body)" if folk.get_child_count() != bodies else ""])
 			sky = world._sky_at
 			bodies = folk.get_child_count()
 			last = n
 		all.append_array(ms)
 		ms.sort()
+		notes.sort()
+		notes.reverse()  # the worst first
 		print("BENCH SMOOTH %s: middle %.1f ms, slowest 1 in 100 %.1f ms, slowest %.1f ms, %d frames over 25 ms: %s" % [part, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1], notes.size(), ", ".join(notes.slice(0, 7))])
 
 
@@ -1607,6 +1641,7 @@ func _beach_test(check: Callable, run: Callable) -> void:
 
 ## Goes through every view and control the way a player would. The rules themselves are tested in border_test.gd.
 func _selftest() -> void:
+	get_window().size = Vector2i(1600, 900)  # without a screen it is square, and everything fits
 	var bad: Array[String] = []
 	var check := func(ok: bool, what: String) -> void:
 		print("PASS " if ok else "FAIL ", what)
@@ -1666,7 +1701,7 @@ func _selftest() -> void:
 		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
 	await shore.test(check, run)
 	await steps.selftest(check, run)
-	restart()
+	begin(Mode.FIRST)
 	# orders by wheel and from above
 	await enter("tx")
 	run.call(40)
@@ -1710,12 +1745,14 @@ func _selftest() -> void:
 	run.call(60)
 	check.call(sim.driven == null and bell.order == "auto" and folk.body_of(bell) != null, "back up, the agent carries on alone")
 	desk.picked = null
-	# talk to the next person in line and decide
+	# talk to the next person in line and decide, with no quarrel beside them to step into
+	sim.trouble.on = false
 	var tries := 0
-	while sim.areas.tx.line().filter(func(g: Border.Group) -> bool: return g.state == "line").is_empty() and tries < 40:
+	var stands := func(q: Border.Group) -> bool: return q.state == "line" and q.path.is_empty()  # and is not still walking up
+	while (sim.trouble.here("tx") or not sim.areas.tx.line().any(stands)) and tries < 80:
 		run.call(40)
 		tries += 1
-	var g: Border.Group = sim.areas.tx.line().filter(func(q: Border.Group) -> bool: return q.state == "line")[0]
+	var g: Border.Group = sim.areas.tx.line().filter(stands)[0]
 	land(g.pos + Vector2(0, 1.6))
 	yaw = 0
 	g.talking = true  # hold them there while the camera comes down
@@ -1725,8 +1762,9 @@ func _selftest() -> void:
 	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
 	look = Vector2(yaw, pitch)
 	look_v = Vector2.ZERO
+	folk.body_of(g).mouth.stop()  # you cannot cut in while they say something
 	run.call(1)
-	check.call(can_use().begins_with("Talk to "), "you can talk to someone in line")
+	check.call(can_use().begins_with("Talk to "), "you can talk to someone in line (%s)" % can_use())
 	use()
 	run.call(20)
 	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
@@ -1738,6 +1776,7 @@ func _selftest() -> void:
 	await meet.selftest(check, run)
 	await meet.selftest_each(check, run)
 	await kit.selftest(check, run)
+	sim.trouble.on = true
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()
@@ -1765,21 +1804,43 @@ func _selftest() -> void:
 	run.call(40)
 	check.call(not sim.report.is_empty(), "a day ends with a report")
 	report.open(sim.report)
+	check.call(sim.report.waves.tomorrow.size() == sim.waves.today.size() and report.rows.get_children().any(func(q: Node) -> bool: return q is Label and q.text == "\n".join(sim.report.waves.tomorrow)), "the report ends with who is expected tomorrow")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check.call(get_viewport().get_visible_rect().encloses(report.box.get_global_rect()) and report.box.get_global_rect().encloses(report.foot.get_global_rect()), "and all of it is on the screen, with the button to go on")
 	c = sim.clock
 	run.call(5)
 	check.call(sim.clock == c and halted(), "the border waits while you read it")
 	_key(KEY_E, true)
 	run.call(5)
 	check.call(sim.clock > c and sim.report.is_empty(), "then the next day starts")
-	sim.clock += Border.HOUR * 16
+	# a group is announced: on the strip, on the radio and on the ground
+	var group: Waves.Wave = sim.waves.today[0]
+	await enter(group.area)
+	run.call(5)
+	check.call(desk.strip.visible and desk.strip.bar.size.x > 1500 and not routes.visible, "a strip along the top says who comes today")
+	sim.clock = (sim.day - 1) * Border.DAY + group.at * Border.HOUR - Border.HOUR + 0.1
+	run.call(20)
+	check.call(group.stage == "called" and routes.visible and (hud.radio.visible or hud.queue.any(func(q: Dictionary) -> bool: return q.key == "")), "the chief calls an hour before, and the ways they come are lit")
+	go_map()
+	run.call(40)
+	sim.clock = (sim.day - 1) * Border.DAY + 15 * Border.HOUR
 	await enter("tx")
 	run.call(30)
 	land(Vector2(-8, 4))
 	run.call(30)
 	check.call(world.dark > 0.9 and torch.visible, "at night your flashlight comes on")
+	var old := sim
 	restart()
+	run.call(5)
+	check.call(start.visible and halted() and sim == old, "before a new career you choose how hard it is, and the border waits")
+	_key(KEY_2, true)
+	run.call(5)
+	check.call(not halted() and sim != old and sim.level.name == "Hard" and sim.works.fund == Mode.of("hard").fund, "2 starts one in hard mode")
+	restart()
+	(start.find_child("normal", true, false) as Button).pressed.emit()
 	run.call(30)
-	check.call(mode == "map" and sim.clock < 5, "a new shift starts over")
+	check.call(mode == "map" and sim.clock < 5 and sim.level.name == "Normal", "a new shift starts over, in normal mode")
 	# Washington, the money and a report that needs an answer
 	check.call(desk.on_dc(desk.map_pic.position + Desk.DC * desk.map_pic.size.x / 1400.0) and desk.dc_card.visible, "Washington is on the map")
 	desk.open_capital(true)
@@ -1813,6 +1874,8 @@ func _selftest() -> void:
 	_key(KEY_E, true)
 	check.call(report.visible, "a stray key does not close it")
 	_key(KEY_ENTER, true)
+	check.call(not report.visible and start.visible, "Enter closes it and asks how hard the next one should be")
+	_key(KEY_ENTER, true)
 	run.call(30)
 	check.call(not report.visible and mode == "map" and sim.stakes.over.is_empty() and sim.day == 1 and sim.public > 55, "and Enter starts again")
 	await desk.shop.selftest(check, run)
@@ -1827,6 +1890,23 @@ func _selftest() -> void:
 	check.call(desk.shop.visible and not desk.choice.visible and not desk.ask.visible and desk.flags.get_child_count() > 0, "with the build panel open a report stays a flag")
 	check.call(not desk.flags.get_global_rect().intersects(shop_at) and not (hud.radio.visible and hud.radio.modulate.a > 0 and hud.radio.get_global_rect().intersects(shop_at)), "and neither the flags nor the radio cover the panel")
 	check.call(shop_at in desk.panels(), "and name tags keep off it")
+	# a chief's call over each area: readable, and on nothing else
+	desk.shop.shut()
+	for k: String in Border.AREAS:
+		await enter(k)
+		run.call(40)
+		hud.reset()
+		voice.stop()
+		hud.tell(CHIEF[k], sim.waves.call_text(sim.waves.today[0]))
+		run.call(12)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var card: Rect2 = hud.radio.get_global_rect()
+		check.call(hud.radio.visible and hud.radio.modulate.a == 1.0 and get_viewport().get_visible_rect().encloses(card) and not desk.panels().any(func(r: Rect2) -> bool: return r != card and r.intersects(card)), "%s: a call has a place of its own on the screen" % k)
+	await enter("tx")
+	run.call(40)
+	desk.shop.toggle()
+	run.call(5)
 	_key(KEY_N, true)
 	run.call(10)
 	check.call(desk.choice.visible and not desk.shop.visible, "opening the flag puts the build panel away first")
