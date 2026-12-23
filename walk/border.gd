@@ -14,8 +14,8 @@ const VERDICT_NAMES := {"in": "Let in", "process": "Send to processing", "back":
 const ORDERS := ["auto", "gate", "fence", "help", "spot", "follow"]
 const ORDER_NAMES := {"auto": "Use your judgment", "gate": "Work the gate", "fence": "Watch the fence", "help": "Help people", "spot": "Go there", "follow": "Follow me"}
 
-const LANES := [Vector2(-2.6, -1.7), Vector2(-2.6, 1.7)]  # where a group stands to be checked
-const DESKS := [Vector2(-4.0, -1.0), Vector2(-4.0, 1.0)]  # where the agent checking them stands
+const LANES := [Vector2(-2.6, -1.7), Vector2(-2.6, 1.7), Vector2(-2.6, 4.05)]  # where a group stands to be checked; the third has to be bought
+const DESKS := [Vector2(-4.0, -1.0), Vector2(-4.0, 1.0), Vector2(-4.0, 3.35)]  # where the agent checking them stands
 const TENT := Vector2(-15.5, 13.0)
 const WATER := Vector2(-3.6, 6.4)
 const PRESS := Vector2(-6.4, -7.0)
@@ -27,7 +27,10 @@ const COME := {"ca": Vector2(52, -4), "tx": Vector2(52, 4), "fl": Vector2(37, 0)
 const STEP := 0.1
 const WALK := 1.3
 const RUN := 2.5
-const HOUR := 30.0  # seconds at normal speed
+## how far an agent notices someone going around the gate: out along the fence, and while busy with something else
+const SIGHT := 14.0
+const BUSY_SIGHT := 8.0
+const HOUR := 30.0 # seconds at normal speed
 const DAY := 24 * HOUR
 const DAWN := 7.0  # when a day's shift starts, and the last one ends
 
@@ -70,6 +73,7 @@ class Agent:
 	var beat := 1.0  # which way along the fence
 	var busy := ""  # what the body is doing while standing: check, help, look, or what trouble.gd says
 	var floored := 0.0  # seconds until they are back on their feet
+	var hired := false  # you pay them on top of the regular crew
 
 
 class Group:
@@ -93,6 +97,7 @@ class Group:
 	var verdict := ""
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
+	var spotted := false  # a camera tower has seen them go around, and every agent knows
 
 
 class Area:
@@ -140,6 +145,7 @@ var _left := 0.0
 var _id := 0
 var stakes: Stakes
 var trouble: Trouble
+var works: Works
 
 signal happened(area: String, what: String, who: RefCounted)
 
@@ -166,6 +172,8 @@ func _init(seed_ := 0) -> void:
 	_mark()
 	stakes = Stakes.new(seed_)
 	trouble = Trouble.new(seed_)
+	works = Works.new()
+	stakes.works = works
 	stakes.day_start(self)
 
 
@@ -387,6 +395,7 @@ func _step(dt: float) -> void:
 		for g in a.agents:
 			_agent(a, g, dt)
 	stakes.step(self, dt)
+	works.step(self, dt)
 	trouble.step(self, dt)
 
 
@@ -436,7 +445,9 @@ func _arrive(a: Area) -> void:
 func _line_up(a: Area) -> void:
 	var l := a.line()
 	l.sort_custom(func(x: Group, y: Group) -> bool: return x.place < y.place)
-	var lanes := [true, true]
+	var lanes := []
+	for i in works.lanes(a.key):
+		lanes.append(true)
 	for g in a.groups:
 		if g.lane >= 0 and g.state in ["check", "caught"]:
 			lanes[g.lane] = false
@@ -444,7 +455,7 @@ func _line_up(a: Area) -> void:
 	for g in l:
 		if g.state == "line" and a.open and not g.talking and n == 0 and g.speed < 0.05:
 			var free := -1
-			for i in 2:
+			for i in lanes.size():
 				if lanes[i] and _staff(a, i):
 					free = i
 			if free >= 0:
@@ -606,13 +617,13 @@ func _assign(a: Area) -> void:
 		g.task = task
 		g.target = target
 		g.lane = lane
-	var pick := func(kind: String, task: String, target: Group) -> void:
+	var pick := func(kind: String, task: String, target: Group, to := Vector2.INF) -> void:
 		var list: Array = can.call(kind)
 		for g: Agent in list:  # whoever is already on it stays on it
 			if g.task == task and g.target == target and not g in taken:
 				give.call(g, task, target, -1)
 				return
-		var g: Agent = nearest.call(list, target.pos)
+		var g: Agent = nearest.call(list, target.pos if to == Vector2.INF else to)
 		if g:
 			give.call(g, task, target, -1)
 	for g in a.groups:
@@ -621,9 +632,9 @@ func _assign(a: Area) -> void:
 	trouble.staff(self, a, taken, give)
 	for g in a.groups:
 		if g.state == "runner" and _seen(a, g):
-			pick.call("fence", "chase", g)
-	var want := 1 if a.waiting() < 3 else 2
-	for i in 2:
+			pick.call("fence", "chase", g, _cut_off(g))
+	var want := 1 if a.waiting() < 3 else (2 if a.waiting() < 5 else 3)
+	for i in works.lanes(a.key):
 		var checking := a.groups.any(func(g: Group) -> bool: return g.state == "check" and g.lane == i)
 		if i >= want and not checking and not a.agents.any(func(g: Agent) -> bool: return g.order == "gate" and not g in taken):
 			continue
@@ -648,9 +659,24 @@ func _assign(a: Area) -> void:
 		give.call(g, {"gate": "gate", "help": "wait"}.get(g.order, "patrol"), null, -1)
 
 
-## A runner is only noticed when someone is out along the fence, or close by.
+## A runner is only noticed when someone is out along the fence, or close by, or when a camera or a light gives them away.
 func _seen(a: Area, r: Group) -> bool:
-	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you"] else 13.0) * (0.7 if dark() else 1.0))
+	if r.spotted:
+		return true
+	if dark() and works.lit(a.key, r.pos) and a.agents.any(func(g: Agent) -> bool: return g.pos.distance_to(r.pos) < Works.LIT):
+		return true
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (SIGHT if g.task in ["patrol", "you"] else BUSY_SIGHT) * (0.7 if dark() else 1.0))
+
+
+## Where to stop a runner. With a camera on them you know where they are heading, and can be there first.
+func _cut_off(r: Group) -> Vector2:
+	if r.pos.x < -0.8:
+		return r.pos
+	if r.spotted:
+		for p in r.path:
+			if p.x < 1.0:
+				return Vector2(-1.4, p.y)
+	return Vector2(-1.4, r.pos.y)
 
 
 func _agent(a: Area, g: Agent, dt: float) -> void:
@@ -685,7 +711,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 				g.task = ""
 			else:
 				fast = true
-				to = r.pos if r.pos.x < -0.8 else Vector2(-1.4, r.pos.y)
+				to = _cut_off(r)
 				if g.pos.distance_to(r.pos) < 2.6:
 					catch_(a, r, g)
 					g.task = ""
@@ -729,8 +755,11 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			busy = q.busy
 	var d := to - g.pos
 	# the only way through the fence is the gate
-	if signf(to.x) != signf(g.pos.x) and absf(g.pos.y) > 2.4 and absf(g.pos.x) + absf(to.x) > 0.5:
-		d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+	if signf(to.x) != signf(g.pos.x) and absf(g.pos.x) + absf(to.x) > 0.5:
+		if absf(g.pos.y) > 2.4:
+			d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+		elif absf(to.y) > 2.4:  # all the way through before turning along the fence, or they go back and forth in the gate
+			d = Vector2(-1.2 if to.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
 	var top := RUN + 0.35 if fast else WALK
 	if d.length() > 0.25:
 		g.speed = move_toward(g.speed, minf(top, 0.4 + d.length() * 1.5), dt * 4)

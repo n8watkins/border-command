@@ -3,8 +3,12 @@ extends SceneTree
 ## godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed> [days]
 ## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening.
 ## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
+## builder and spender are balanced and buy things: builder only what still leaves enough for the day, spender whatever there is money for.
+## careless is nothing with a builder's purchases, to see that money does not save someone who does not look after the border.
 
-const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave"]
+const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "builder", "spender", "careless"]
+## What builder buys, in this order, as the money allows: [item, spot, level].
+const PLAN := [["tower", 3, 1], ["agent", -1, 1], ["tower", 3, 2], ["tower", 3, 3], ["lane", -1, 1], ["tower", 1, 1], ["mast", 1, 1]]
 
 
 func _init() -> void:
@@ -48,6 +52,14 @@ static func act(b: Border, style: String) -> void:
 		return
 	if style in ["judge", "rough", "wave"]:
 		_trouble(b, style)
+		style = "balanced"
+	if style in ["builder", "careless"]:
+		_build(b)
+		if style == "careless":
+			return
+		style = "balanced"
+	if style == "spender":
+		_spend(b)
 		style = "balanced"
 	for k: String in Border.AREAS:
 		var a: Border.Area = b.areas[k]
@@ -139,6 +151,38 @@ static func _balanced(b: Border) -> void:
 			if s.can_choose(i):
 				b.stakes.choose(b, i)
 				break
+
+
+## Buys the next thing on the plan once there is money for it and for the rest of the day.
+static func _build(b: Border) -> void:
+	var w := b.works
+	var left: float = 1.0 - fmod(b.clock, Border.DAY) / Border.DAY
+	for q: Array in PLAN:
+		for k: String in ["tx", "ca", "fl"]:
+			var there := w.on_spot(k, q[1])
+			if q[0] == "agent" and w.count(k, "agent") or q[0] == "lane" and w.count(k, "lane") or there and there.level + int(there.working()) >= q[2]:
+				continue
+			var more := w.a_day(q[0], q[2])
+			if b.stakes.money - w.price(q[0], q[2]) < (b.stakes.daily_cost() + more) * left + 5.0:
+				return  # saves up for it
+			if more and b.stakes.daily_cost() + more > b.stakes.income(b) + 10:
+				continue  # nobody is hired who cannot be paid tomorrow
+			if q[2] > 1:
+				w.better(b, k, there)
+			else:
+				w.buy(b, k, q[0], q[1])
+			return
+
+
+## Buys anything there is money for this minute.
+static func _spend(b: Border) -> void:
+	var w := b.works
+	for k: String in Border.AREAS:
+		for item: String in ["agent", "tower", "lane", "mast"]:
+			for spot in (range(Works.SPOTS.size()) if Works.ITEMS[item].at == "spot" else [-1]):
+				w.buy(b, k, item, spot)
+		for q: Works.Thing in w.things[k]:
+			w.better(b, k, q)
 
 
 ## Puts two agents of every area on the fence while asked to.
