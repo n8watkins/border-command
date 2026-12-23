@@ -197,6 +197,7 @@ func build() -> void:
 func load_text(s: String) -> void:
 	(loading.get_node("l") as Label).text = s
 	loading.visible = s != ""
+	game.front.step(s)
 
 
 ## A small card per area on the map: how many wait, what is wrong, and the way in.
