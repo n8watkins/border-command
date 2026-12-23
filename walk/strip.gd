@@ -147,7 +147,7 @@ func words(w: Waves.Wave) -> Array:
 		"done":
 			var r := w.result
 			if r.well:
-				return ["%s  %s" % [when, name_], "Went well  Public +%.0f" % maxf(1.0, r.thanks), 1.0]
+				return ["%s  %s" % [when, name_], "Went well  Public up", 1.0]
 			return ["%s  %s" % [when, name_], "%d of %d in time" % [r.in_time, r.people], 1.0]
 		"coming", "here":
 			var p: Dictionary = game.sim.waves.progress(w)

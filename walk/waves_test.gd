@@ -43,7 +43,7 @@ func _plans() -> void:
 		var was := 0
 		for d in Stakes.TERM:
 			var list: Array = days[d]
-			fits = fits and list.size() == Waves.MANY[d]
+			fits = fits and list.size() == Waves.WEEK[d].waves
 			var groups := 0
 			for i in list.size():
 				var w: Waves.Wave = list[i]
@@ -56,7 +56,8 @@ func _plans() -> void:
 				ends = maxf(ends, w.at + w.who.size() * Waves.TYPES[w.type].gap / Border.HOUR)
 				if i:
 					room = minf(room, w.at - list[i - 1].at)
-			rises = rises and groups > was if Waves.MANY[d] > Waves.MANY[maxi(d - 1, 0)] or d == 0 else rises
+			if d == 0 or Waves.WEEK[d].waves > Waves.WEEK[d - 1].waves:
+				rises = rises and groups > was
 			was = groups
 		first = first and days[0][0].area == "tx" and days[0][0].at * Border.HOUR >= 60 and days[0][0].at * Border.HOUR <= 120
 		fits = fits and Border.AREAS.all(func(k: String) -> bool: return days[6].any(func(w: Waves.Wave) -> bool: return w.area == k))
@@ -112,7 +113,7 @@ func _week() -> void:
 			play.act(b, "balanced")
 		b.tick(0.1)
 		var d := b.day - 1
-		if b.report and not b.report.day in promised:
+		if b.report and b.report.day < Stakes.TERM and not b.report.day in promised:
 			promised[b.report.day] = [b.report.waves.tomorrow, b.waves.today.map(func(w: Waves.Wave) -> Dictionary: return b.waves.known(w)), b.waves.today]
 		var n := 0
 		for k in Border.AREAS:
@@ -137,7 +138,7 @@ func _week() -> void:
 	var ok := promised.size() == Stakes.TERM - 1
 	for day: int in promised:
 		var list: Array = promised[day][2]
-		ok = ok and promised[day][0].size() == Waves.MANY[day]
+		ok = ok and promised[day][0].size() == Waves.WEEK[day].waves
 		for i in list.size():
 			var w: Waves.Wave = list[i]
 			var said: Dictionary = promised[day][1][i]
@@ -182,12 +183,12 @@ func ending(outs: Array, down := false) -> Border:
 func _ending() -> void:
 	var b := ending(["in", "process", "in", "process"])
 	var r := b.waves.today[0].result
-	check(r.well and r.seen == 4 and r.safe == 4 and r.in_time == 4 and b.get_meta("won") > 1.0, "everyone seen, safe and answered: the public notices (%+.1f)" % b.get_meta("won"))
+	check(r.well and r.seen == 4 and r.safe == 4 and r.in_time == 4 and b.get_meta("won") > 0.9,"everyone seen, safe and answered: the public notices (%+.1f)" % b.get_meta("won"))
 	check("went well" in Waves.summary(b.waves.today) and "All 4" in Waves.result_text(b.waves.today[0]), "and it is said")
 	b = ending(["back", "back", "back", "back"])
 	check(not b.waves.today[0].result.well and b.get_meta("won") == 0.0, "turning everyone back earns nothing")
 	b = ending(["in", "back", "in", "back"])
-	check(b.get_meta("won") < 1.0, "and those turned back never add to it")
+	check(b.get_meta("won") < 0.6, "and those turned back never add to it")
 	b = ending(["apart", "apart", "apart"])
 	check(not b.waves.today[0].result.well and b.get_meta("won") == 0.0, "detaining people earns nothing")
 	b = ending(["in", "in", "past", "in"])

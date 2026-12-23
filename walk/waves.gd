@@ -4,25 +4,29 @@ extends RefCounted
 ## No drawing here. border.gd lets the people in and asks how busy it is; strip.gd and routes.gd show the plan.
 ## Everyone in a wave is a person with a reason to come. The aim is that they are all seen, safe and answered in time.
 
-## how many waves a day has over all three areas, how many of those come at night, and the fewest groups in each
-const MANY := [1, 2, 3, 3, 4, 4, 6]
-const NIGHTS := [0, 0, 1, 1, 1, 2, 3]
-const SIZE := [7, 8, 9, 10, 11, 12, 13]
-const SPREAD := 3  # so a wave has up to two groups more than that
+## How hard each day is, one row a day. This is the table to turn up or down, and nothing else needs to change with it.
+## waves: how many, over all three areas; dark: how many of those come at night; groups: the fewest and the most in one;
+## around: the share that goes around the gate by day, and at night. The shares bite first: that is what gets past the fence.
+const WEEK := [
+	{"waves": 1, "dark": 0, "groups": [7, 9], "around": [0.2, 0.5]},
+	{"waves": 2, "dark": 0, "groups": [8, 10], "around": [0.2, 0.5]},
+	{"waves": 3, "dark": 1, "groups": [9, 11], "around": [0.2, 0.5]},
+	{"waves": 3, "dark": 1, "groups": [10, 12], "around": [0.2, 0.5]},
+	{"waves": 4, "dark": 1, "groups": [11, 13], "around": [0.2, 0.5]},
+	{"waves": 4, "dark": 2, "groups": [12, 14], "around": [0.2, 0.5]},
+	{"waves": 6, "dark": 3, "groups": [13, 15], "around": [0.2, 0.5]},
+]
 ## between waves this much of the usual number of people comes, everywhere
 const QUIET := 0.66
-## how many of a wave go around the gate, by day and at night
-const AROUND := 0.2
-const AROUND_NIGHT := 0.5
 const NIGHT := 12.0  # hours after seven in the morning
 const LONG_WAY := Vector2(24, 42)  # where people cross who go around, in meters along the fence
 const SHORT_WAY := Vector2(-21, -12)
 const CALL := Border.HOUR  # the chief calls this long before the first of them
-const IN_TIME := 4.0 * Border.HOUR  # an answer within this long of arriving
+const IN_TIME := 5.0 * Border.HOUR  # an answer within this long of arriving
 const LEAVE := 7.0 * Border.HOUR  # after the last of them came, nobody waits longer than this to say how it went
 const APART := 1.4  # hours between the starts of two waves, when there is room
 const WELL := 0.9  # a wave went well when nobody collapsed and this many of the people in it were seen and answered in time
-const THANKS := 1.5  # what the public gives back when a wave went well and everyone in it was let in or heard
+const THANKS := 1.0  # what the public gives back when a wave went well and everyone in it was let in or heard
 
 ## what comes where: the hours it may start (after seven), who is in it, seconds between two groups
 const TYPES := {
@@ -97,16 +101,15 @@ static func heads(kind: String) -> int:
 ## Who sets out on one day, and when. The same seed gives the same week, whatever you do.
 func _plan(day: int) -> Array[Wave]:
 	var out: Array[Wave] = []
-	if day > MANY.size():
+	if day > WEEK.size():
 		return out
-	var d := day - 1
 	if day == 1:
 		out.append(_wave(day, FIRST.kind, FIRST.at))
 		return out
 	var best: Array = []
 	var room := -1.0
 	for i in 60:  # some tries, and the one with the most room between them
-		var list := _slots(MANY[d], NIGHTS[d])
+		var list := _slots(WEEK[day - 1].waves, WEEK[day - 1].dark)
 		var gap := INF
 		for k in range(1, list.size()):
 			gap = minf(gap, list[k][1] - list[k - 1][1])
@@ -146,14 +149,15 @@ func _wave(day: int, type: String, at: float) -> Wave:
 	w.at = at
 	w.long_way = rng.randf() < 0.65
 	var mix: Dictionary = TYPES[type].mix
-	var n: int = SIZE[day - 1] + rng.randi() % SPREAD
+	var row: Dictionary = WEEK[day - 1]
+	var n := rng.randi_range(row.groups[0], row.groups[1])
 	var side := LONG_WAY if w.long_way else SHORT_WAY
 	var middle := rng.randf_range(side.x + 3.0, side.y - 3.0)
 	for i in n:
 		w.who.append({"kind": mix.keys()[rng.rand_weighted(PackedFloat32Array(mix.values()))], "around": false, "v": middle + rng.randf_range(-3.0, 3.0)})
 	var order := range(n)
 	_shuffle(order)
-	for i in roundi(n * (AROUND_NIGHT if at >= NIGHT else AROUND)):
+	for i in roundi(n * row.around[1 if at >= NIGHT else 0]):
 		w.who[order[i]].around = true
 	return w
 
