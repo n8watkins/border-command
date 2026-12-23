@@ -27,14 +27,18 @@ You set the rules for families, asylum claims, workers and visitors: let in, pro
 Agents check papers, patrol the fence, chase whoever goes around it and bring water, without being told.
 You can give one agent or a whole area an order, talk to anyone in line, and decide for them yourself.
 You can also be one of the agents: the others carry on without them, and you can stop someone going around the fence yourself.
-When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
+When something goes wrong the news shows up and asks you about it, at most four times a day in all.
+Promising them a change is binding until seven the next morning: the answer says beforehand what it brings, what it costs and what breaking it costs, and the same promise again that day gives half.
+News and reports wait as small flags at the right edge until you open them.
 Public trust and Washington's trust move with what happens.
 
 You can ask someone in line for their papers and hold them up next to the person: a card with a photo, and a permit or a letter.
 Ask where they are going, who is waiting, how long and what for, and compare; click whatever looks wrong and ask about it.
 Some oddities are honest mistakes, and those people have a paper that proves it; others are lies, with an excuse and no proof.
 What is wrong is always on the papers or in the answers, never in how somebody looks or where they come from.
-You then let them in, send them to processing, turn them back or detain them, and hear later whether you were right.
+You then let them in, send them to processing, turn them back or detain them, and hear at once whether you were right, as far as anyone can know by then.
+What you did not ask about stays open until the records office or the police call.
+Judge eight people or more in a day and get nine of ten right, and careful work puts $30k more in the building fund; letting an honest person in counts exactly as much as spotting a false paper.
 Agents check by the same rules when you are away, and miss some.
 
 In San Diego and Florida some people come by sea, and agents and the Coast Guard bring them in; you can throw a line yourself.
@@ -45,6 +49,8 @@ Their story is the one they told on the beach, so nobody asks them for a second 
 There is trouble at the line now and then: someone cuts in, two men grapple, somebody films the agents, runs for the gate, will not move, or shoves an agent.
 Some of it is nothing, and you only find out by looking closer or asking.
 Leave it be, talk them down, grab and hold them, or use pepper spray or the taser; each has its own reach, odds and way of going wrong.
+When you go there yourself your agents leave it to you for about twenty seconds, unless someone is getting hurt.
+People tell you more than they tell an agent, and what you learn does something for the whole area when it ends well.
 There are no guns, and no force can be used on a child, by you or by an agent.
 Everything is on camera: too much force costs public trust and brings the news, and calling a real fight fine costs you too.
 When you are not there the agents deal with it by the rule you set for them: words only, words first, or force first.
@@ -71,7 +77,8 @@ What you bought stays until you take it down, for half of the price; a new caree
 You are never paid for stopping people or for turning them back.
 
 You can lose.
-Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
+Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not, which grows with every day in a row you miss.
+You hear the moment an order breaks, and what would still bring half the reward before the day is over.
 You spend the money on your agents' pay, on shelter and medical help, and on hospitals and towns in each state.
 Everyone who comes in adds to a state's rents and hospitals; money and quiet days take that off again, and hard-pressed towns cost you public trust.
 Sheriff, police and hospital reports and the President's news come in as things happen, and some need a decision.
@@ -94,12 +101,13 @@ Each day ends with a report on what happened in every area and what your decisio
 | Where | Controls |
 |---|---|
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
-| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, J shows the jail, Space pauses |
+| Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
+`newsroom.gd` decides when the news comes and keeps your promises, and `flags.gd` shows what waits for you.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
@@ -143,6 +151,7 @@ Checks:
 - `godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed>` plays whole careers in one style (`let_all_in`, `turn_all_back`, `orders`, `balanced`, `nothing`) to check the balance.
   `judge`, `rough` and `wave` are `balanced` with trouble in Texas handled in person: with care, with the taser, or by calling everything fine.
   `papers` and `hunch` are `balanced` with papers in Texas checked in person: asking about what is odd, or detaining for it at once.
+  `change` only ever promises the news a change, and `press` does the same but stands by its rule when the tent is full.
   `builder`, `cameras` and `spender` are `balanced` and buy things: a sensible mix, only towers, or everyone there is to hire and then whatever the fund pays for; `careless` is `nothing` with the purchases of `builder`.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
 - `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.

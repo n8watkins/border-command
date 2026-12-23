@@ -385,7 +385,7 @@ func _days() -> bool:
 	var said := b.works.tomorrow(b)
 	var fund := b.works.fund
 	run(b, 3.0 * Border.HOUR + 1.0)
-	var bonus: int = b.report.books.bonus if b.report.books.kept else 0
+	var bonus: int = b.report.books.bonus if b.report.books.result != "broken" else 0
 	check(b.day == 2 and b.works.has("tx", "tower") == 2 and b.works.lanes("tx") == 3 and b.works.hired(b, "tx").size() == 1, "what you bought is still there the next day")
 	check(b.works.things.tx[2].working() and b.works.things.tx[2].done() > 0.5, "and the work goes on overnight")
 	check(b.works.fund == fund + 60.0, "the fund gets $60k every morning and keeps what was left")

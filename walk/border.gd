@@ -155,6 +155,7 @@ var works: Works
 var weather: Weather
 var _said := {}  # area -> the weather last told
 var checks: Papers
+var newsroom := Newsroom.new()
 
 signal happened(area: String, what: String, who: RefCounted)
 
@@ -212,11 +213,12 @@ func _mark() -> void:
 
 
 func _day_over() -> void:
+	var read := checks.day_end(self)
 	var books := stakes.day_end(self)
 	var led: Array = _led.values()
 	# the worst first, then what happened most
 	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
-	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": checks.day_end(self)}
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books, "trouble": trouble.day_end(self), "papers": read}
 	for k in AREAS:
 		report.count[k] = {}
 		for c in areas[k].count:
@@ -227,6 +229,7 @@ func _day_over() -> void:
 		return
 	day += 1
 	_mark()
+	newsroom.day_start(self)
 	_note("", "Day %d starts. %s" % [day, weather.forecast(day)], 0)
 	stakes.day_start(self)
 	works.day_start()
@@ -243,6 +246,8 @@ func tick(dt: float) -> void:
 func order(area: String, who: Agent, what: String, at := Vector2.ZERO) -> void:
 	for g: Agent in areas[area].agents:
 		if who and g != who or g == driven:
+			continue
+		if not who and newsroom.post(g):  # promised to the news; only an order to them by name breaks that
 			continue
 		g.order = what
 		g.spot = at + (Vector2.ZERO if who else Vector2((g.id % 2) * 1.6, (g.id / 2) * 1.6))
@@ -267,7 +272,7 @@ func undrive() -> void:
 	if not driven:
 		return
 	_drop(driven)
-	driven.order = "auto"
+	driven.order = newsroom.post(driven) if newsroom.post(driven) else "auto"
 	driven = null
 
 
@@ -314,20 +319,18 @@ func decide(area: String, g: Group, verdict: String) -> void:
 
 func answer(area: String, choice: String) -> void:
 	var a: Area = areas[area]
-	if not a.press or a.story == "":
+	if not a.press or a.story == "" or choice == "change" and not newsroom.can_promise(self, a):
 		return
-	var firm: bool = a.story in ["slipped", "forged", "unsafe"]  # here a change pleases Washington
 	stakes.answered(a.key, choice)
 	match choice:
 		"stand":
-			_mood(-2, 1.5 if not firm else -1.5)
+			var w: Array = Newsroom.STAND[Newsroom.firm(a.story)]
+			_mood(w[0], w[1])
 			_note(area, "You told the news you stand by it.", 0)
 		"change":
-			_mood(-0.5 if firm else 2.5, 2 if firm else -1)
-			_fix(a)
-			_note(area, "You told the news it changes today: %s." % FIXES[a.story].to_lower(), 1)
+			_note(area, "You promised the news until seven: %s." % newsroom.promise(self, a), 1)
 		_:
-			_mood(-2, -1.5)
+			_mood(Newsroom.NONE[0], Newsroom.NONE[1])
 			_note(area, "No comment. The report ran without your side.", -1)
 	_send(a.press, [Vector2(-9.5, -20), Vector2(-9.5, -60)])
 	a.press.state = "leaving"
@@ -336,36 +339,12 @@ func answer(area: String, choice: String) -> void:
 	a.press_wait = 100.0
 
 
-func _fix(a: Area) -> void:
-	match a.story:
-		"turned":
-			for k in ["family", "asylum"]:
-				if rules[k] == "back":
-					set_rule(k, "process")
-		"crowded":
-			set_rule("family", "in")
-		"slipped":
-			_promise(a, "fence")
-		"collapse":
-			_promise(a, "help")
-		"closed":
-			set_open(a.key, true)
-		"forged", "split":
-			set_careful(true)
-		"sea":
-			_promise(a, "spot")
-		"force":
-			trouble.set_rule(self, "calm" if trouble.rule == "fair" else "fair")
-		"unsafe":
-			trouble.set_rule(self, "fair" if trouble.rule == "calm" else "hard")
-		"jail":
-			trouble.jail.release_wrong(self, a.key)
-
-
-## What you promise the news takes two agents for a while, so the gate keeps going. Then they use their own judgment again.
+## What you promise the sheriff takes two agents for a while, so the gate keeps going. Then they use their own judgment again.
+## What you promise the news holds longer, see newsroom.gd.
 func _promise(a: Area, what: String) -> void:
 	for who: Agent in [a.agents[2], a.agents[3]]:
-		order(a.key, who, what, Sea.entry(a.key, who.pos) + Sea.up(a.key) * (6.0 + who.id) if what == "spot" else Vector2.ZERO)
+		if not newsroom.post(who):
+			order(a.key, who, what)
 	a.promised = what
 	a.promise = PROMISE
 
@@ -400,7 +379,7 @@ func _step(dt: float) -> void:
 			a.closed_for += dt
 			washington = minf(100, washington + dt * 0.004)
 			if a.closed_for > 60:
-				_call_press(a, "closed")
+				_call_press(a, "closed", a.closed_for - dt <= 60)
 		if a.waiting() > 8:
 			_feel(-dt * 0.03, -dt * 0.03)
 		a.press_wait -= dt
@@ -408,7 +387,7 @@ func _step(dt: float) -> void:
 			a.promise -= dt
 			if a.promise <= 0 and a.agents.any(func(o: Agent) -> bool: return o.order == a.promised):
 				for o in a.agents:
-					if o.order == a.promised:
+					if o.order == a.promised and not newsroom.post(o):
 						order(a.key, o, "auto")
 		sea.step(self, a, dt)
 		_line_up(a)
@@ -421,6 +400,7 @@ func _step(dt: float) -> void:
 	stakes.step(self, dt)
 	works.step(self, dt)
 	trouble.step(self, dt)
+	newsroom.step(self)
 
 
 ## Word gets around: the more you let in, the more people set out; the more you turn back, the fewer.
@@ -825,9 +805,11 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 
 
 # ---------------------------------------------------------------- the news
-func _call_press(a: Area, story: String) -> void:
-	if a.press or a.press_wait > 0:
+## fresh is false when this is still the same thing going on, not something new.
+func _call_press(a: Area, story: String, fresh := true) -> void:
+	if not newsroom.comes(self, a.key, story, fresh) or a.press or a.press_wait > 0:
 		return
+	newsroom.sent(self, a.key, story)
 	var g := Group.new()
 	_id += 1
 	g.id = _id
@@ -864,7 +846,7 @@ func _walk(g: Group, dt: float, top: float) -> void:
 		g.speed = 0
 		if player_area:
 			g.heading = (player - g.pos).normalized() if player.distance_to(g.pos) < 12 else Vector2(1, 0.6)
-		if g.t > 90:
+		if g.t > Newsroom.STAY:
 			for k in AREAS:
 				if areas[k].press == g:
 					answer(k, "none")
@@ -906,7 +888,7 @@ func _note(area: String, text: String, tone: int) -> void:
 
 
 func _is_report(text: String) -> bool:
-	return ["Police:", "Care worker:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "Records office:", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
+	return ["Police:", "Care worker:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "Records office:", "President:", "Washington:", "News:"].any(func(p: String) -> bool: return text.begins_with(p))
 
 
 ## One word for how an area is doing, for the map: calm, busy, trouble.

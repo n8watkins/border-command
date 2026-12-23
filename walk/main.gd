@@ -384,6 +384,10 @@ func _heard(area: String, what: String, _who: RefCounted) -> void:
 	# on the ground the screen stays clear: one line says that something is waiting upstairs
 	if what in ["report", "order"] and mode == "ground" and (what == "order" or not sim.stakes.card.is_empty()):
 		hud.note("New order from Washington. Tab to go up and read it." if what == "order" else "A report needs your answer. Tab to go up and read it.")
+	if what == "judged":  # whether you read someone's papers right, as far as anyone can know now
+		hud.note(sim.checks.told.text, [Color(1.0, 0.72, 0.64), Hud.PAPER, Desk.TEAL][sim.checks.told.tone + 1])
+	elif what == "broken" and mode == "ground":
+		hud.note("Washington's order: %s. For half the reward, %s." % [sim.stakes.snag.what, sim.stakes.order.back], Desk.RED)
 	if area == "":
 		return
 	if what in ["boat", "swim"] and mode == "ground":
@@ -509,6 +513,7 @@ func land(at := Vector2.INF) -> void:
 	fly_fov = cam.fov
 	fly = 0.0
 	mode = "ground"
+	desk.flags.close()
 	# nobody lands beyond the fence, inside the booth or on a desk
 	if p.x > -1.2 and p.x < 1.5:
 		p.x = -1.6
@@ -705,7 +710,13 @@ func can_use() -> String:
 
 
 func use() -> void:
-	if halted() or wheel or talk_with or scenes.use() or can_use() == "" or shore.use():
+	if halted() or wheel or talk_with or scenes.use():
+		return
+	if can_use() == "":
+		if not folk.aimed(3.4) or not folk.aimed(3.4).mouth.playing:
+			hud.hint(desk.flags.hint())
+		return
+	if shore.use():
 		return
 	var p := folk.aimed(3.4)
 	if p.tag is Border.Agent:
@@ -726,7 +737,7 @@ func use() -> void:
 			speak_as(folk.body_of(talk_with), "ask_" + a.story)
 		else:
 			hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
-		hud.choices("The camera is on you.", [["1", "Stand by it"], ["2", "Change it: " + Border.FIXES[a.story].to_lower()], ["3", "No comment"]])
+		hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
 		return
 	talk_with.talking = true
 	you.do("right", "palm", 1.6)
@@ -778,7 +789,7 @@ func choose(n: int) -> void:
 	if not g or shore.choose(g, n):
 		return
 	if g.kind == "press":
-		if n > 3:
+		if n > 3 or n == 2 and not sim.newsroom.can_promise(sim, sim.areas[here]):
 			return
 		var c: String = ["stand", "change", "none"][n - 1]
 		var p := folk.body_of(g)
@@ -891,6 +902,8 @@ func _key(k: int, down: bool) -> void:
 			desk.placing = false
 		elif desk.capital.visible:
 			desk.capital.visible = false
+		elif desk.flags.opened:
+			desk.flags.close()
 		elif desk.shop.visible and not hud.menu_open:
 			desk.shop.step_back()
 		else:
@@ -919,6 +932,9 @@ func _key(k: int, down: bool) -> void:
 			return
 	var n := k - KEY_0
 	match k:
+		KEY_N:
+			if mode != "ground" and not zooming:
+				desk.flags.key()
 		KEY_M:
 			go_map()
 		KEY_F:
@@ -1102,8 +1118,9 @@ func _trace() -> void:
 	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
 		"u": snappedf(world.uv(pos).x, 0.1) if world else 0.0, "w": snappedf(world.uv(pos).y, 0.1) if world else 0.0,
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
-		"use": can_use() if mode == "ground" and world else "", "talk": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
-		"day": sim.day, "fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)])}))
+		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
+		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
+		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": can_use() if mode == "ground" else "", "talk": talk_with != null}))
 
 
 func _overhead(dt: float) -> void:
@@ -1698,6 +1715,7 @@ func _selftest() -> void:
 	sim.set_rule("family", "back")
 	sim.answer("fl", "none")
 	sim.areas.fl.press_wait = 0
+	sim.newsroom = Newsroom.new()
 	sim._call_press(sim.areas.fl, "turned")
 	run.call(900)
 	await meet_press("fl")
@@ -1746,6 +1764,9 @@ func _selftest() -> void:
 	check.call(not desk.capital.visible and not hud.menu_open, "Esc closes it")
 	sim.stakes.ask(sim, "hospital", "tx")
 	run.call(10)
+	check.call(not desk.choice.visible and desk.flags.visible and desk.flags.get_child_count() == 1, "a report waits as a flag and opens nothing by itself")
+	_key(KEY_N, true)
+	run.call(10)
 	check.call(desk.choice.visible and desk.choice_rows.get_child_count() == 3, "a report asks for a decision")
 	var had := sim.stakes.money
 	(desk.choice_rows.get_child(0) as Button).pressed.emit()
@@ -1765,5 +1786,25 @@ func _selftest() -> void:
 	run.call(30)
 	check.call(not report.visible and mode == "map" and sim.stakes.over.is_empty() and sim.day == 1 and sim.public > 55, "and Enter starts again")
 	await desk.shop.selftest(check, run)
+	# what waits never comes up over the build panel
+	await enter("tx")
+	run.call(40)
+	desk.shop.toggle()
+	sim.stakes.ask(sim, "hospital", "tx")
+	hud.say(0.0, "vega_press")
+	run.call(20)
+	var shop_at: Rect2 = desk.shop.get_global_rect()
+	check.call(desk.shop.visible and not desk.choice.visible and not desk.ask.visible and desk.flags.get_child_count() > 0, "with the build panel open a report stays a flag")
+	check.call(not desk.flags.get_global_rect().intersects(shop_at) and not (hud.radio.visible and hud.radio.modulate.a > 0 and hud.radio.get_global_rect().intersects(shop_at)), "and neither the flags nor the radio cover the panel")
+	check.call(shop_at in desk.panels(), "and name tags keep off it")
+	_key(KEY_N, true)
+	run.call(10)
+	check.call(desk.choice.visible and not desk.shop.visible, "opening the flag puts the build panel away first")
+	_key(KEY_B, true)
+	run.call(10)
+	check.call(desk.shop.visible and not desk.choice.visible and not desk.flags.opened, "and B puts the report away again")
+	desk.shop.shut()
+	restart()
+	run.call(30)
 	print("SELFTEST ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 	get_tree().quit(0 if bad.is_empty() else 1)

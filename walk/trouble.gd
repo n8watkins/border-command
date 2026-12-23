@@ -50,6 +50,21 @@ const KINDS := {
 		"fine": {"last": 20.0, "see": "He tripped, and is holding on to your agent.", "say": "Sorry, sorry! I lost my step.", "was": "He had only tripped."},
 		"bad": {"last": 44.0, "see": "He pushes your agent away with both hands.", "say": "Do not touch me! Do not touch me!", "was": "He had knocked an agent down."}},
 }
+## What people tell only you, when you go there and ask: the story behind it, and what knowing it does for the area.
+const MORE := {
+	"jump": {"fine": ["The water stand is empty on that side. People leave the line all day to find some.", "water"], "bad": ["A man back there sells places in line. I paid him for the front.", "calm"]},
+	"argue": {"fine": ["We argue about who stays behind if only one of us gets in.", "word"], "bad": ["Somebody gave us both the same number and told us to settle it.", "calm"]},
+	"film": {"fine": ["My sister wants to come next month. I want her to see that it is safe here.", "word"], "bad": ["A man on the road pays for pictures of passports. He is there every day.", "calm"]},
+	"fight": {"fine": ["Our mother is in this line. She has had no water since morning.", "water"], "bad": ["There are more like him in the line. They go through people's bags.", "calm"]},
+	"run": {"fine": ["This is my daughter's hospital record. Without it nobody will treat her.", "word"], "bad": ["They told us on the bus that the gate shuts tonight for good.", "calm"]},
+	"refuse": {"fine": ["There is no shade back there. More of them are close to falling over.", "water"], "bad": ["My wife went in yesterday, and nobody will tell me where she is.", "word"]},
+	"alarm": {"fine": ["He shouts because he is afraid. He was robbed on the road last night.", "word"], "bad": ["The road here is not safe at night. Others carry something, too.", "calm"]},
+	"child": {"fine": ["She saw the uniform and thought it was her father coming.", "word"], "bad": ["She saw the uniform and thought it was her father coming.", "word"]},
+	"shove": {"fine": ["I have not eaten in two days. I only got dizzy.", "water"], "bad": ["The last man in a uniform took all my money.", "word"]},
+}
+const HELPS := {"water": "Because you asked, water goes down the whole line.", "calm": "Because you asked, you could warn the line. It stays quieter for a while.", "word": "Because you asked, the story gets around, and the town hears it."}
+const WAIT := 20.0  # seconds your agents leave it to you once you are there, unless someone is getting hurt
+const APART := 3 * Border.HOUR  # the same kind of trouble never comes twice within this, in any area
 const STRONG := {"worker": 0.8, "youth": 0.55, "mother": 0.3, "elder": 0.1}
 const OUT := [Vector2(1.5, -0.3), Vector2(1.5, -2.4)]  # from the line, around the end of the rail
 const TAKE := 3.0  # seconds agents hold someone before they decide
@@ -77,6 +92,10 @@ class Scene:
 	var hold := -1
 	var by: Border.Agent  # who holds them; null is you
 	var yours := 0.0  # seconds the agents still leave it to you
+	var claimed := false  # you came, and they have made room for you once
+	var heard := false  # you asked in person, and know the story behind it
+	var failed := false  # a real problem nobody stopped
+	var told := false  # how it ended has been said
 	var mine := false  # you did something here
 	var sent: Border.Agent  # the agent you sent, and what for
 	var sent_how := ""
@@ -90,6 +109,10 @@ class Scene:
 
 	func info() -> Dictionary:
 		return Trouble.KINDS[kind]["fine" if fine else "bad"]
+
+	## The story behind it, and what knowing it does.
+	func more() -> Array:
+		return Trouble.MORE[kind]["fine" if fine else "bad"]
 
 	func title() -> String:
 		return Trouble.KINDS[kind].title
@@ -118,6 +141,8 @@ var on := true  # the tests of other rules can do without
 var _rng := {}
 var _next := {}
 var _deck := {}
+var _last := {}  # kind -> when it was last going on, in any area
+var _now := 0.0
 var _n := 0
 
 
@@ -136,7 +161,7 @@ func _init(seed_ := 0) -> void:
 
 func _wipe() -> void:
 	for k: String in Border.AREAS:
-		day[k] = {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 0, "wrong": 0}
+		day[k] = {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 0, "wrong": 0, "heard": 0}
 
 
 # ---------------------------------------------------------------- asking about it
@@ -169,7 +194,7 @@ func why_not(b: Border, s: Scene, how: String, i: int, by: Border.Agent = null) 
 		return "Not right now"
 	if by and by.floored > 0:
 		return "%s is down" % by.name
-	if s.doing:
+	if s.doing and (by or s.doing.by == null):  # you may always step in front of an agent
 		return "Wait"
 	if how in ["spray", "taser"]:
 		for q in b.areas[s.area].groups:
@@ -195,7 +220,7 @@ func chance(b: Border, s: Scene, how: String, i: int, by: Border.Agent = null) -
 	var running := s.act[i] == "run"
 	match how:
 		"talk":
-			var c := 0.86 - 0.24 * s.heat - 0.3 * s.temper + (0.14 if s.asked else 0.0) + (0.08 if s.seen else 0.0)
+			var c := 0.86 - 0.24 * s.heat - 0.3 * s.temper + (0.14 if s.asked else 0.0) + (0.08 if s.seen else 0.0) + (0.12 if s.heard and by == null else 0.0)
 			return clampf(c * (0.6 if running else 1.0), 0.05, 0.95)
 		"grab":
 			var help: bool = b.areas[s.area].agents.any(func(o: Border.Agent) -> bool: return o != by and o != b.driven and o.floored <= 0 and o.pos.distance_to(g.pos) < 3.5)
@@ -229,7 +254,7 @@ func act(b: Border, s: Scene, how: String, i := 0, by: Border.Agent = null, orde
 	if by == null or order:
 		s.mine = true
 	if by == null:
-		s.yours = 12.0
+		s.yours = maxf(s.yours, 12.0)
 	return ""
 
 
@@ -239,8 +264,18 @@ func ask(b: Border, s: Scene, by: Border.Agent = null) -> void:
 		return
 	s.asked = true
 	if by == null:
-		s.yours = 14.0
-	_says(s, 0, s.info().say)
+		s.yours = maxf(s.yours, 14.0)
+		s.heard = true
+	_says(s, 0, s.info().say + (" " + s.more()[0] if by == null else ""))
+
+
+## You have come to deal with it yourself. Your agents hold back for a while, unless someone is getting hurt.
+func claim(s: Scene) -> void:
+	s.claimed = true
+	s.yours = maxf(s.yours, WAIT)
+	s.sent = null
+	if s.doing and s.doing.by and s.heat < 3:
+		s.doing = {}
 
 
 ## You say it is fine and walk on.
@@ -294,7 +329,7 @@ func arrest(b: Border, area: String, g: Border.Group, by: Border.Agent, why: Str
 		s.act.remove_at(s.who.find(g))
 		s.who.erase(g)
 		s.hold = -1
-		_close(s)
+		_close(b, s)
 	return ""
 
 
@@ -360,13 +395,14 @@ func decide(b: Border, s: Scene, what: String, by_you := true) -> void:
 			a.count.back += 1
 			b.stakes.count("back")
 			b._send(g, ([Vector2(-1.5, 0)] if g.pos.x < 0 else []) + [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), Border.COME[a.key]])
-	_close(s)
+	_close(b, s)
 
 
 # ---------------------------------------------------------------- time going on
 func step(b: Border, dt: float) -> void:
 	you_down = maxf(0.0, you_down - dt)
 	you_blind = maxf(0.0, you_blind - dt)
+	_now = b.clock
 	jail.step(b, dt)
 	if not on:
 		return
@@ -391,6 +427,8 @@ func _pick(b: Border, k: String) -> bool:
 			d[j] = x
 		_deck[k] = d
 	for kind: String in _deck[k]:
+		if scenes.values().any(func(o: Scene) -> bool: return o.kind == kind) or b.clock - _last.get(kind, -INF) < APART:
+			continue
 		if start(b, k, kind, _rng[k].randf() < 0.45):
 			_deck[k].erase(kind)
 			return true
@@ -534,12 +572,11 @@ func _scene(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
 		elif s.t > 40:  # someone could not get there
 			for g in s.who:
 				_release(g, a)
-			_close(s)
-		if near and s.stage == "on":
-			s.yours = 15.0
+			_close(b, s)
 		return
-	if s.t <= dt and near:
-		s.yours = 15.0
+	# you walked up to it, and are not in the middle of talking to someone else
+	if near and not s.claimed and not a.groups.any(func(g: Border.Group) -> bool: return g.talking):
+		claim(s)
 	# a good look: from close by, with your eyes on it
 	if near and not s.seen and b.player.distance_to(s.middle()) < 9.0 and b.player_face.dot((s.middle() - b.player).normalized()) > 0.8:
 		s.eyes += dt
@@ -558,14 +595,14 @@ func _scene(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
 			s.doing = {}
 			_land(b, a, s, d.how, d.i, d.by, d.order)
 		return
-	_grow(b, a, s, dt)
+	_grow(b, a, s, dt, near and s.yours > 0)
 
 
-## What becomes of it as long as nobody does anything.
-func _grow(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
+## What becomes of it as long as nobody does anything. While it is yours it does not end by itself under your eyes.
+func _grow(b: Border, a: Border.Area, s: Scene, dt: float, yours: bool) -> void:
 	var was := s.heat
 	if s.kind == "child":
-		_child(b, a, s, dt)
+		_child(b, a, s, dt, yours)
 		if s.stage != "on":
 			return
 	elif s.kind == "run" and s.act[0] == "run" and s.who[0].path.is_empty():
@@ -609,7 +646,7 @@ func _grow(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
 	s.worst = maxi(s.worst, s.heat)
 	if s.heat > was and s.heat == 3:
 		b._note(s.area, "Someone was knocked down.", -1)
-	if s.t > s.info().last:
+	if s.t > s.info().last and not yours:
 		if s.fine and s.kind == "refuse":  # what looked like stubbornness was not
 			var g := s.who[0]
 			s.who.clear()
@@ -631,7 +668,7 @@ func _drop(s: Scene) -> void:
 
 
 ## The child runs ahead and stops; the mother comes after. Nothing you do can turn this into more than it is.
-func _child(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
+func _child(b: Border, a: Border.Area, s: Scene, dt: float, yours: bool) -> void:
 	var goal := Vector2(-6.2, 2.4) if a.open else Vector2(1.2, 1.0)
 	var way := goal - s.kid
 	if s.kid.x > 1.0 and a.open:
@@ -642,7 +679,7 @@ func _child(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
 		s.kid += s.kid_way * minf(s.kid_speed * dt, way.length())
 	else:
 		s.kid_way = (s.who[0].pos - s.kid).normalized()
-		if s.who[0].path.is_empty() and s.t > 14:
+		if s.who[0].path.is_empty() and s.t > 14 and not yours:
 			_end(b, s, "quiet")
 
 
@@ -761,6 +798,7 @@ func _end(b: Border, s: Scene, how: String) -> void:
 		"quiet":
 			_tell(s, i.was, 0)
 		"missed":
+			s.failed = true
 			day[s.area].little += 1
 			var rough := s.worst >= 2
 			var saw := s.mine or b.player_area == s.area and b.player.distance_to(s.spot) < 20.0
@@ -778,10 +816,10 @@ func _end(b: Border, s: Scene, how: String) -> void:
 					s.who[0].place = mini(s.who[0].place, g.place - 1)
 	for g in s.who:
 		_release(g, a)
-	_close(s)
+	_close(b, s)
 
 
-func _close(s: Scene) -> void:
+func _close(b: Border, s: Scene) -> void:
 	if s.hold >= 0 or s.stage == "held":
 		for g in s.who:
 			_release(g, null)
@@ -789,7 +827,26 @@ func _close(s: Scene) -> void:
 		day[s.area].words += 1
 	s.stage = "done"
 	scenes.erase(s.area)
+	_last[s.kind] = _now
 	_next[s.area] = _rng[s.area].randf_range(75, 150)
+	if s.heard and not s.failed:
+		_pays(b, s)
+
+
+## You asked in person, and it ended well: what you learned is good for the whole area.
+func _pays(b: Border, s: Scene) -> void:
+	var what: String = s.more()[1]
+	day[s.area].heard += 1
+	match what:
+		"water":
+			for g: Border.Group in b.areas[s.area].line():
+				g.thirst = maxf(0.0, g.thirst - 0.3)
+		"calm":
+			_next[s.area] += 120.0
+		"word":
+			b.stakes.push(s.area, "media", -4.0)
+	var said: Dictionary = news[s.area] if s.told else {}
+	_tell(s, (said.get("text", "") + " " + HELPS[what]).strip_edges(), 1)
 
 
 ## Back to their place in line, around the rail or through the gate.
@@ -809,6 +866,7 @@ func _feel(b: Border, s: Scene, p: float, w: float, yours = null) -> void:
 
 func _tell(s: Scene, text: String, tone: int) -> void:
 	_n += 1
+	s.told = true
 	news[s.area] = {"n": _n, "text": text, "tone": tone}
 
 
@@ -948,7 +1006,7 @@ func _work(b: Border, a: Border.Area, g: Border.Agent, dt: float) -> Dictionary:
 		side = -(lead[0].pos - q.pos).normalized().rotated(0.7)
 	var how := _plan(b, s, g)
 	var gap: float = {"talk": 1.5, "grab": 0.7, "spray": 2.4, "taser": 3.6}.get(how, 1.8)
-	var wait := s.yours > 0 and s.sent != g  # you are on it
+	var wait := s.yours > 0 and s.sent != g and s.heat < 3  # you are on it, and nobody is getting hurt
 	if wait or not first:
 		gap = 2.2
 	var out := {"to": q.pos + side * gap, "face": -side, "fast": g.pos.distance_to(q.pos) > 4.5, "busy": "stand"}
@@ -1026,6 +1084,8 @@ static func summary(d: Dictionary) -> String:
 	out += (", too much of it %d %s." % [d.much, "time" if d.much == 1 else "times"]) if d.much else "."
 	if d.little:
 		out += " Nobody stepped in: %d." % d.little
+	if d.get("heard", 0):
+		out += " Settled after you asked in person: %d." % d.heard
 	if d.get("jailed", 0):
 		out += "\nTaken to jail: %d." % d.jailed
 	if d.get("wrong", 0):
@@ -1043,7 +1103,7 @@ func set_rule(b: Border, r: String) -> void:
 
 ## What the day's scenes came to, for the report. Starts a new day.
 func day_end(b: Border) -> Dictionary:
-	var out := {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 0, "wrong": 0, "clip": ""}
+	var out := {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 0, "wrong": 0, "heard": 0, "clip": ""}
 	for k: String in day:
 		for c: String in day[k]:
 			out[c] += day[k][c]

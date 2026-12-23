@@ -41,8 +41,9 @@ func open(r: Dictionary) -> void:
 		var d: int = roundi(r[q[0]][1]) - roundi(r[q[0]][0])
 		trust.add_child(_line("%s: %d, %s" % [q[1], roundi(r[q[0]][1]), "the same as this morning" if d == 0 else "%s %d since this morning" % ["up" if d > 0 else "down", absi(d)]], 16,
 			Desk.TEAL if d > 0 else (Desk.RED if d < -4 else Desk.PAPER)))
-	rows.add_child(_wrap("Order: %s %s" % [books.order, "Kept. Washington +%d and $%dk." % [books.trust, books.bonus] if books.kept else "Not kept. Washington -%d." % books.trust], 15,
-		Desk.TEAL if books.kept else Color(1.0, 0.72, 0.64)))
+	var how: String = books.result
+	rows.add_child(_wrap("Order: %s %s" % [books.order, "Not kept. Washington -%d." % books.trust if how == "broken" else "%s. Washington +%d%s." % ["Kept" if how == "kept" else "Broken, and made up for", books.trust, " and $%dk" % books.bonus if books.bonus else ""]], 15,
+		{"kept": Desk.TEAL, "half": Desk.AMBER, "broken": Color(1.0, 0.72, 0.64)}[how]))
 	var head: Array = COLS.map(func(c: Array) -> String: return c[1]) + ["Towns"]
 	var g := _table(head)
 	for k: String in Border.AREAS:
@@ -61,6 +62,7 @@ func open(r: Dictionary) -> void:
 		rows.add_child(_line("Building fund: %s$%dk more this morning, so $%dk to build and hire with." % ["$%dk spent.  " % books.built if books.built > 0 else "", w.fund_a_day(), w.fund], 15))
 	if r.has("papers"):
 		rows.add_child(_wrap(Papers.summary(r.papers), 15))
+		rows.add_child(_wrap(Papers.accuracy(r.papers), 15, Desk.TEAL if r.papers.get("bonus", 0) else Desk.PAPER))
 	for k: String in Border.AREAS:
 		if books.strain[k]:
 			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))
@@ -108,7 +110,7 @@ func open_end() -> void:
 			g.add_child(_line("Day %d" % h.day, 16, Desk.AMBER))
 			_cell(g, str(h.public), Desk.PAPER)
 			_cell(g, str(h.washington), Desk.PAPER)
-			_cell(g, "kept" if h.kept else "not kept", Desk.TEAL if h.kept else Desk.PAPER, 15)
+			_cell(g, {"kept": "kept", "half": "made up for", "broken": "not kept"}[h.result], {"kept": Desk.TEAL, "half": Desk.AMBER, "broken": Desk.PAPER}[h.result], 15)
 			for k: String in Border.AREAS:
 				var p: int = h.towns[k]
 				_cell(g, str(p), Desk.RED if p >= Stakes.OVERWHELMED else (Desk.AMBER if p >= Stakes.STRAINED else Desk.TEAL))
