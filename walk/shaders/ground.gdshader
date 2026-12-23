@@ -17,6 +17,10 @@ uniform float beach = -100.0;  // below this height the ground is sand
 uniform float tide = -1000.0;  // height of the sea
 uniform float tar_tone = 0.105;  // how light the asphalt is
 uniform float blown = 0.45;  // how much sand lies on it
+uniform float soak = 0.0;  // how wet the ground is
+uniform float pelt = 0.0;  // how hard it rains on it
+uniform float dusty = 0.0;  // a dust storm
+uniform float blown_at = 0.0;  // how far the wind has come, in meters
 varying vec3 wp;
 varying float flat_;  // 1 on level ground, 0 on a wall
 
@@ -123,10 +127,48 @@ void fragment() {
 	col = mix(col, pave, paved);
 	nor = mix(nor, mix(vec3(0.5, 0.5, 1.0), gn, 0.22), paved);
 
+	float slick = 0.0;
+	float pool = 0.0;
+	if (soak > 0.004) {
+		float level_ = smoothstep(0.965, 0.995, flat_);
+		float dip = mix(big.g * 0.45 + mid.r * 0.55, 0.62 - grain * 0.35 + 0.25 * mid.r, 0.35) + wheel * 0.06 * (1.0 - paved);
+		pool = level_ * smoothstep(0.66 - 0.17 * soak - 0.03 * paved, 0.72 - 0.17 * soak, dip) * smoothstep(0.25, 0.7, soak) * (1.0 - 0.8 * sand);
+		slick = soak * mix(0.55, 1.0, paved);
+		col *= mix(1.0, mix(0.50, 0.62, paved), soak);
+		col = mix(col, col * 0.55, pool);
+		vec2 bend = vec2(0.0);
+		if (pelt > 0.01 && dist < 26.0) {  // rings where drops land
+			float close = 1.0 - smoothstep(12.0, 26.0, dist);
+			for (int i = 0; i < 2; i++) {
+				vec2 g = p * (i == 0 ? 3.1 : 4.7) + float(i) * 7.3;
+				vec2 id = floor(g);
+				vec2 dice = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453);
+				float life = fract(TIME * (1.5 + dice.x) + dice.y * 7.0);
+				vec2 d = fract(g) - 0.3 - 0.4 * dice;
+				float l = length(d);
+				float ring = sin((l - life * 0.42) * 46.0) * smoothstep(0.10, 0.0, abs(l - life * 0.42)) * (1.0 - life) * step(dice.x, pelt + 0.15);
+				bend += d / max(l, 0.02) * ring * close;
+				// the splash itself: a speck of light for a moment
+				col += vec3(0.16, 0.18, 0.20) * smoothstep(0.075, 0.02, l) * smoothstep(0.16, 0.03, life) * step(dice.x, pelt) * close * paved;
+			}
+		}
+		nor = mix(nor, vec3(0.5, 0.5, 1.0), pool * 0.96);
+		nor.xy += bend * (0.10 + 0.22 * pool);
+	}
+	if (dusty > 0.004) {
+		// sand lies over everything, and snakes of it run along the ground with the wind
+		vec2 q = vec2(dot(p, vec2(-0.93, 0.37)), dot(p, vec2(-0.37, -0.93)));
+		float snake = texture(noise_t, vec2((q.x - blown_at * 1.1) / 19.0, q.y / 2.6 + 0.35 * sin(q.x * 0.21))).r * 0.6
+			+ texture(noise_t, vec2((q.x - blown_at * 1.5) / 7.0, q.y / 1.1)).g * 0.4;
+		vec3 fine = vec3(0.50, 0.365, 0.235) * (0.8 + 0.4 * grain);
+		col = mix(col, fine, dusty * (0.22 + 0.20 * mid.g));
+		col = mix(col, fine * 1.35, dusty * smoothstep(0.50, 0.68, snake) * 0.55 * (1.0 - smoothstep(30.0, 80.0, dist)));
+	}
+
 	ALBEDO = col;
 	NORMAL_MAP = nor;
-	NORMAL_MAP_DEPTH = mix(1.35, 0.6, smoothstep(10.0, 60.0, dist)) * (1.0 - 0.45 * sand) * (1.0 - 0.8 * wet);
-	ROUGHNESS = clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12 - wet * 0.62;
+	NORMAL_MAP_DEPTH = mix(1.35, 0.6, smoothstep(10.0, 60.0, dist)) * (1.0 - 0.45 * sand) * (1.0 - 0.8 * wet) * (1.0 - 0.35 * slick);
+	ROUGHNESS = mix(clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12 - wet * 0.62, mix(0.42, 0.05, pool), max(slick * 0.8, pool));
 	AO = mix(1.0, arm.r, 0.85);
-	SPECULAR = 0.22 + wet * 0.3;
+	SPECULAR = 0.22 + max(wet * 0.3, slick * 0.28);
 }

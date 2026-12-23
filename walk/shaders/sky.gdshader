@@ -3,6 +3,8 @@ shader_type sky;
 uniform sampler2D photo : filter_linear, source_color, hint_default_black, repeat_enable;
 uniform float day = 0.0;    // 1 when the sun is high
 uniform float night = 0.0;  // 1 when it is dark
+uniform float cover = 0.0;  // clouds or haze, 0 to 1: only for the light on things, the clouds you see are in air.gdshader
+uniform float dust = 0.0;
 uniform vec3 sun = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon = vec3(0.0, 1.0, 0.0);
 
@@ -28,4 +30,8 @@ void sky() {
 	float m = dot(EYEDIR, moon);
 	dark += vec3(0.80, 0.86, 1.0) * (smoothstep(0.99975, 0.99985, m) * 2.2 + pow(max(m, 0.0), 600.0) * 0.10);
 	COLOR = mix(c, dark, night);
+	if (AT_CUBEMAP_PASS) {
+		vec3 dull = mix(vec3(0.36, 0.39, 0.43), vec3(0.50, 0.35, 0.22), dust) * (0.55 + 0.75 * y) * mix(1.0, 0.03, night);
+		COLOR = mix(COLOR, dull, cover * 0.92);
+	}
 }
