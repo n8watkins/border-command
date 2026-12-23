@@ -221,6 +221,10 @@ func _go(b: Border, h: Held, where: String) -> void:
 	held.erase(h)
 	var g := h.g
 	g.t = 0
+	if h.kid and g.wet and g.wet.kin and not g.wet.kin.real:  # came by sea with a child that is not theirs
+		b.sea.kept(b, b.areas[h.area], g)
+		_meet.append({"h": h, "stays": true})
+		where = "sheriff"
 	var inside := g.pos.x < FRONT + 0.5
 	var out: Array = [Vector2(FRONT + 1.2, g.pos.y)] if inside else []
 	match where:
@@ -237,7 +241,7 @@ func _go(b: Border, h: Held, where: String) -> void:
 			b._send(g, out + [Vector2(-12.0, -2.2), Vector2(-7.6, 1.0), Vector2(-3.0, 0.1), Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), Border.COME[h.area]])
 		"sheriff":
 			g.state = "leaving"
-			b._send(g, out + ([Vector2(-12.0, -2.2), Vector2(-9.5, 4), Vector2(-9.5, 70)] if Cars.has(h.area) else [Vector2(-9.5, -7.5), Vector2(-9.5, -60)]))
+			b._send(g, out + ([Vector2(1.5, -0.1), Vector2(-3.0, 0.1), Vector2(-7.6, 1.0)] if g.pos.x > 0 else []) + ([Vector2(-12.0, -2.2), Vector2(-9.5, 4), Vector2(-9.5, 70)] if Cars.has(h.area) else [Vector2(-9.5, -7.5), Vector2(-9.5, -60)]))
 		"family":  # first back to the child, then on together
 			g.state = "care"
 			b._send(g, out + ([Vector2(-12.0, -2.2)] if g.pos.x < -12.0 else []) + [CARE + Vector2(-0.9, 0.3)] if g.pos.x < 0 else [h.kid.pos])
@@ -297,8 +301,16 @@ func _follow(kid: Border.Group, with: Border.Group, dt: float, go: bool) -> void
 func _together(b: Border, m: Dictionary, g: Border.Group, dt: float) -> void:
 	var h: Held = m.h
 	if g == h.kid:
-		return _follow(g, h.carer, dt, h.carer.speed > 0.1)
+		return _follow(g, h.carer, dt, h.stage != "wait" if m.has("stays") else h.carer.speed > 0.1)
 	b._walk(g, dt, Border.WALK, b.areas[h.area])
+	if m.has("stays"):
+		if h.carer.path.is_empty() and h.carer.pos.distance_to(h.kid.pos) < 2.0:  # off together
+			_meet.erase(m)
+			for q: Border.Group in [h.kid, h.carer]:
+				var side := Vector2(0.4 if q == h.kid else -0.4, 0)
+				q.state = "leaving"
+				b._send(q, ([Vector2(1.5, -0.2), Vector2(-3.0, 0.1), Vector2(-7.6, 1.0)] if q.pos.x > 0 else []) + [Vector2(-9.5, 20) + side, Vector2(-9.5, 70) + side])
+		return
 	if g != h.g or not g.path.is_empty() or not h.carer.path.is_empty():
 		return
 	# together again

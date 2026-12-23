@@ -3,7 +3,7 @@ The bodies and wheels are from "Generic passenger car pack" by Comrade1280 (CC B
 turned to face ahead, their paint made free to choose, the driver's door cut out so that it opens, the blind inside replaced
 by a floor, seats, a dashboard and a wheel, plates and a load added, and simpler versions made for a distance.
 Run: blender -b --factory-startup -P build_cars.py -- <walk dir> <assets-src dir> [name filter]
-Reads assets-src/cars/passenger.glb. Writes models/cars.glb, tex/car_*.png and data/cars.json.
+Reads assets-src/cars/passenger.glb and the sky scan. Needs ffmpeg for the plates. Writes models/cars.glb, tex/car_*.png and data/cars.json.
 
 Here x is to the right, y ahead, z up, in meters. Every object is one of:
   <kind>_body    seen from near, without the driver's door and without glass
@@ -12,7 +12,7 @@ Here x is to the right, y ahead, z up, in meters. Every object is one of:
   <kind>_mid     all of it in one, windows closed and dark
   <kind>_far     the same with very few faces
 """
-import bmesh, bpy, json, math, os, random, sys
+import bmesh, bpy, json, math, os, random, subprocess, sys
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
@@ -223,6 +223,26 @@ lin = lambda a: np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
 srgb = lambda a: np.where(a <= 0.0031308, a * 12.92, 1.055 * np.maximum(a, 0) ** (1 / 2.4) - 0.055)
 
 
+def lens(faces, im):
+	"""Give every lamp its middle: red and green of a corner say how far it is from it, blue how large the lamp is. The bulb is painted there."""
+	def tint(f):
+		u = sum(c[2][0] for c in f[0]) / len(f[0]) % 1
+		v = sum(c[2][1] for c in f[0]) / len(f[0]) % 1
+		return im[int(v * im.shape[0]) % im.shape[0], int(u * im.shape[1]) % im.shape[1], :3]
+	for p in pieces(faces):
+		ahead = middle(p[0]).y > 0
+		def main(f):
+			t = tint(f)
+			return t[2] > 0.5 * t[0] and t.max() > 0.12 if ahead else t[1] < 0.45 * t[0] and t[0] > 0.1
+		core = [f for f in p if main(f)] or p
+		q = [c[0] for f in core for c in f[0]]
+		lo, hi = [min(v[i] for v in q) for i in range(3)], [max(v[i] for v in q) for i in range(3)]
+		cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+		big = min(hi[0] - lo[0], hi[2] - lo[2]) / 2
+		for f in p:
+			f[2] = [(min(1, max(0, (c[0].x - cx) / 0.6 + 0.5)), min(1, max(0, (c[0].z - cz) / 0.6 + 0.5)), min(1, big / 0.2)) for c in f[0]]
+
+
 def small(a, n):
 	k = a.shape[0] // n
 	return a.reshape(n, k, n, k, -1).mean((1, 3))
@@ -268,6 +288,7 @@ def make(name, faces, normals=True):
 			if len(ids) < 3 or len(ids) != len(cs):
 				# two corners of a sliver fell together
 				keep, got = [], set()
+				col = col[0] if isinstance(col, list) else col
 				for c in cs:
 					k = tuple(round(q, 5) for q in c[0])
 					if k not in got:
@@ -281,10 +302,10 @@ def make(name, faces, normals=True):
 			vs += [c[0] for c in cs]
 		done.add(frozenset(ids))
 		fs.append(ids)
-		for p, n, uv in cs:
+		for i, (p, n, uv) in enumerate(cs):
 			ns.append(n if n.dot(n0) > 0.0 else n0)
 			uvs.append(uv)
-			cols.append((*col, 1.0))
+			cols.append((*(col[i] if isinstance(col, list) else col), 1.0))
 		ps.append(part)
 	me.from_pydata(vs, [], fs)
 	used = sorted(set(ps), key=PARTS.index)
@@ -465,6 +486,7 @@ def vehicle(kind, s, obs, walk):
 	B, D = Bits(), Bits()
 	shell = read(body, TURN, "body")
 	optics = read(next(o for o in mine if "Optics" in o.name), TURN, "lamp")
+	lens(optics, picture(next(o for o in mine if "Optics" in o.name), "Base Color"))
 	panes = read(next(o for o in mine if "Glass" in o.name), TURN, "glass")
 	save(small(paint_map(body), 1024), os.path.join(walk, "tex", f"car_{kind}.png"))
 	# wheels: around their own middle, all four on one height and track
@@ -522,7 +544,7 @@ def vehicle(kind, s, obs, walk):
 		else:
 			shell.append(f)
 	# the driver's door
-	flank = lambda f: middle(f).x < -0.50
+	flank = lambda f: middle(f).x < -0.50 and not (abs(flat(f).z) > 0.7 and middle(f).z > s["roof"] - 0.12)  # not the ceiling
 	door, shell = carve(shell, s["door"], flank)
 	lamps, optics = carve(optics, s["door"], flank)
 	pane, panes = carve(panes, s["door"], flank)
@@ -549,35 +571,59 @@ def vehicle(kind, s, obs, walk):
 
 
 # ---------------------------------------------------------------- the picture of lamps, wheels and plates, 3 by 2 tiles of 512
-FONT = {"0": "0E11131519110E", "1": "040C040404040E", "2": "0E11010204081F", "3": "1F02040201110E", "4": "02060A121F0202", "5": "1F101E0101110E", "6": "0608101E11110E", "7": "1F010204080808", "8": "0E11110E11110E", "9": "0E11110F01020C",
-	"B": "1E11111E11111E", "C": "0E11101010110E", "D": "1C12111111121C", "F": "1F10101E101010", "H": "1111111F111111", "K": "11121418141211", "L": "1010101010101F", "M": "111B1515111111", "N": "11111915131111", "P": "1E11111E101010", "R": "1E11111E141211", "S": "0F10100E01011E", "T": "1F040404040404", "V": "11111111110A04", "X": "11110A040A1111", "Z": "1F01020408101F"}
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "walk", "fonts", "B612Mono.ttf")
 
 
 def plates():
-	"""Eight made-up plates of no real state: 2 by 4, each 256 by 128."""
+	"""32 made-up plates of no real state in four designs: 4 by 8, each 128 by 64."""
 	rnd = random.Random(11)
 	a = np.ones((512, 512, 4), dtype=np.float32)
-	for i in range(8):
-		t = np.ones((128, 256, 3), dtype=np.float32) * ((0.86, 0.87, 0.85) if i % 4 != 3 else (0.80, 0.72, 0.42))
-		ink = ((0.05, 0.08, 0.22), (0.30, 0.05, 0.05), (0.04, 0.16, 0.10), (0.06, 0.06, 0.06))[i % 4]
-		t[:20] = np.array(ink) * (1.0 if i % 2 else 0.6) + 0.12  # a band on top, no words on it
-		t[112:] = np.array(ink) * 0.8 + 0.25
-		for y in range(3):
-			t[[y, -1 - y], :] = 0.45
-			t[:, [y, -1 - y]] = 0.45
-		word = "".join(rnd.choice("BCDFHKLMNPRSTVXZ") for _ in range(3)) + "".join(rnd.choice("0123456789") for _ in range(4))
-		x = 24
-		for n, ch in enumerate(word):
-			rows = [int(FONT[ch][k:k + 2], 16) for k in range(0, 14, 2)]
-			for y, row in enumerate(rows):
-				for q in range(5):
-					if row >> (4 - q) & 1:
-						t[31 + y * 10:31 + y * 10 + 11, x + q * 4:x + q * 4 + 5] = ink
-			x += 28 + (16 if n == 2 else 0)
-		cx, cy = (i % 2) * 256, (i // 2) * 128
-		a[cy:cy + 128, cx:cx + 256, :3] = t
+	words = []
+	for i in range(32):
+		abc = lambda n: "".join(rnd.choice("BCDFGHJKLMNPRSTVWXYZ") for _ in range(n))
+		num = lambda n: "".join(rnd.choice("0123456789") for _ in range(n))
+		words.append((abc(3) + "-" + num(4), num(3) + " " + abc(3), abc(2) + "-" + num(2) + "-" + num(3), num(1) + abc(3) + num(3))[i % 4])
+	draw = ",".join("drawtext=fontfile=%s:text='%s':fontsize=25:fontcolor=white:x=%d+(128-tw)/2:y=%d+36-ascent/2" % (FONT, w, i % 4 * 128, i // 4 * 64) for i, w in enumerate(words))
+	png = os.path.join(bpy.app.tempdir, "plates.png")
+	subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=512x512,format=rgb24", "-vf", draw, "-frames:v", "1", png], check=True)
+	im = bpy.data.images.load(png)
+	ink_at = np.array(im.pixels[:], dtype=np.float32).reshape(512, 512, 4)[::-1, :, :1]
+	y, x = np.mgrid[0:64, 0:128]
+	for i in range(32):
+		k = i % 4
+		paper = ((0.88, 0.89, 0.87), (0.84, 0.86, 0.90), (0.90, 0.88, 0.80), (0.85, 0.74, 0.36))[k]
+		ink = ((0.05, 0.09, 0.26), (0.42, 0.05, 0.05), (0.03, 0.24, 0.13), (0.06, 0.06, 0.06))[k]
+		t = np.ones((64, 128, 3), dtype=np.float32) * paper
+		band = [y < 12, (y < 9) | (y > 56), (x < 13), (y > 53)][k]
+		t[band] = np.array(ink) * 0.9 + 0.06
+		if k == 1:  # low hills behind the numbers
+			hill = y > 40 + 5 * np.sin(x / 13.0) + 3 * np.sin(x / 5.0)
+			t[hill & ~band] = (0.72, 0.62, 0.52)
+		t[(x < 2) | (x > 125) | (y < 2) | (y > 61)] = 0.40
+		for bx in (22, 105):
+			t[(x - bx) ** 2 + (y - 6) ** 2 < 6] = 0.25
+		cy, cx = i // 4 * 64, i % 4 * 128
+		m = ink_at[cy:cy + 64, cx:cx + 128]
+		a[cy:cy + 64, cx:cx + 128, :3] = t * (1 - m) + np.array(ink) * m
 	a[:, :, 3] = 0.25
 	return a[::-1]
+
+
+def around(src, path):
+	"""What shines in the paint: the sky over the desert in 256 by 128, ground below."""
+	im = bpy.data.images.load(src)
+	im.scale(256, 128)
+	a = np.array(im.pixels[:], dtype=np.float32).reshape(128, 256, 4)
+	up = np.linspace(-1, 1, 128)[:, None]
+	sky = a[:, :, :3] / (np.percentile(a[70:, :, :3], 80) * 1.15)
+	sky = sky / (1 + 0.35 * sky)
+	rnd = np.random.default_rng(4)
+	ground = np.array((0.30, 0.20, 0.12)) * (0.75 + 0.5 * np.clip(-up, 0, 1))[:, :, None] * (0.92 + 0.16 * rnd.random((128, 256, 1)))
+	line = 0.02 + 0.03 * np.sin(np.arange(256) / 256 * math.tau * 3 + 1) + 0.02 * np.sin(np.arange(256) / 256 * math.tau * 7)  # hills
+	k = np.clip((up - line[None, :]) / 0.02, 0, 1)[:, :, None]
+	out = np.ones((128, 256, 4), dtype=np.float32)
+	out[:, :, :3] = srgb(np.clip(ground * (1 - k) + sky * k, 0, 1))
+	save(out, path)
 
 
 def main():
@@ -587,6 +633,7 @@ def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	obs = load(os.path.join(src, "cars", "passenger.glb"))
 	bpy.context.view_layer.update()
+	around(os.path.join(src, "evening_road_01_puresky.hdr"), os.path.join(walk, "tex", "car_sky.png"))
 	sheet = np.zeros((1024, 1536, 4), dtype=np.float32)
 	tiles = {}
 
@@ -616,7 +663,7 @@ def main():
 					mr = picture(o, "Metallic") if picture(o, "Metallic") is not None else picture(o, "Roughness")
 					b = a.copy()
 					rim = mr[:, :, 2] > 0.85
-					b[:, :, :3] = np.where(rim[:, :, None], a[:, :, :3], np.maximum(a[:, :, :3], 0.105))
+					b[:, :, :3] = np.where(rim[:, :, None], a[:, :, :3], np.maximum(a[:, :, :3], 0.05))
 					b[:, :, 3] = np.where(rim, 0.36, 0.05)
 					seen[k] = f"wheel{len(seen)}"
 					tile(seen[k], small(b, 512), n)

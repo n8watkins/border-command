@@ -41,6 +41,11 @@ What you did not ask about stays open until the records office or the police cal
 Judge eight people or more in a day and get nine of ten right, and careful work puts $30k more in the building fund; letting an honest person in counts exactly as much as spotting a false paper.
 Agents check by the same rules when you are away, and miss some.
 
+In San Diego and Florida some people come by sea, and agents and the Coast Guard bring them in; you can throw a line yourself.
+When an adult and a child tell a story that does not quite add up, ask them on the beach, and ask the child alone with an agent beside them.
+You then let them go on together, send them to processing, or keep the child with a care worker; the child is safe whatever you choose.
+Their story is the one they told on the beach, so nobody asks them for a second set of papers at the gate.
+
 There is trouble at the line now and then: someone cuts in, two men grapple, somebody films the agents, runs for the gate, will not move, or shoves an agent.
 Some of it is nothing, and you only find out by looking closer or asking.
 Leave it be, talk them down, grab and hold them, or use pepper spray or the taser; each has its own reach, odds and way of going wrong.
@@ -97,10 +102,11 @@ Each day ends with a report on what happened in every area and what your decisio
 |---|---|
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
-| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks or steps in, 1-6 choose what to say or do, with papers in your hands 1-3 and 9 decide, 4-8 ask, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
+| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
-`border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
+`border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
+`shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
 `newsroom.gd` decides when the news comes and keeps your promises, and `flags.gd` shows what waits for you.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.

@@ -129,7 +129,7 @@ void fragment() {
 	float tar = max(1.0 - harbor, road_on);
 	vec3 pave = mix(vec3(0.40, 0.39, 0.37), vec3(tar_tone, tar_tone, tar_tone * 1.05), tar) * (0.62 + grain * 1.1) * mix(0.9, 1.06, big.g) * (1.0 - 0.18 * (1.0 - harbor * 0.7) * smoothstep(0.5, 0.75, mid.r));
 	vec2 slab = abs(fract(vec2(u, v) / 5.0) - 0.5) * 5.0;
-	pave *= 1.0 - (1.0 - tar) * 0.45 * smoothstep(2.46, 2.49, max(slab.x, slab.y)) * (1.0 - smoothstep(30.0, 90.0, dist));
+	pave *= 1.0 - (1.0 - tar) * 0.45 * smoothstep(2.46, 2.49, max(slab.x, slab.y)) * (1.0 - smoothstep(30.0, 90.0, dist)) * smoothstep(0.90, 0.97, flat_);  // no slabs on the slope of a quay
 	float worn = smoothstep(0.25, 0.55, mid.b + grain * 0.4);
 	float paint = step(abs(u - 1.35), 0.14) * step(abs(v), 3.3) + step(abs(abs(v) - 3.45), 0.06) * step(u, 1.4) * step(-6.6, u);
 	float gold = 0.0;

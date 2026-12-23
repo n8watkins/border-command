@@ -7,7 +7,7 @@ extends Node3D
 const FULL := 34.0  # at most this far away a car has its inside
 const MID := 62.0  # and from here on it has very few faces
 const ROOM := 48  # cars of one kind, at most
-const PAINTS := [Color(0.86, 0.86, 0.84), Color(0.60, 0.62, 0.64), Color(0.235, 0.25, 0.265), Color(0.045, 0.046, 0.05), Color(0.46, 0.045, 0.04), Color(0.085, 0.17, 0.36), Color(0.62, 0.53, 0.40), Color(0.10, 0.20, 0.155)]
+const PAINTS := [Vector3(0.66, 0.66, 0.64), Vector3(0.33, 0.34, 0.35), Vector3(0.085, 0.09, 0.095), Vector3(0.006, 0.006, 0.007), Vector3(0.105, 0.006, 0.007), Vector3(0.008, 0.022, 0.075), Vector3(0.36, 0.29, 0.20), Vector3(0.028, 0.030, 0.034)]  # white, silver, gray, black, dark red, dark blue, beige, charcoal
 const WEAR := {"sedan": 0.30, "compact": 0.42, "suv": 0.36, "pickup": 0.58, "van": 0.46, "old": 1.0}
 const PARTS := ["body", "lamp", "wheel", "plain", "plate", "dark", "glass", "spare"]
 const TILE_LAMP := [0.0, 0.0, 1.0 / 3.0, 0.5]  # where the lamps are in tex/car_parts.png
@@ -28,6 +28,7 @@ var board: MeshInstance3D
 var out_gate := 0.0
 var parked: Array[Cars.Car] = []  # cars nobody in the rules knows about, only for looking at them
 var _posed: Array[Person] = []  # the people beside them
+var shiny: Array[ShaderMaterial] = []  # everything that mirrors the sky
 var _count := {}
 var _box := AABB()
 var _on := 0.0  # how bright the lamps are
@@ -49,15 +50,18 @@ func build(g: Node3D) -> void:
 		var skin := ShaderMaterial.new()
 		skin.shader = load("res://shaders/car.gdshader")
 		skin.set_shader_parameter("noise_t", noise)
-		skin.set_shader_parameter("paints", PackedColorArray(PAINTS))
+		skin.set_shader_parameter("paints", PackedVector3Array(PAINTS))
 		skin.set_shader_parameter("skin", game.world.tex("car_%s.png" % kind))
 		skin.set_shader_parameter("parts", game.world.tex("car_parts.png"))
 		skin.set_shader_parameter("axles", Vector4(-size.axles[0], -size.axles[1], size.wheel, size.track))
 		skin.set_shader_parameter("wear", WEAR[kind])
+		skin.set_shader_parameter("sky_t", game.world.tex("car_sky.png"))
 		var glass := ShaderMaterial.new()
 		glass.shader = load("res://shaders/car_glass.gdshader")
 		glass.set_shader_parameter("noise_t", noise)
 		glass.set_shader_parameter("wear", WEAR[kind])
+		glass.set_shader_parameter("sky_t", game.world.tex("car_sky.png"))
+		shiny.append_array([skin, glass])
 		for part: String in ["body", "door", "mid", "far"]:
 			_many(kind + "_" + part, _one(parts[kind + "_" + part], skin, size.tire), part != "far")
 		for part: String in ["glass", "pane"]:
@@ -70,29 +74,12 @@ func build(g: Node3D) -> void:
 	var q := QuadMesh.new()
 	q.material = glare
 	_many("glare", q, false, true)
-	var dim := StandardMaterial3D.new()  # what a car takes away of the light under it
-	dim.albedo_texture = _soft()
-	dim.albedo_color = Color(0, 0, 0, 0.62)
-	dim.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var dim := ShaderMaterial.new()  # what a car takes away of the light under it
+	dim.shader = load("res://shaders/car_shade.gdshader")
 	var under := PlaneMesh.new()
 	under.size = Vector2.ONE
 	under.material = dim
 	_many("under", under, false)
-
-
-static func _soft() -> GradientTexture2D:
-	var t := GradientTexture2D.new()
-	t.fill = GradientTexture2D.FILL_SQUARE
-	t.fill_from = Vector2(0.5, 0.5)
-	t.fill_to = Vector2(1.0, 0.5)
-	t.width = 64
-	t.height = 64
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
-	g.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
-	t.gradient = g
-	return t
 
 
 ## Where the light on the ground falls: from the bumper on, wider with the distance.
@@ -284,6 +271,9 @@ func sync(dt: float) -> void:
 	_known = cars.size()
 	if new_:
 		_on = on
+		var sky := lerpf(1.0, 0.035, clampf(w.dark, 0.0, 1.0)) * lerpf(1.0, 0.45, clampf(w.gloom, 0.0, 1.0))
+		for m in shiny:
+			m.set_shader_parameter("daylight", Vector3(sky, sky, sky))
 	for c in cars:
 		new_ = _move(w, c, dt) or new_
 	_sorted -= dt
@@ -369,7 +359,7 @@ func _draw_all(w: World, cars: Array[Cars.Car]) -> void:
 		var t: Transform3D = at[c.id]
 		var s: Dictionary = c.size()
 		_box = _box.expand(t.origin)
-		var look := Color(c.color + 8 * posmod(c.id, 8), (2.0 if c.brake else 0.0) + _on, st.roll, st.turn)
+		var look := Color(c.color + 8 * posmod(c.id * 13 + 5, 32), (2.0 if c.brake else 0.0) + _on, st.roll, st.turn)
 		if st.level == 0:
 			_add(c.kind + "_body", t, look)
 			_add(c.kind + "_glass", t)
@@ -380,7 +370,7 @@ func _draw_all(w: World, cars: Array[Cars.Car]) -> void:
 		else:
 			_add(c.kind + ("_mid" if st.level == 1 else "_far"), t, look)
 		if st.level < 2:
-			_add("under", st.ground * Transform3D(Basis().scaled(Vector3(s.wide * 1.22, 1, s.len * 1.06)), Vector3(0, 0.035, 0)))
+			_add("under", st.ground * Transform3D(Basis().scaled(Vector3(s.wide * 1.25, 1, s.len * 1.10)), Vector3(0, 0.03, 0)))
 		if _on > 0.0 and c.id in close:
 			_add("beam", st.ground * Transform3D(Basis(), Vector3(0, 0, -s.len / 2 - 0.1)), Color(1.0, 0.88, 0.66, 0.42 * _on))
 		if _on > 0.0 or c.brake:
@@ -445,7 +435,7 @@ func stage(what: String, u: float, v: float) -> void:
 		c.axle = Vector2(u, v + 3.6 * i) + c.dir * c.size().axles[1]
 		c.phase = "bay"
 		c.turn = 0.35
-		c.window = 1.0
+		c.window = 1.0 if "down" in word else 0.0
 		c.open = 1.0 if "open" in word else 0.0
 		parked.append(c)
 		var p := Person.new()

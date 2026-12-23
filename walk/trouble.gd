@@ -299,8 +299,9 @@ func send(b: Border, s: Scene, who: Border.Agent, how: String) -> Border.Agent:
 		return null
 	var a: Border.Area = b.areas[s.area]
 	if not who or who == b.driven:
+		var far := func(g: Border.Agent) -> float: return g.pos.distance_to(s.middle()) + (1000.0 if g.task in Sea.JOBS else 0.0)  # not from the water, if anyone else can
 		for g in a.agents:
-			if g != b.driven and g.floored <= 0 and (not who or who == b.driven or g.pos.distance_to(s.middle()) < who.pos.distance_to(s.middle())):
+			if g != b.driven and g.floored <= 0 and (not who or who == b.driven or far.call(g) < far.call(who)):
 				who = g
 	if not who or who == b.driven:
 		return null
@@ -445,6 +446,8 @@ func _cast(a: Border.Area, kind: String) -> Array[Border.Group]:
 	for g in l:
 		if g.talking or g.pos.x < 1.5 or child(g) != (kind == "child"):
 			continue
+		if child(g) and g.wet:  # their child came out of the water today, and it may not be their child
+			continue
 		var man: bool = g.looks[0] != "mother"
 		if not man and (KINDS[kind].men or kind == "alarm" and out.is_empty()):
 			continue
@@ -507,7 +510,7 @@ func _free(b: Border, a: Border.Area, at: Vector2) -> Border.Agent:
 	var best: Border.Agent
 	var top := INF
 	for g in a.agents:
-		if g == b.driven or g.order != "auto" or g.floored > 0:
+		if g == b.driven or g.order != "auto" or g.floored > 0 or g.task in Sea.JOBS:
 			continue
 		var far: float = g.pos.distance_to(at) + {"gate": 14.0, "help": 10.0, "chase": 30.0}.get(g.task, 0.0)
 		if far < top:
@@ -928,6 +931,15 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 			g.heading = Vector2(-1, 0.45).normalized()
 		_:
 			g.heading = Vector2(-1, 0) if s.stage == "on" else g.heading
+
+
+## Is this agent in the middle of something here that they cannot walk away from? Then not even someone in the water takes them along.
+func tied(g: Border.Agent) -> bool:
+	for k: String in scenes:
+		var s: Scene = scenes[k]
+		if g == s.victim or g == s.sent or (s.stage == "held" and g == s.by) or s.doing.get("by") == g:
+			return true
+	return jail.held.any(func(h: Jail.Held) -> bool: return h.by == g and h.stage == "walk")
 
 
 ## Who goes there: whoever you sent, else those who are free to choose. Two when hands are flying. Called from _assign.

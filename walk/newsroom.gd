@@ -16,7 +16,7 @@ const AGAIN := 0.5  # what a promise is worth when you already made the same one
 const BREAK := 2.0  # a broken promise takes back this many times what it gave
 const SHAME := 3.0  # and on top of that from the public, whoever the promise was for
 ## How many times it has to happen again after your answer before the same question counts as a new one.
-const FRESH := {"turned": 8, "crowded": 5, "slipped": 4, "collapse": 3, "closed": 1, "forged": 4, "force": 1, "unsafe": 2, "jail": 1}
+const FRESH := {"turned": 8, "crowded": 5, "slipped": 4, "collapse": 3, "closed": 1, "forged": 4, "force": 1, "unsafe": 2, "jail": 1, "sea": 2, "split": 1}
 
 
 class Vow:
@@ -98,14 +98,23 @@ func offer(b: Border, a: Border.Area) -> Dictionary:
 			else:
 				out.what = "%s does nothing here but %s" % [out.who[0].name, "watch the fence" if a.story == "slipped" else "look after the thirsty and the weak"]
 				out.price = "%d agents left for the gate and everything else" % left
+		"sea":
+			out.order = "spot"
+			out.who = _hands(b, a)
+			if out.who.is_empty():
+				out.what = "Pay for a lifeguard at the water"
+				out.money = MONEY
+			else:
+				out.what = "%s does nothing here but watch the water" % out.who[0].name
+				out.price = "%d agents left for the gate and everything else" % (a.agents.size() - a.agents.filter(func(g: Border.Agent) -> bool: return g in out.who or _tied(g)).size())
 		"closed":
 			out.what = "Open the gate and keep it open"
 			out.price = "you cannot shut it, whatever comes"
-		"forged":
+		"forged", "split":
 			if not b.careful:
 				out.price = "every check takes longer, in all three areas"
 			else:
-				out.what = "Pay for a document expert and keep checking carefully"
+				out.what = "Pay for %s and keep checking carefully" % ("a document expert" if a.story == "forged" else "someone who knows how to talk to children")
 				out.money = MONEY
 		"force", "unsafe":
 			var to := _force_rule(b, a.story)
@@ -177,9 +186,14 @@ func promise(b: Border, a: Border.Area) -> String:
 			v.order = o.order
 			for g in v.who:
 				b.order(a.key, g, v.order)
+		"sea":
+			v.who = o.who
+			v.order = o.order
+			for g in v.who:
+				b.order(a.key, g, "spot", Sea.entry(a.key, g.pos) + Sea.up(a.key) * 8.0)
 		"closed":
 			b.set_open(a.key, true)
-		"forged":
+		"forged", "split":
 			b.set_careful(true)
 		"force", "unsafe":
 			b.trouble.set_rule(b, _force_rule(b, a.story))
@@ -231,9 +245,11 @@ func _holds(b: Border, v: Vow) -> bool:
 			return b.rules.family == "in"
 		"slipped", "collapse":
 			return v.who.all(func(g: Border.Agent) -> bool: return g.order == v.order or g == b.driven)
+		"sea":
+			return v.who.all(func(g: Border.Agent) -> bool: return g.order == "spot" and Sea.by_water(v.area, g.spot) or g == b.driven)
 		"closed":
 			return b.areas[v.area].open
-		"forged":
+		"forged", "split":
 			return b.careful
 		"force":
 			return Trouble.RULES.find(b.trouble.rule) <= v.level
