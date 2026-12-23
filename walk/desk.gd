@@ -654,6 +654,7 @@ func tick(dt: float) -> void:
 	clock.text = "Day %d of %d  %02d:%02d" % [sim.day, Stakes.TERM, int(h), int(h * 60) % 60]
 	var st := sim.stakes
 	money_button.text = "Washington  $%dk" % ceili(st.money)
+	build_button.text = "B  Build and hire  $%dk" % game.sim.works.fund
 	order_line.text = "Washington's order: %s  (%s)" % [st.order.text, st.progress()]
 	warn_line.text = st.warning(sim)
 	dc_text.text = "%s: %s\n$%dk in hand" % [st.order.short, st.progress(), ceili(st.money)]

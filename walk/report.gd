@@ -55,7 +55,10 @@ func open(r: Dictionary) -> void:
 	var scenes: Dictionary = r.get("trouble", {})
 	if scenes.get("scenes", 0) or scenes.get("jailed", 0) or scenes.get("wrong", 0):
 		rows.add_child(_wrap(Trouble.summary(scenes), 15, Color(1.0, 0.72, 0.64) if scenes.much or scenes.little or scenes.wrong else Desk.PAPER))
-	rows.add_child(_line("Money: %s$%dk was left this evening.  This morning's pay from Washington: $%dk." % ["$%dk went into building and hiring.  " % books.built if books.built > 0 else "", books.money, game.sim.stakes.income(game.sim)], 15))
+	rows.add_child(_line("Money: $%dk was left this evening.  This morning's pay from Washington: $%dk." % [books.money, game.sim.stakes.income(game.sim)], 15))
+	var w: Works = game.sim.works
+	if game.sim.stakes.over.is_empty():
+		rows.add_child(_line("Building fund: %s$%dk more this morning, so $%dk to build and hire with." % ["$%dk spent.  " % books.built if books.built > 0 else "", w.fund_a_day(), w.fund], 15))
 	if r.has("papers"):
 		rows.add_child(_wrap(Papers.summary(r.papers), 15))
 	for k: String in Border.AREAS:

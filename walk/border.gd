@@ -30,6 +30,7 @@ const RUN := 2.5
 ## how far an agent notices someone going around the gate: out along the fence, and while busy with something else
 const SIGHT := 14.0
 const BUSY_SIGHT := 8.0
+const SLIP := Vector2(0.25, 0.5)  # what each person who gets past the fence costs with the public and with Washington, on top of the rest
 const HOUR := 30.0 # seconds at normal speed
 const DAY := 24 * HOUR
 const DAWN := 7.0  # when a day's shift starts, and the last one ends
@@ -219,6 +220,7 @@ func _day_over() -> void:
 	_mark()
 	_note("", "Day %d starts." % day, 0)
 	stakes.day_start(self)
+	works.day_start()
 
 
 func tick(dt: float) -> void:
@@ -542,7 +544,8 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				a.groups.erase(g)
 				a.count.slipped += 1
 				stakes.slipped(a.key)
-				_feel(-7, -4)
+				_feel(-0.5, -4)
+				_mood(-SLIP.x, -SLIP.y)
 				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
 				happened.emit(a.key, "slipped", g)
 				_call_press(a, "slipped")

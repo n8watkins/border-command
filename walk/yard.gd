@@ -39,7 +39,7 @@ func works() -> Works:
 
 
 static func place(q: Works.Thing) -> Vector2:
-	return Works.SPOTS[q.spot] if q.spot >= 0 else DESK
+	return q.at if q.spot >= 0 else DESK
 
 
 ## A tower in the area you are in has seen someone: a beep and one line, on the ground too.
@@ -373,10 +373,9 @@ func _seen_by(q: Works.Thing) -> Border.Group:
 	var best: Border.Group
 	if q.item != "tower" or q.level == 0:
 		return best
-	var night: bool = game.sim.dark()
 	for g: Border.Group in game.sim.areas[game.here].groups:
 		var far: float = place(q).distance_to(g.pos)
-		if g.state == "runner" and g.spotted and far < works().reach(q, night and not works().lit(game.here, g.pos)) and (not best or far < place(q).distance_to(best.pos)):
+		if g.state == "runner" and g.spotted and (not best or far < place(q).distance_to(best.pos)) and works().watches(game.sim, game.here, q, g.pos):
 			best = g
 	return best
 
@@ -429,23 +428,24 @@ func _screen(at: Vector2, up: float) -> Vector2:
 func spot_at(p: Vector2) -> int:
 	var best := -1
 	var top := 46.0
-	for i in Works.SPOTS.size():
+	for i in Works.SPOTS[game.here].size():
 		var q := works().on_spot(game.here, i)
 		for up: float in ([0.3] if not q else [0.3, _height(q) * 0.5, _height(q)]):
-			var far := _screen(Works.SPOTS[i], up).distance_to(p)
+			var far := _screen(Works.spot_at(game.here, i), up).distance_to(p)
 			if far < top:
 				top = far
 				best = i
 	return best
 
 
-## A circle on the ground.
-func _ring(at: Vector2, r: float, c: Color, wide := 2.0, dashed := false, fill := 0.0) -> void:
+## A circle on the ground. With `sight` it only goes as far as nothing is in the way of a camera or a lamp.
+func _ring(at: Vector2, r: float, c: Color, wide := 2.0, dashed := false, fill := 0.0, sight := false) -> void:
 	const N := 72
 	var last := Vector2.INF
 	var mid := _screen(at, 0.3)
 	for i in N + 1:
-		var p := _screen(at + Vector2.from_angle(TAU * i / N) * r, 0.3)
+		var way := Vector2.from_angle(TAU * i / N)
+		var p := _screen(at + way * (Sight.reach(game.here, at, at + way, r) if sight else r), 0.3)
 		if last != Vector2.INF and p != Vector2.INF:
 			if fill and mid != Vector2.INF:
 				var f := Color(c, fill)
@@ -493,11 +493,13 @@ func _draw_marks() -> void:
 	if shop.visible:
 		for q: Works.Thing in works().things[k]:
 			if q.spot >= 0 and q.level and q.spot != shop.spot:
-				_ring(place(q), works().reach(q, game.sim.dark()), Color(Desk.TEAL if q.item == "tower" else Desk.AMBER, 0.55), 1.5)
+				_ring(place(q), works().reach(q, game.sim.dark()), Color(Desk.TEAL if q.item == "tower" else Desk.AMBER, 0.55), 1.5, false, 0.0, true)
 		var at := shop.spot if shop.spot >= 0 else hover
 		if at >= 0:
 			_show_range(k, at, shop, used)
-	for i in Works.SPOTS.size():
+	for i in Works.SPOTS[k].size():
+		var at := Works.spot_at(k, i)
+		var closed: bool = Works.SPOTS[k][i].has("later")
 		var q := works().on_spot(k, i)
 		var on: bool = i == shop.spot or i == hover
 		var back := Color(Desk.AMBER, 0.95) if on else Color(Desk.INK, 0.82)
@@ -505,7 +507,7 @@ func _draw_marks() -> void:
 		if q:
 			if not (shop.visible or q.working()):
 				continue
-			var top := _screen(Works.SPOTS[i], _height(q) + 1.6)
+			var top := _screen(at, _height(q) + 1.6)
 			if top != Vector2.INF:
 				var what: String = Works.ITEMS[q.item].name
 				if q.item == "tower" and q.level:
@@ -514,8 +516,8 @@ func _draw_marks() -> void:
 					what += ", %s left" % hours(q.left)
 				_chip(top, "%s  %s" % [Works.LETTERS[i], what], back, ink, used, q.done() if q.working() else -1.0)
 		elif shop.visible:
-			_ring(Works.SPOTS[i], 1.7, Desk.AMBER if on else Desk.PAPER, 3.0 if on else 2.0, false, 0.35 if on else 0.15)
-			var p := _screen(Works.SPOTS[i], 0.6)
+			_ring(at, 1.7, Desk.AMBER if on else Color(Desk.PAPER, 0.5 if closed else 1.0), 3.0 if on else 2.0, closed, 0.35 if on else (0.0 if closed else 0.15))
+			var p := _screen(at, 0.6)
 			if p != Vector2.INF:
 				_chip(p, Works.LETTERS[i], back, ink, used)
 	for q: Works.Thing in works().things[k]:
@@ -531,15 +533,15 @@ func _show_range(k: String, i: int, shop: Shop, used: Array[Rect2]) -> void:
 	var q := works().on_spot(k, i)
 	var item: String = q.item if q else shop.item()
 	var l := Works.level_of(item, maxi(1, q.level) if q else 1)
-	var at: Vector2 = Works.SPOTS[i]
+	var at := Works.spot_at(k, i)
 	var c := Desk.TEAL if item == "tower" else Desk.AMBER
-	_ring(at, l.range, c, 3.0, false, 0.10)
+	_ring(at, l.range, c, 3.0, false, 0.10, true)
 	var say := func(r: float, s: String) -> void:
-		var p := _screen(at + Vector2(r, 0), 0.3)
+		var p := _screen(at + Vector2(Sight.reach(k, at, at + Vector2(1, 0), r), 0), 0.3)
 		if p != Vector2.INF:
 			_chip(p + Vector2(0, 13), s, Color(Desk.INK, 0.82), c, used)
 	if item == "tower" and l.dark < 1.0:
-		_ring(at, l.range * l.dark, c, 2.0, true)
+		_ring(at, l.range * l.dark, c, 2.0, true, 0.0, true)
 		say.call(l.range * l.dark, "%d m at night" % roundi(l.range * l.dark))
 		say.call(l.range, "%d m by day" % l.range)
 	else:

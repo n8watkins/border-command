@@ -24,6 +24,7 @@ func fresh(at := DAY_, seed_ := 5) -> Border:
 	var b := Border.new(seed_)
 	b.clock = at
 	b.stakes.money = 900.0
+	b.works.fund = 900.0
 	for g in b.areas.tx.agents:
 		g.order = "spot"
 		g.spot = Vector2(-22, -8)
@@ -38,6 +39,58 @@ func built(b: Border, item: String, spot: int, level := 1) -> Works.Thing:
 	q.left = 0.0
 	q.level = level
 	return q
+
+
+## Containers and the bluff hide people, and the bluff in the rules is the one in the world.
+func _sight() -> bool:
+	var fl := Border.new(3)
+	fl.works.fund = 900.0
+	fl.clock = DAY_
+	fl.works.buy(fl, "fl", "tower", 2)
+	fl.works.buy(fl, "fl", "tower", 3)
+	var land: Works.Thing = fl.works.things.fl[0]
+	var quay: Works.Thing = fl.works.things.fl[1]
+	for q: Works.Thing in [land, quay]:
+		q.left = 0.0
+		q.level = 2
+	var on_quay := Vector2(20, 60)
+	var on_land := Vector2(-6, 60)
+	check(land.at.distance_to(on_quay) < 38.0 and not fl.works.covers("fl", land, on_quay, false), "a camera on the land side does not see through the containers")
+	check(fl.works.covers("fl", quay, on_quay, false), "the one on the quay sees that place")
+	check(quay.at.distance_to(on_land) < 38.0 and not fl.works.covers("fl", quay, on_land, false), "but not the land side")
+	check(fl.works.covers("fl", quay, Vector2(20, 33), false) and fl.works.covers("fl", land, Vector2(10, 33), false), "nothing hides the way around the gate from them")
+	var ca := Border.new(3)
+	ca.works.fund = 900.0
+	ca.works.buy(ca, "ca", "tower", 2)
+	var bluff: Works.Thing = ca.works.things.ca[0]
+	bluff.left = 0.0
+	bluff.level = 2
+	var beach := Vector2(-44, 46)
+	check(bluff.at.distance_to(beach) < 38.0 and Sight.height("ca", beach) < -7.0 and not ca.works.covers("ca", bluff, beach, false), "a camera on the bluff does not see the beach under its edge")
+	check(ca.works.covers("ca", bluff, Vector2(5, 33), false) and ca.works.covers("ca", bluff, Vector2(-40, 10), false), "it does see the top of the bluff")
+	check(Sight.reach("ca", Works.spot_at("ca", 3), Vector2(-40, 125), 38.0) == 38.0, "a camera on the beach sees along the sand")
+	check(Sight.reach("ca", Works.spot_at("ca", 3), Vector2(20, 118), 38.0) < 38.0, "but not up over the edge")
+	check(Sight.sees("tx", Vector2.ZERO, Vector2(20, 60), 70.0), "in El Paso nothing is in the way")
+	# the table of heights against the real ground
+	var w := World.new()
+	w.build("ca")
+	var off := 0.0
+	var n := 0
+	for u in range(-110, 40, 10):
+		for v in range(-88, 160, 8):
+			off += absf(w.at(u, v).y - Sight.height("ca", Vector2(u, v)))
+			n += 1
+	check(off / n < 0.5, "the heights in sight.gd are those of the ground (%.2f m off on average)" % (off / n))
+	for k: String in ["ca", "fl"]:
+		var o := w
+		if k == "fl":
+			o = World.new()
+			o.build("fl")
+		for i in Works.SPOTS[k].size():
+			var p := o.at(Works.spot_at(k, i).x, Works.spot_at(k, i).y)
+			check(o.slope(Vector2(p.x, p.z)).length() < 0.3 and p.y > o.water + 1.0, "%s %s is dry and flat enough to build on" % [Border.NAMES[k], Works.LETTERS[i]])
+		o.free()
+	return true
 
 
 ## Someone standing here who is on the way around the gate.
@@ -65,6 +118,7 @@ func seen(what: Array, at: Vector2, hour: float) -> bool:
 func _init() -> void:
 	check(_buying(), "buying ran to its end")
 	check(_towers(), "towers ran to its end")
+	check(_sight(), "sight ran to its end")
 	check(_lane(), "lane ran to its end")
 	check(_people(), "people ran to its end")
 	check(_days(), "days ran to its end")
@@ -75,39 +129,54 @@ func _init() -> void:
 func _buying() -> bool:
 	var b := fresh()
 	var w := b.works
-	b.stakes.money = 59.0
-	check(not w.buy(b, "tx", "tower", 3) and b.stakes.money == 59.0 and w.things.tx.is_empty(), "nothing is built without the money")
+	w.fund = 59.0
+	check(not w.buy(b, "tx", "tower", 3) and w.fund == 59.0 and w.things.tx.is_empty(), "nothing is built without the money, however much daily money there is")
 	check("$1k short" in w.why_not(b, "tx", "tower", 3), "and it says how much is missing (%s)" % w.why_not(b, "tx", "tower", 3))
-	b.stakes.money = 200.0
-	check(w.buy(b, "tx", "tower", 3) and b.stakes.money == 140.0, "a tower costs $60k")
+	w.fund = 200.0
+	b.stakes.money = 0.0
+	check(w.buy(b, "tx", "tower", 3) and w.fund == 140.0 and b.stakes.money == 0.0, "a tower costs $60k, from the building fund alone")
+	b.stakes.money = 900.0
 	var q := w.on_spot("tx", 3)
 	check(q.working() and q.level == 0 and w.has("tx", "tower") == 0, "first there is a building site")
-	check(not w.buy(b, "tx", "mast", 3) and b.stakes.money == 140.0, "a spot holds one thing")
+	check(not w.buy(b, "tx", "mast", 3) and w.fund == 140.0, "a spot holds one thing")
 	check(w.on_spot("ca", 3) == null, "California has its own spots")
 	check(not w.better(b, "tx", q), "it cannot be upgraded while it is being built")
 	run(b, 4.0 * Border.HOUR + 1.0)
 	check(q.level == 1 and not q.working(), "four hours later it stands")
 	# upgrades
-	b.stakes.money = 39.0
-	check(not w.better(b, "tx", q) and b.stakes.money == 39.0, "nor is an upgrade built without the money")
-	b.stakes.money = 200.0
-	check(w.better(b, "tx", q) and b.stakes.money == 160.0 and q.level == 1, "an upgrade is paid for, and the old camera works meanwhile")
+	w.fund = 39.0
+	check(not w.better(b, "tx", q) and w.fund == 39.0, "nor is an upgrade built without the money")
+	w.fund = 200.0
+	check(w.better(b, "tx", q) and w.fund == 160.0 and q.level == 1, "an upgrade is paid for, and the old camera works meanwhile")
 	run(b, 2.0 * Border.HOUR + 1.0)
 	check(q.level == 2, "then the next level is there")
 	q.level = 3
-	b.stakes.money = 500.0
-	check(not w.better(b, "tx", q) and b.stakes.money == 500.0, "level 3 is the last")
+	w.fund = 500.0
+	check(not w.better(b, "tx", q) and w.fund == 500.0, "level 3 is the last")
 	# taking down
-	b.stakes.money = 0.0
+	w.fund = 0.0
 	w.remove(b, "tx", q)
-	check(b.stakes.money == 50.0 and w.on_spot("tx", 3) == null, "taking it down gives half of the price back and frees the spot")
+	check(w.fund == 50.0 and w.on_spot("tx", 3) == null, "taking it down puts half of the price back into the fund and frees the spot")
 	w.remove(b, "tx", q)
-	check(b.stakes.money == 50.0, "but only once")
+	check(w.fund == 50.0, "but only once")
 	check(w.buy(b, "tx", "mast", 3), "and something else can stand there")
 	# the one place prices come from
 	w.rate = 1.5
-	b.stakes.money = 100.0
-	check(w.price("tower") == 90 and w.buy(b, "tx", "tower", 1) and b.stakes.money == 10.0, "prices can change with the times")
+	w.fund = 100.0
+	check(w.price("tower") == 90 and w.buy(b, "tx", "tower", 1) and w.fund == 10.0, "prices can change with the times")
+	# extra money for the fund
+	var had := b.stakes.money
+	w.fund_add(b, 30, "careful work with papers")
+	check(w.fund == 40.0 and b.stakes.money == had and "careful work with papers" in b.log[0].text, "extra money goes into the fund, and the log says why (%s)" % b.log[0].text)
+	w.fund_add(b, -10, "nothing")
+	check(w.fund == 40.0, "and is never taken out that way")
+	# places nobody comes to yet
+	w.rate = 1.0
+	w.fund = 500.0
+	check(not w.buy(b, "ca", "tower", 3) and w.fund == 500.0 and w.why_not(b, "ca", "tower", 3) != "", "nothing can be bought where nobody comes yet (%s)" % w.why_not(b, "ca", "tower", 3))
+	for k: String in Border.AREAS:
+		var n: int = Works.SPOTS[k].size()
+		check(n >= 4 and n <= 6, "%s has %d spots" % [Border.NAMES[k], n])
 	# what unlocks what
 	check(w.missing("fl", {"tower": 2}) != "" and w.missing("fl", {}) == "", "something can need something else first (%s)" % w.missing("fl", {"tower": 2}))
 	var t := Works.Thing.new()
@@ -164,11 +233,10 @@ func _towers() -> bool:
 			var b := Border.new(s)
 			if i:
 				for k: String in Border.AREAS:
-					b.stakes.money = 900.0
-					b.works.buy(b, k, "tower", 3)
+					b.works.fund = 900.0
+					b.works.buy(b, k, "tower", {"tx": 3, "ca": 1, "fl": 2}[k])
 					b.works.things[k][0].left = 0.0
 					b.works.things[k][0].level = 3
-			b.stakes.money = 200.0
 			run(b, Border.DAY)
 			for k: String in Border.AREAS:
 				slips[i] += b.areas[k].count.slipped
@@ -183,6 +251,7 @@ func _lane() -> bool:
 		for s in [1, 2, 3]:
 			var b := Border.new(s)
 			b.stakes.money = 900.0
+			b.works.fund = 900.0
 			b.set_careful(true)
 			if with:
 				built(b, "lane", -1)
@@ -211,8 +280,9 @@ func _people() -> bool:
 	var w := b.works
 	var s := b.stakes
 	s.money = 300.0
+	w.fund = 100.0
 	var cost := s.daily_cost()
-	check(w.buy(b, "tx", "agent") and s.money == 280.0, "hiring costs $20k")
+	check(w.buy(b, "tx", "agent") and w.fund == 80.0 and s.money == 300.0, "hiring costs $20k from the fund")
 	check(b.areas.tx.agents.size() == 4 and s.daily_cost() == cost, "they are on the way, and not paid yet")
 	run(b, Border.HOUR + 1.0)
 	var g: Border.Agent = w.hired(b, "tx")[0]
@@ -220,7 +290,7 @@ func _people() -> bool:
 	check(s.daily_cost() == cost + 8 and w.upkeep() == 8, "and costs $8k a day")
 	var had := s.money
 	run(b, 72)
-	check(absf(had - s.money - (cost + 8) * 0.1) < 1.0, "which really is spent")
+	check(absf(had - s.money - (cost + 8) * 0.1) < 1.0 and w.fund == 80.0, "which comes out of the daily money, not the fund")
 	b.order("tx", g, "fence")
 	run(b, 30)
 	check(g.task in ["patrol", "chase"], "they take orders (%s)" % g.task)
@@ -238,10 +308,10 @@ func _people() -> bool:
 	check(w.let_go(b, "tx", g) and s.daily_cost() == cost and b.areas.tx.agents.size() == 4, "letting them go ends the pay")
 	run(b, 120)
 	check(w.going.tx.is_empty(), "and they walk away")
-	for i in 3:
-		s.money = 100.0
-		w.buy(b, "tx", "agent")
+	w.fund = 900.0
 	s.money = 100.0
+	for i in 3:
+		w.buy(b, "tx", "agent")
 	check(not w.buy(b, "tx", "agent"), "an area has room for three more")
 	run(b, Border.HOUR + 1.0)
 	var ids: Array = b.areas.tx.agents.map(func(q: Border.Agent) -> int: return q.id)
@@ -252,29 +322,39 @@ func _people() -> bool:
 	# never paid for people
 	b = fresh()
 	var r := runner(b, Vector2(3, 33))
-	had = b.stakes.money
+	had = b.stakes.money + b.works.fund
 	b.catch_(b.areas.tx, r, b.areas.tx.agents[0])
-	check(r.state == "caught" and b.stakes.money == had, "stopping someone pays nothing")
+	check(r.state == "caught" and b.stakes.money + b.works.fund == had, "stopping someone pays nothing")
 	r.state = "line"
 	b.decide("tx", r, "back")
-	check(b.stakes.money == had, "and neither does turning them back")
+	check(b.stakes.money + b.works.fund == had, "and neither does turning them back")
+	# getting past the fence costs trust
+	r = runner(b, Vector2(-20, 33))
+	r.path = [] as Array[Vector2]
+	var trust := [b.public, b.washington]
+	b.tick(0.1)
+	check(trust[0] - b.public >= 0.25 and trust[1] - b.washington >= 0.5, "someone who gets past costs %.2f with the public and %.2f with Washington" % [trust[0] - b.public, trust[1] - b.washington])
 	return true
 
 
 func _days() -> bool:
+	check(Border.new(8).works.fund == 60.0, "the building fund starts with $60k")
 	var b := Border.new(8)
 	b.stakes.money = 900.0
+	b.works.fund = 900.0
 	built(b, "tower", 3, 2)
 	built(b, "lane", -1)
 	b.works.buy(b, "tx", "agent")
 	b.works.buy(b, "tx", "tower", 1)
 	b.clock = Border.DAY - 3.0 * Border.HOUR
 	var said := b.works.tomorrow(b)
+	var fund := b.works.fund
 	run(b, 3.0 * Border.HOUR + 1.0)
 	var bonus: int = b.report.books.bonus if b.report.books.kept else 0
 	check(b.day == 2 and b.works.has("tx", "tower") == 2 and b.works.lanes("tx") == 3 and b.works.hired(b, "tx").size() == 1, "what you bought is still there the next day")
 	check(b.works.things.tx[2].working() and b.works.things.tx[2].done() > 0.5, "and the work goes on overnight")
-	check(absf(b.stakes.money - bonus - said) < 14.0, "the panel said what would be in hand in the morning ($%dk, and it is $%dk without the bonus)" % [said, b.stakes.money - bonus])
+	check(b.works.fund == fund + 60.0, "the fund gets $60k every morning and keeps what was left")
+	check(absf(b.stakes.money - bonus - said) < 14.0, "tomorrow() says what daily money there is in the morning ($%dk, and it is $%dk without the bonus)" % [said, b.stakes.money - bonus])
 	check(b.report.books.built == 60 + 40 + 0 + 50 + 20 + 60 - 40, "the evening report says what went into building ($%dk)" % b.report.books.built)
 	var again := Border.new(8)
 	check(Border.AREAS.all(func(k: String) -> bool: return again.works.things[k].is_empty() and again.areas[k].agents.size() == 4 and again.works.lanes(k) == 2) and again.works.upkeep() == 0, "a new career starts with nothing built")

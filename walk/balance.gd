@@ -3,13 +3,14 @@ extends SceneTree
 ## godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed> [days]
 ## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening.
 ## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
-## builder and spender are balanced and buy things: builder only what still leaves enough for the day, spender whatever there is money for.
+## builder and spender are balanced and buy things: builder a sensible mix, cameras only its towers, spender everyone there is to hire and then whatever the fund pays for.
 ## careless is nothing with a builder's purchases, to see that money does not save someone who does not look after the border.
 ## papers and hunch are balanced too, and look through papers at the Texas gate in person: asking about what is odd, or detaining for it at once.
 
-const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch", "builder", "spender", "careless"]
-## What builder buys, in this order, as the money allows: [item, spot, level].
-const PLAN := [["tower", 3, 1], ["tower", 3, 2], ["tower", 3, 3], ["tower", 1, 1], ["agent", -1, 1]]
+const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch", "builder", "cameras", "spender", "careless"]
+## What builder buys, in this order, as the fund allows: [item, side, level]. Each step is for all three areas.
+const PLAN := [["tower", "long", 1], ["agent", "", 1], ["tower", "long", 2], ["mast", "short", 1], ["tower", "long", 3]]
+const SIDES := {"tx": {"long": 3, "short": 1}, "ca": {"long": 1, "short": 0}, "fl": {"long": 2, "short": 0}}  # spots on the two ways around the gate
 
 
 func _init() -> void:
@@ -21,9 +22,11 @@ func _init() -> void:
 		var h: Array = b.stakes.history
 		var kept := h.filter(func(q: Dictionary) -> bool: return q.kept).size()
 		var t := []
+		var slipped := 0
 		for k in Border.AREAS:
 			t.append(roundi(b.stakes.pressure(k)))
-		print("RESULT %s seed=%d days=%d good=%s public=%d washington=%d towns=%s orders=%d/%d money=%d end='%s'" % [a[0], s, b.day, b.stakes.over.get("good", "?"), b.public, b.washington, t, kept, h.size(), b.stakes.money, b.stakes.over.get("title", "not over")])
+			slipped += b.areas[k].count.slipped
+		print("RESULT %s seed=%d days=%d good=%s public=%d washington=%d towns=%s slipped=%d orders=%d/%d money=%d fund=%d end='%s'" % [a[0], s, b.day, b.stakes.over.get("good", "?"), b.public, b.washington, t, slipped, kept, h.size(), b.stakes.money, b.works.fund, b.stakes.over.get("title", "not over")])
 	quit()
 
 
@@ -58,6 +61,9 @@ static func act(b: Border, style: String) -> void:
 		_build(b)
 		if style == "careless":
 			return
+		style = "balanced"
+	if style == "cameras":
+		_build(b, PLAN.filter(func(q: Array) -> bool: return q[0] == "tower"))
 		style = "balanced"
 	if style == "spender":
 		_spend(b)
@@ -188,27 +194,23 @@ static func _balanced(b: Border) -> void:
 				break
 
 
-## Buys the next thing on the plan once there is money for it and for the rest of the day.
-static func _build(b: Border) -> void:
+## Buys the next thing on the plan once the building fund has the money.
+static func _build(b: Border, plan := PLAN) -> void:
 	var w := b.works
-	var left: float = 1.0 - fmod(b.clock, Border.DAY) / Border.DAY
-	# the towns come first: enough for full support everywhere and for a mayor or a hospital who calls, today and tomorrow
-	var keep: float = Stakes.PAY_COST[1] + Stakes.CARE_COST[1] + 3 * Stakes.TOWN_COST[2] + w.upkeep() + 45.0
-	for q: Array in PLAN:
+	for q: Array in plan:
 		for k: String in ["tx", "ca", "fl"]:
-			var there := w.on_spot(k, q[1])
-			if q[0] == "agent" and w.count(k, "agent") or q[0] == "lane" and w.count(k, "lane") or there and there.level + int(there.working()) >= q[2]:
+			var spot: int = SIDES[k][q[1]] if q[1] else -1
+			var there := w.on_spot(k, spot)
+			if q[0] == "agent" and w.count(k, "agent") or there and there.level + int(there.working()) >= q[2]:
 				continue
-			var more := w.a_day(q[0], q[2])
-			var cost := w.price(q[0], q[2])
-			if b.stakes.money - cost < (keep + more) * left or w.tomorrow(b, cost, more) < keep + more:
+			if q[0] == "agent" and b.stakes.daily_cost() + w.a_day("agent") > b.stakes.income(b):
+				continue  # nobody is hired who cannot be paid
+			if w.fund < w.price(q[0], q[2]):
 				return  # saves up for it
-			if more and keep + more > b.stakes.income(b) + 10:
-				continue  # nobody is hired who cannot be paid tomorrow
 			if q[2] > 1:
 				w.better(b, k, there)
 			else:
-				w.buy(b, k, q[0], q[1])
+				w.buy(b, k, q[0], spot)
 			return
 
 
@@ -217,7 +219,7 @@ static func _spend(b: Border) -> void:
 	var w := b.works
 	for k: String in Border.AREAS:
 		for item: String in ["agent", "tower", "lane", "mast"]:
-			for spot in (range(Works.SPOTS.size()) if Works.ITEMS[item].at == "spot" else [-1]):
+			for spot in (range(Works.SPOTS[k].size()) if Works.ITEMS[item].at == "spot" else [-1]):
 				w.buy(b, k, item, spot)
 		for q: Works.Thing in w.things[k]:
 			w.better(b, k, q)

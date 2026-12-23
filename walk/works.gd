@@ -1,7 +1,9 @@
 class_name Works
 extends RefCounted
 ## What your money builds: towers and lights on fixed spots, another gate lane, and people you hire.
-## Everything there is to buy is one row in ITEMS. No drawing here; see yard.gd (in the world) and shop.gd (the panel).
+## Everything there is to buy is one row in ITEMS, and every place to build on one row in SPOTS.
+## Building, upgrades and the hiring fee are paid from the building fund, which buys nothing else. What people you hired cost
+## each day comes from the daily money in stakes.gd. No drawing here; see yard.gd (in the world) and shop.gd (the panel).
 ## Nothing in here shoots or hurts anyone, and nothing in here ever pays you for an arrest or for someone turned back.
 
 ## "at": where it goes: spot (one of SPOTS, one thing on each), gate, or crew. "most": how many an area can have.
@@ -30,9 +32,35 @@ const ITEMS := {
 			"does": "Works like your others. Give them orders or step into their boots."},
 	]},
 }
-## Where towers and masts can stand, as (u, v). People go around the gate at about 24 to 42 m on one side and 12 to 21 m on the other.
-const SPOTS := [Vector2(-5.0, -33.0), Vector2(-5.0, -16.0), Vector2(-5.0, 17.0), Vector2(-5.0, 33.0), Vector2(-5.0, 51.0), Vector2(-17.0, 33.0)]
+## Where towers and masts can stand in each area: "at" is (u, v), "say" what the place is good for.
+## In El Paso most people who go around the gate do it 24 to 42 m on one side of it, the others 12 to 21 m on the other.
+## "later" is why nothing can be built there yet; take it out once people come that way.
+const SPOTS := {
+	"tx": [
+		{"at": Vector2(-5.0, -33.0), "say": "Far out on the short way around the gate."},
+		{"at": Vector2(-5.0, -16.0), "say": "Right on the short way around the gate."},
+		{"at": Vector2(-5.0, 17.0), "say": "Close to the gate, with a view of its line."},
+		{"at": Vector2(-5.0, 33.0), "say": "In the middle of the long way around, which most people take."},
+		{"at": Vector2(-5.0, 51.0), "say": "Beyond the long way around the gate."},
+		{"at": Vector2(-17.0, 33.0), "say": "Behind the road, for people who are already past the fence."},
+	],
+	"ca": [
+		{"at": Vector2(-5.0, -16.0), "say": "On the short way around the gate."},
+		{"at": Vector2(-5.0, 33.0), "say": "By the road down, on the long way around the gate."},
+		{"at": Vector2(-15.0, 24.0), "say": "On top of the bluff. Sees far, but not under its edge."},
+		{"at": Vector2(-14.0, 120.0), "say": "On the beach. Sees the sand and nothing up on the bluff.", "later": "Nobody lands on the beach yet"},
+		{"at": Vector2(-95.0, -44.0), "say": "At the far way up from the beach.", "later": "Nobody comes up this way yet"},
+	],
+	"fl": [
+		{"at": Vector2(-5.0, -16.0), "say": "On the short way around the gate."},
+		{"at": Vector2(-5.0, 17.0), "say": "Close to the gate, on the land side."},
+		{"at": Vector2(-5.0, 33.0), "say": "Land side of the long way around. The containers hide the quay."},
+		{"at": Vector2(24.0, 50.0), "say": "On the quay by the crane. The containers hide the land side."},
+		{"at": Vector2(31.5, 38.0), "say": "At the dock, where you see people first."},
+	],
+}
 const LETTERS := "ABCDEF"
+const FUND := 60  # thousands of dollars in the building fund at the start, and again every morning
 const BACK := 0.5  # what you get back of the price when you take something down
 const LIT := 34.0  # how far an agent sees someone standing in the light of a mast
 const UNPAID := 3.0 * Border.HOUR  # how long people you hired stay without pay
@@ -42,7 +70,8 @@ const NAMES := [["Ibarra", true], ["Novak", false], ["Whitfield", true], ["Okafo
 
 class Thing:
 	var item := ""
-	var spot := -1  # in SPOTS, or -1
+	var spot := -1  # in SPOTS of its area, or -1
+	var at := Vector2.ZERO  # where that is
 	var level := 0  # what stands there now; 0 while the first level is being built
 	var left := 0.0  # seconds until the next level is ready
 	var whole := 1.0  # out of this many
@@ -55,6 +84,7 @@ class Thing:
 		return 1.0 - left / whole
 
 
+var fund := float(FUND)  # thousands of dollars, for building, upgrades and hiring only
 var rate := 1.0  # what the times make of prices; a president can change it
 var things := {}  # area -> Array of Thing
 var coming := {}  # area -> [{"name", "woman", "left"}] hired and on the way
@@ -101,13 +131,37 @@ func upkeep() -> int:
 	return n
 
 
-## What you will have in hand tomorrow morning if nothing else changes, after spending `less` now and `more_a_day` from now on.
-func tomorrow(b: Border, less := 0, more_a_day := 0) -> int:
+## The daily money in hand tomorrow morning if nothing else changes, after spending `more_a_day` from now on.
+func tomorrow(b: Border, more_a_day := 0) -> int:
 	var left := 1.0 - fmod(b.clock, Border.DAY) / Border.DAY
-	return ceili(maxf(0.0, b.stakes.money - less - (b.stakes.daily_cost() + more_a_day) * left)) + b.stakes.income(b)
+	return ceili(maxf(0.0, b.stakes.money - (b.stakes.daily_cost() + more_a_day) * left)) + b.stakes.income(b)
+
+
+# ---------------------------------------------------------------- the building fund
+## What comes into the fund every morning, whatever happened the day before.
+func fund_a_day() -> int:
+	return FUND
+
+
+## Puts extra money into the building fund and says why, as in fund_add(b, 30, "careful work with papers").
+## Never call it for an arrest, for someone stopped at the fence or for someone turned back.
+func fund_add(b: Border, amount: int, why: String, area := "") -> void:
+	if amount <= 0:
+		return
+	fund += amount
+	b.stakes.count("fund", amount)
+	b._note(area, "$%dk more for the building fund: %s." % [amount, why], 1)
+
+
+func day_start() -> void:
+	fund += fund_a_day()
 
 
 # ---------------------------------------------------------------- what is there
+static func spot_at(k: String, spot: int) -> Vector2:
+	return SPOTS[k][spot].at
+
+
 func on_spot(k: String, spot: int) -> Thing:
 	for q: Thing in things[k]:
 		if q.spot == spot and spot >= 0:
@@ -148,8 +202,8 @@ func missing(k: String, needs: Dictionary) -> String:
 
 
 # ---------------------------------------------------------------- buying
-func _short(b: Border, cost: int) -> String:
-	return "Not enough money: $%dk short" % ceili(cost - b.stakes.money) if b.stakes.money < cost else ""
+func _short(cost: int) -> String:
+	return "The fund is $%dk short" % ceili(cost - fund) if fund < cost else ""
 
 
 ## Why something cannot be bought right now. Empty when it can. Leave out the spot to ask about the item itself.
@@ -160,14 +214,16 @@ func why_not(b: Border, k: String, item: String, spot := -1) -> String:
 	if count(k, item) >= it.most:
 		return "You have the most this area can use" if it.most > 1 else "You already have it here"
 	if it.at == "spot":
-		if spot >= SPOTS.size():
+		if spot >= SPOTS[k].size():
 			return "Nothing can stand there"
+		if spot >= 0 and SPOTS[k][spot].has("later"):
+			return SPOTS[k][spot].later
 		if spot >= 0 and on_spot(k, spot):
 			return "Something stands there already"
-		if range(SPOTS.size()).all(func(i: int) -> bool: return on_spot(k, i) != null):
+		if range(SPOTS[k].size()).all(func(i: int) -> bool: return on_spot(k, i) != null or SPOTS[k][i].has("later")):
 			return "Every spot is taken"
 	var first := missing(k, it.levels[0].get("needs", {}))
-	return first if first else _short(b, price(item))
+	return first if first else _short(price(item))
 
 
 func buy(b: Border, k: String, item: String, spot := -1) -> bool:
@@ -184,6 +240,7 @@ func buy(b: Border, k: String, item: String, spot := -1) -> bool:
 	var q := Thing.new()
 	q.item = item
 	q.spot = spot
+	q.at = spot_at(k, spot) if spot >= 0 else Vector2.ZERO
 	q.paid = cost
 	_start(q, 1)
 	things[k].append(q)
@@ -198,7 +255,7 @@ func why_not_better(b: Border, k: String, q: Thing) -> String:
 	if q.level >= most_levels(q.item):
 		return "This is the best there is"
 	var first := missing(k, level_of(q.item, q.level + 1).get("needs", {}))
-	return first if first else _short(b, price(q.item, q.level + 1))
+	return first if first else _short(price(q.item, q.level + 1))
 
 
 ## Pays for the next level. What stands there keeps working while the crew is on it.
@@ -217,14 +274,14 @@ func worth(q: Thing) -> int:
 	return roundi(q.paid * BACK)
 
 
-## Takes something down again, for half of what it cost.
+## Takes something down again. Half of what it cost goes back into the fund.
 func remove(b: Border, k: String, q: Thing) -> void:
 	if not q in things[k] or q.spot < 0:
 		return
 	things[k].erase(q)
-	b.stakes.money += worth(q)
+	fund += worth(q)
 	b.stakes.count("built", -worth(q))
-	b._note(k, "%s at spot %s taken down. $%dk back." % [ITEMS[q.item].name, LETTERS[q.spot], worth(q)], 0)
+	b._note(k, "%s at spot %s taken down. $%dk back into the fund." % [ITEMS[q.item].name, LETTERS[q.spot], worth(q)], 0)
 
 
 func _start(q: Thing, level: int) -> void:
@@ -233,7 +290,7 @@ func _start(q: Thing, level: int) -> void:
 
 
 func _pay(b: Border, cost: int) -> void:
-	b.stakes.money -= cost
+	fund -= cost
 	b.stakes.count("built", cost)
 
 
@@ -277,7 +334,7 @@ func _arrive(b: Border, k: String, who: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- what it sees
-## How far a tower sees right now, or how far a mast throws its light.
+## How far a tower sees right now, or how far a mast throws its light, when nothing is in the way.
 func reach(q: Thing, night: bool) -> float:
 	if q.level == 0:
 		return 0.0
@@ -285,16 +342,25 @@ func reach(q: Thing, night: bool) -> float:
 	return l.get("range", 0.0) * (l.get("dark", 1.0) if night else 1.0)
 
 
+## Does it reach this place, or is that too far off, behind containers or under the edge of the bluff?
+func covers(k: String, q: Thing, at: Vector2, night: bool) -> bool:
+	return q.level > 0 and Sight.sees(k, q.at, at, reach(q, night))
+
+
 ## Is this place in the light of a mast? Only counts at night.
 func lit(k: String, at: Vector2) -> bool:
-	return things[k].any(func(q: Thing) -> bool: return q.item == "mast" and q.level > 0 and SPOTS[q.spot].distance_to(at) < reach(q, true))
+	return things[k].any(func(q: Thing) -> bool: return q.item == "mast" and covers(k, q, at, true))
 
 
-## The tower that sees this place, if any. In the light of a mast a camera needs no night vision.
+## Does this tower see this place right now? In the light of a mast a camera needs no night vision.
+func watches(b: Border, k: String, q: Thing, at: Vector2) -> bool:
+	return q.item == "tower" and covers(k, q, at, b.dark() and not lit(k, at))
+
+
+## The tower that sees this place, if any.
 func tower_on(b: Border, k: String, at: Vector2) -> Thing:
-	var night := b.dark()
 	for q: Thing in things[k]:
-		if q.item == "tower" and q.level > 0 and SPOTS[q.spot].distance_to(at) < reach(q, night and not lit(k, at)):
+		if watches(b, k, q, at):
 			return q
 	return null
 

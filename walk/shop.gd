@@ -21,6 +21,7 @@ var rows: Array[Dictionary] = []  # {"box", "name", "price", "does", "note", "bu
 var crew_title: Label
 var small: Array[Dictionary] = []  # {"box", "text", "button", "do"}
 var back: Button
+var _came := []  # where you were looking when it opened, and from how high
 
 
 func build(d: Desk) -> void:
@@ -57,7 +58,7 @@ func build(d: Desk) -> void:
 	sums.add_theme_constant_override("h_separation", 12)
 	sums.add_theme_constant_override("v_separation", 1)
 	v.add_child(sums)
-	for s: String in ["In hand now", "Washington pays every morning", "You spend every day", "Left over every day", "In hand tomorrow morning, about"]:
+	for s: String in ["Building fund, for this panel only", "Comes in every morning", "Daily money, for pay, shelter and towns", "", "Left of it every day"]:
 		var l := desk.hud.label(14, DIM)
 		l.text = s
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -147,12 +148,17 @@ func toggle() -> void:
 		game.scenes.cells.open = false
 		game.scenes.box.visible = false
 		# far enough up to see every spot, to the left of this panel
+		_came = [game.focus, game.height_to]
 		game.height_to = maxf(game.height_to, OVERVIEW)
-		game.focus = Vector2(-7.0, 9.0) + Vector2(cos(game.turn_), sin(game.turn_)) * 30.0
+		game.focus =Vector2(-7.0, 9.0) + Vector2(cos(game.turn_), sin(game.turn_)) * 30.0
 		refresh()
 
 
 func shut() -> void:
+	if visible and _came and game.mode == "area" and not game.zooming:  # back to what you were looking at
+		game.focus = _came[0]
+		game.height_to = _came[1]
+	_came = []
 	visible = false
 	spot = -1
 	want = ""
@@ -202,11 +208,11 @@ func _after(no: String, cost: int, more := 0) -> Array:
 	if no:
 		return [no, Desk.RED]
 	var b: Border = game.sim
-	var left := 1.0 - fmod(b.clock, Border.DAY) / Border.DAY
-	if b.stakes.money - cost < (b.stakes.daily_cost() + more) * left:
-		return ["Careful: gone before morning", Desk.AMBER]
-	var s := "Tomorrow: %s instead of %s" % [cash(works().tomorrow(b, cost, more)), cash(works().tomorrow(b))]
-	return [s, DIM]
+	if more:
+		var over := b.stakes.income(b) - b.stakes.daily_cost()
+		return ["%s every day from your daily money: %s a day left, not %s" % [cash(more), cash(over - more, true), cash(over, true)], Desk.RED]
+	var next := works().fund_a_day() + floori(works().fund)
+	return ["Fund tomorrow: %s instead of %s" % [cash(next - cost), cash(next)], DIM]
 
 
 func refresh() -> void:
@@ -221,11 +227,12 @@ func refresh() -> void:
 	back.visible = spot >= 0 or want != ""
 	var over := s.income(b) - s.daily_cost()
 	var hired: int = w.upkeep()
-	var say := [cash(ceili(s.money)), cash(s.income(b), true), cash(-s.daily_cost()), cash(over, true), cash(w.tomorrow(b))]
+	var say := [cash(floori(w.fund)), cash(w.fund_a_day(), true), cash(ceili(s.money)), "%s  %s" % [cash(s.income(b), true), cash(-s.daily_cost())], cash(over, true)]
 	for i in say.size():
 		sum_values[i].text = say[i]
-	(sums.get_child(4) as Label).text = "You spend every day" + (", %s of it on people you hired" % cash(hired) if hired else "")
-	sum_values[3].add_theme_color_override("font_color", Desk.RED if over < 0 else Desk.TEAL)
+	(sums.get_child(6) as Label).text = "In and out every day" + (", %s for hires" % cash(hired) if hired else "")
+	sum_values[0].add_theme_color_override("font_color", Desk.AMBER)
+	sum_values[4].add_theme_color_override("font_color", Desk.RED if over < 0 else Desk.TEAL)
 	var list := []  # [name, price, does, [note, color], button, allowed, what it does]
 	hint.text = ""
 	if built:
@@ -234,7 +241,7 @@ func refresh() -> void:
 		for it: String in ([want] if want else ["tower", "mast"]):
 			var no := w.why_not(b, k, it, spot)
 			list.append(_offer(it, no, "Build here", func() -> void: _buy(k, it)))
-		hint.text = "The circle shows how far a %s here reaches." % Works.ITEMS[item()].name.to_lower()
+		hint.text = Works.SPOTS[k][spot].say
 	else:
 		if want:
 			hint.text = "Click a marked spot on the ground for the %s." % Works.ITEMS[want].name.to_lower()
@@ -297,7 +304,7 @@ func _built(k: String, q: Works.Thing) -> Array:
 		var cost := w.price(q.item, q.level + 1)
 		var no := w.why_not_better(b, k, q)
 		out.append(["Next: " + l.name.to_lower(), cash(cost), l.does, _after(no, cost), "Upgrade", no == "", func() -> void: w.better(b, k, q), false])
-	out.append(["Take it down", cash(w.worth(q), true), "You get half of what you paid back, and the spot is free again.", ["", DIM], "Take down", true, func() -> void: w.remove(b, k, q), false])
+	out.append(["Take it down", cash(w.worth(q), true), "Half of what you paid goes back into the fund, and the spot is free again.", ["", DIM], "Take down", true, func() -> void: w.remove(b, k, q), false])
 	return out
 
 
@@ -332,7 +339,7 @@ func stage(what: String) -> void:
 	var b: Border = game.sim
 	var k: String = game.here
 	var q := what.split(":")
-	var had := b.stakes.money
+	var had := works().fund
 	works().things[k].clear()  # each picture sets the area up afresh
 	shut()
 	for one in q[1].split("+"):
@@ -341,7 +348,7 @@ func stage(what: String) -> void:
 		var level := int(one.right(1))
 		var letter := one.substr(one.length() - 2, 1)
 		var it := one.left(one.length() - 2)
-		b.stakes.money = 999.0
+		works().fund = 999.0
 		works().buy(b, k, "tower" if it == "site" else it, Works.LETTERS.find(letter) if letter != "X" else -1)
 		if it == "agent":
 			works().coming[k][-1].left = 0.0
@@ -349,7 +356,7 @@ func stage(what: String) -> void:
 			var t: Works.Thing = works().things[k][-1]
 			t.level = maxi(0, level - 1) if it == "site" else level
 			t.left = t.whole * 0.4 if it == "site" else 0.0
-	b.stakes.money = had
+	works().fund = had
 	b.tick(0.1)
 	if q.size() > 2 and q[2] == "spotted":
 		for i in 2:  # one in the picture and one far along the fence
@@ -364,7 +371,7 @@ func stage(what: String) -> void:
 		elif q[2] == "want":
 			want = "tower"
 		elif q[2] == "poor":
-			b.stakes.money = 22.0
+			works().fund = 12.0
 		refresh()
 
 
@@ -373,24 +380,23 @@ func selftest(check: Callable, run: Callable) -> void:
 	await game.enter("tx")
 	run.call(40)
 	var b: Border = game.sim
-	b.stakes.money = 400.0
+	works().fund = 400.0
+	var daily := b.stakes.money
 	game._key(KEY_B, true)
 	run.call(5)
 	check.call(visible and rows[0].name.text == "Camera tower" and "$60k" in rows[0].price.text, "B opens the build panel with prices")
 	rows[0].button.pressed.emit()
 	check.call(want == "tower" and hint.visible, "a tower asks for a spot")
-	var at: Vector2 = game.yard._screen(Works.SPOTS[3], 0.3)
+	var at: Vector2 = game.yard._screen(Works.spot_at("tx", 3), 0.3)
 	click(at)
 	check.call(spot == 3, "clicking the ground picks spot D (%d)" % spot)
-	var had := b.stakes.money
 	rows[0].button.pressed.emit()
-	check.call(works().on_spot("tx", 3) != null and absf(had - b.stakes.money - 60) < 1.0, "building takes the money")
+	check.call(works().on_spot("tx", 3) != null and works().fund == 340.0 and daily - b.stakes.money < 3.0, "building takes its price from the fund, not from the daily money")
 	run.call(5)
 	check.call(game.yard.stood.size() == 1 and works().on_spot("tx", 3).working(), "a building site stands there")
 	run.call(2700)
 	check.call(works().has("tx", "tower") == 1 and "head" in game.yard.stood.values()[0], "and then the tower")
-	click(game.yard._screen(Works.SPOTS[3], 0.3))
-	b.stakes.money = 400.0
+	click(game.yard._screen(Works.spot_at("tx", 3), 0.3))
 	refresh()
 	check.call(rows[1].button.text == "Upgrade" and not rows[1].button.disabled, "it can be upgraded")
 	rows[1].button.pressed.emit()
