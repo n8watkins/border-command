@@ -1,0 +1,41 @@
+{
+  "columns": [
+    {"title": "On the map", "about": "Three places at once. All of them keep going, whichever you look at.", "keys": [
+      [["A", "D"], "Choose a place"],
+      [["W"], "Go in"],
+      [["click"], "Go in, or open Washington DC for orders and money"],
+      [["N"], "Read what is waiting: news and reports"]
+    ]},
+    {"title": "From above", "about": "The whole crossing, and every agent on it.", "keys": [
+      [["W", "A", "S", "D"], "Move"],
+      [["scroll"], "Zoom, all the way in to stand there"],
+      [["drag"], "Look around"],
+      [["click"], "Pick an agent, then 1 to 5 gives an order"],
+      [["B"], "Build towers and lights, hire agents"],
+      [["T"], "Go there, when there is trouble"],
+      [["N"], "Read what is waiting"],
+      [["Tab"], "Step into the chief's boots"]
+    ]},
+    {"title": "On the ground", "about": "Your own two feet, and a camera on your chest.", "keys": [
+      [["W", "A", "S", "D"], "Walk, with Shift to jog"],
+      [["look"], "Look around"],
+      [["E"], "Talk to someone, step in, help"],
+      [["1", "6"], "Choose what to say or do"],
+      [["Q"], "Hold for the circle of orders"],
+      [["F"], "Flashlight, at night"],
+      [["Tab"], "Back up"]
+    ]}
+  ],
+  "always": [
+    [["M"], "Map"],
+    [["G"], "Open or close the gate"],
+    [["Space"], "Stop the clock, from above"],
+    [["Esc"], "Pause, settings and this page"]
+  ],
+  "tips": [
+    "You set the rules, your agents follow them. Change them any time on the map.",
+    "Fly down whenever you like: walk up to someone in line and press E.",
+    "Washington sends one order each morning. Read it before you make promises.",
+    "Nothing waits for you. While you are in Texas, California and Florida go on."
+  ]
+}

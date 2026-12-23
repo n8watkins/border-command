@@ -50,6 +50,7 @@ func _move(q: PackedStringArray, file: String) -> void:
 	game.film = func() -> void:
 		game.you.visible = false
 		game.post_rect.visible = false
+		game.world.get_node("Motes").visible = false  # a speck close by is a square
 		var cam: Camera3D = game.cam
 		cam.fov = float(q[7])
 		cam.position = a[0].lerp(a[1], at[0])
