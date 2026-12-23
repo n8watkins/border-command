@@ -130,7 +130,8 @@ Each day ends with a report on what happened in every area and what your decisio
 `Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.
 `weather.gd` decides the weather and what it does, with dice of its own, and `skies.gd` draws it and plays its sounds.
-`steps.gd` sounds your boots and those of people near you, by the ground under them; `BOOTS` there picks your pair.
+`steps.gd` sounds your boots, clothes and breath and the feet of those near you, by the ground under them and what they are doing; `BOOTS`, `AGENT_BOOTS` and `SHOES` there pick who wears what.
+`ambience.gd` plays each place's own sounds under everything: wind, insects, surf, the harbor, the people waiting, rain on a roof; the numbers at its top are the mix.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
@@ -147,7 +148,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `world.py` | Ground heights, plant positions and fence line, once per area (`ca`, `tx`, `fl`) |
 | `build_site.py` (Blender) | Gatehouse, gate, tent, water stand, palms, ferry, harbor and the two extra skies |
 | `surfaces.py` | Boot print, tire tread and cactus textures, and the sounds that are neither weather nor boots |
-| `steps.py` | The boot sounds, scuffs and gear: cut and leveled from public domain field recordings |
+| `steps.py` | The boot and shoe sounds, their echo indoors, scuffs and gear: cut and leveled from public domain field recordings |
+| `ambience.py` | The sounds of each place and hard breathing, from public domain recordings; the ferry's hum and the radio chatter from nothing |
 | `weather_sounds.py` | Rain, wind and thunder |
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
@@ -187,5 +189,5 @@ Ground, rust, rock and plant scans and the skies are from [Poly Haven](https://p
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
 The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
-The boots, scuffs and gear are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md`.
+The boots, scuffs and gear, and the sounds of the places, are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md` and `walk/audio/beds/CREDITS.md`.
 Everything else was made for this project, the sounds of rain, wind and thunder too: they are made with code.
