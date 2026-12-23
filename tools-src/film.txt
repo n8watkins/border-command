@@ -1,0 +1,5 @@
+# The camera moves behind the start screen, one a line; walk/film.gd explains the fields.
+tx,7.6,9,-13:-46:2.2,-12:-40:2.6,-10:0:4,-9:4:4,46,towerD2+mastB1+laneX1
+ca,16.8,9,-32:104:2.6,-35:109:2.4,-68:150:1,-64:152:1,50,sea_land,clear
+fl,9.0,9,18:-10:2.6,16:-8:2.5,2:14:1.6,0:14:1.6,48,towerD2,clear
+tx,21.0,9,-20:7:1.9,-17:6:2.0,-2:5:2.6,-1:4:2.6,50,mastC1+laneX1+towerB2,clear

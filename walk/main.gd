@@ -2,6 +2,7 @@ extends Node3D
 ## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
 ## mode "map" is the country, "area" the view from above, "ground" your eyes.
 ## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth[=area,weather]   --tour   --run=<seconds the border runs first>
+## --clean (shots without any text)   --film=... (camera moves, see film.gd)
 ## --seed=<n>  the same people and boats every time   --trace  see _trace
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
@@ -86,6 +87,7 @@ var mouse := 1.0
 
 var auto_move := Vector2.ZERO
 var auto := false
+var film: Callable  # moves the camera instead of you, see film.gd
 var args := {}
 var sounds := {}
 var lines := {}
@@ -97,7 +99,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth")
+	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth") or args.has("film")
 	if auto:
 		get_window().unfocusable = true
 	cam = Camera3D.new()
@@ -1069,6 +1071,8 @@ func _process(dt: float) -> void:
 			_camera(real)
 			scenes.shake(cam)
 			you.tick(real, 0.0)
+			if film:
+				film.call()
 			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
 				end_talk()
 		else:
@@ -1295,6 +1299,8 @@ func _run_auto() -> void:
 		sim.tick(0.1)
 	if args.has("tour"):
 		await _tour()
+	elif args.has("film"):
+		await Film.new().run(self)
 	elif args.has("smooth"):
 		await _smooth()
 	elif args.has("bench"):
@@ -1333,6 +1339,9 @@ func _hold_weather(k: String, what: String) -> void:
 
 
 func _shot(q: PackedStringArray) -> void:
+	if args.has("clean"):
+		hud.offset.y = 1e5
+		desk.offset.y = 1e5
 	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
 	var papers := what if what.begins_with("papers") else ""
