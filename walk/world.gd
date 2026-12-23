@@ -39,6 +39,14 @@ var sun_dir: Vector3
 var glare := 1.0  # how much the sun can blind the camera
 var dark := 0.0  # 1 at night
 var lamps: Array = []  # [light, how strong at night]
+# what the weather does to the light, set by skies.gd
+var sunlight := 1.0  # how much of the sun comes through
+var gloom := 0.0  # 1 when it is so dark by day that the lamps are on
+var gray := 0.0  # rain and fog
+var tan_ := 0.0  # dust
+var flash := 0.0  # lightning
+var gale := 0.0
+var flag: ShaderMaterial
 var city: ShaderMaterial
 var skyline: ShaderMaterial  # what stands kilometers away
 var _sky: ShaderMaterial
@@ -225,7 +233,8 @@ func set_hour(h: float) -> void:
 	env.adjustment_saturation = lk.warm * (1.0 - 0.35 * dark)  # eyes and cameras lose color in the dark
 	env.tonemap_exposure = _base.exposure * (1.0 - 0.18 * high + 0.25 * dark)
 	env.volumetric_fog_density = lk.fog * (1.0 - 0.65 * high) * (1.0 - 0.5 * dark)
-	var lit := 1.0 - smoothstep(1.0, 12.0, el)
+	_weather(high)
+	var lit := maxf(1.0 - smoothstep(1.0, 12.0, el), 0.6 * smoothstep(0.45, 0.8, gloom))
 	for l in lamps:
 		l[0].light_energy = l[1] * lit
 		l[0].visible = lit > 0.02
@@ -241,6 +250,22 @@ func set_hour(h: float) -> void:
 		_sky.set_shader_parameter("moon", to * moon)
 		_sky.set_shader_parameter("day", high)
 		_sky.set_shader_parameter("night", dark)
+		_sky.set_shader_parameter("cover", maxf(1.0 - sunlight, gray))
+		_sky.set_shader_parameter("dust", tan_)
+
+
+## The light of the hour, as it comes through clouds, rain or dust.
+func _weather(high: float) -> void:
+	glare *= sunlight * sunlight
+	if sunlight > 0.999 and gray < 0.001 and tan_ < 0.001:
+		return
+	var by_day := 1.0 - dark
+	sun.light_energy *= sunlight
+	sun.light_color = sun.light_color.lerp(Color(1.0, 0.62, 0.34), tan_ * 0.6 * by_day)
+	env.ambient_light_energy *= lerpf(1.0, 0.80, gray) * lerpf(1.0, 0.92, tan_) + 0.22 * flash
+	env.fog_light_color = env.fog_light_color.lerp(Color(0.40, 0.44, 0.48), gray * 0.8 * by_day).lerp(Color(0.62, 0.43, 0.27), tan_ * 0.8 * by_day)
+	env.adjustment_saturation *= 1.0 - 0.20 * gray
+	env.tonemap_exposure *= 1.0 + 0.10 * high * maxf(gray, tan_)
 
 
 ## The browser's stand-in for lit air and automatic exposure: brighter shade, warmer haze, and half the shadow work.
@@ -870,7 +895,7 @@ func _site() -> void:
 		leaves.append(_put("gatehouse", "leaf", 0.22, 2.35 * s))
 	lids.append(_put("camp", "tent", Border.TENT.x, Border.TENT.y))
 	_put("camp", "waterstand", -1.9, 7.4)
-	_put("camp", "flag", -7.6, -8.6, 0.4)
+	_fly(_put("camp", "flag", -7.6, -8.6, 0.4))
 	for p: Vector2 in [Vector2(-11.6, -9.0), Vector2(-11.6, 9.4), Vector2(8, -6.5), Vector2(20, 9.0)]:
 		_put("camp", "mast", p.x, p.y, PI if p.x > 0 else 0.0)
 		_solid(p.x, p.y, 0.4)
@@ -923,6 +948,23 @@ func _site() -> void:
 			[-3.6, -7.1, 1.5], [-5.2, -7.1, 1.5], [-1.9, 6.8, 0.5], [-1.9, 7.4, 0.5], [-1.9, 8.0, 0.5], [-7.6, -8.6, 0.2],
 			[-18.5, 9.2, 0.6], [-18.5, 11.0, 0.6], [-18.5, 13.0, 0.6], [-18.5, 15.0, 0.6], [-18.5, 16.8, 0.6], [-12.5, 9.0, 0.15], [-12.5, 13.0, 0.15], [-12.5, 17.0, 0.15]]:
 		_solid(q[0], q[1], q[2])
+
+
+## Makes the flag one model that blows in the wind, its paint kept in the vertices.
+func _fly(n: MeshInstance3D) -> void:
+	flag = ShaderMaterial.new()
+	flag.shader = load("res://shaders/flag.gdshader")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in n.mesh.get_surface_count():
+		var a := n.mesh.surface_get_arrays(i)
+		var paint: Color = (n.mesh.surface_get_material(i) as StandardMaterial3D).albedo_color
+		for k: int in a[Mesh.ARRAY_INDEX]:
+			st.set_color(paint)
+			st.set_normal(a[Mesh.ARRAY_NORMAL][k])
+			st.add_vertex(a[Mesh.ARRAY_VERTEX][k])
+	n.mesh = st.commit()
+	n.set_surface_override_material(0, flag)
 
 
 func _sea() -> void:

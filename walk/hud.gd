@@ -399,7 +399,8 @@ func tick(dt: float) -> void:
 	stamp.text = "BORDER COMMAND  %s\n%s  %02d:%02d" % ["AGENT " + game.sim.driven.name.to_upper() if game.sim.driven else "CHIEF " + game.chief_name(game.here).to_upper() if game.here else "UNIT 01", Time.get_date_string_from_unix_time(1797897600 + int((Border.DAWN + game.sim.clock / Border.HOUR) / 24.0) * 86400), int(h), int(h * 60) % 60]
 	rec.queue_redraw()
 	ground.visible = game.mode == "ground"
-	place.text = "%s  %s" % [Border.NAMES[game.here], Border.TOWNS[game.here]] if game.here else ""
+	var sky: String = game.sim.weather.line(game.here) if game.here else ""
+	place.text = "%s  %s%s" % [Border.NAMES[game.here], Border.TOWNS[game.here], "\n" + sky if sky else ""] if game.here else ""
 	for q in queue:
 		q["in"] -= dt
 	if not queue.is_empty() and queue[0]["in"] <= 0 and talk_left <= 0 and note_left <= 0 and not game.voice.playing:

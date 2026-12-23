@@ -8,9 +8,9 @@ part() {  # name, script, arguments; a part that runs out of time has failed
 	{ timeout 150 $G --headless --path walk -s "res://$2" -- $3; [ $? = 124 ] && echo "FAIL cut off after 150 seconds"; } 2>&1 | grep -E "PASS|FAIL|BORDER|rror|   at|     " | sed "s/^/[$1] /"
 }
 {
-	for p in rules stakes ends sea child both trouble 1 2 3; do
+	for p in rules stakes ends sea child both trouble weather 1 2 3; do
 		part $p border_test.gd $p &
 	done
 	part papers papers_test.gd &
 	wait
-} | awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 11) { print "NOT OK: " 11 - ok " of 11 parts failed or did not finish"; exit 1 } }'
+} | awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 12) { print "NOT OK: " 12 - ok " of 12 parts failed or did not finish"; exit 1 } }'

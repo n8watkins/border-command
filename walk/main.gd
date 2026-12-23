@@ -1,7 +1,7 @@
 extends Node3D
 ## Border Command: one map, three areas, and your own two feet. The border itself runs in border.gd and never waits for you.
 ## mode "map" is the country, "area" the view from above, "ground" your eyes.
-## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth   --tour   --run=<seconds the border runs first>
+## Extra arguments after "--":  --shot=name,area,mode,u,v,yaw,pitch[,do]   --selftest   --bench[=area]   --smooth[=area,weather]   --tour   --run=<seconds the border runs first>
 ## --seed=<n>  the same people and boats every time   --trace  see _trace
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
@@ -29,6 +29,7 @@ var hud: Hud
 var desk: Desk
 var you: You
 var scenes: Scenes  # trouble at the line
+var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 
 var mode := "map"
@@ -117,6 +118,9 @@ func _ready() -> void:
 	report = Report.new()
 	add_child(report)
 	report.build(self)
+	skies = Skies.new()
+	add_child(skies)
+	skies.build(self)
 	torch = SpotLight3D.new()  # on your vest, for the dark
 	torch.light_color = Color(1.0, 0.95, 0.86)
 	torch.light_energy = 9.0
@@ -235,6 +239,10 @@ func _rehearse() -> void:
 			folk.people[k].position = pos + Vector3(2.0 + i / 7 * 0.9, 0, -2.4 + i % 7 * 0.8)
 			i += 1
 	await _frames(3)
+	skies.rehearse = true  # after a clear day: storms turn the lamps on
+	skies.tick(0.02, true)
+	world.set_hour(12.0)
+	await _frames(2)
 	world.set_hour(21.0)  # lamps on is another shader for each of them
 	torch.visible = true
 	await _frames(3)
@@ -244,6 +252,7 @@ func _rehearse() -> void:
 	await _frames(4)
 	torch.visible = false
 	scenes.warm = false
+	skies.rehearse = false
 	ready_ = false
 	folk.clear()
 	go_map()
@@ -307,15 +316,15 @@ func _post() -> void:
 
 # ---------------------------------------------------------------- sound
 func _audio() -> void:
-	for n in ["wind", "mic", "breath", "radio_on", "radio_off", "step0", "step1", "step2", "step3", "step4", "step5", "gear0", "gear1", "gear2"]:
+	for n in ["wind", "mic", "breath", "rain", "gale", "thunder0", "thunder1", "radio_on", "radio_off", "step0", "step1", "step2", "step3", "step4", "step5", "gear0", "gear1", "gear2"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://audio/%s.wav" % n)
-		if n in ["wind", "mic", "breath"]:
+		if n in ["wind", "mic", "breath", "rain", "gale"]:
 			p.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			p.stream.loop_end = int(p.stream.get_length() * p.stream.mix_rate)
 		add_child(p)
 		sounds[n] = p
-	for k in ["wind", "mic", "breath"]:
+	for k in ["wind", "mic", "breath", "rain", "gale"]:
 		sounds[k].volume_db = -60
 		sounds[k].play()
 	lines = JSON.parse_string(FileAccess.get_file_as_string("res://data/lines.json"))
@@ -1047,10 +1056,13 @@ func _process(dt: float) -> void:
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		shore.sync(dt)
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		skies.tick(real, true)
 		world.set_hour(sim.hour())
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
+	else:
+		skies.tick(real, false)
 	for k in {"wind": -13.0, "mic": -18.0}:
 		var want: float = {"wind": -13.0, "mic": -18.0}[k] if mode == "ground" else (-24.0 if mode == "area" and k == "wind" else -60.0)
 		sounds[k].volume_db = lerpf(sounds[k].volume_db, want, 1.0 - exp(-dt * 3.0))
@@ -1276,6 +1288,17 @@ func _stand(k: String, u: float, v: float, y: float, p: float) -> void:
 	last_look = look
 
 
+## Holds an area's weather still for a picture or a speed run: "storm:1+wind:0.5", or "clear".
+func _hold_weather(k: String, what: String) -> void:
+	var sky := {}
+	for s in what.split("+"):
+		sky[s.get_slice(":", 0)] = float(s.get_slice(":", 1))
+	sky.wet = sky.get("wet", maxf(sky.get("storm", 0.0), sky.get("rain", 0.0) * 0.75))
+	skies.held = sky.has("flash")
+	sim.weather.fixed[k] = sky
+	sim.weather.step(sim.clock)
+
+
 func _shot(q: PackedStringArray) -> void:
 	scenes.frozen = false
 	var what: String = q[7] if q.size() > 7 else ""
@@ -1290,6 +1313,8 @@ func _shot(q: PackedStringArray) -> void:
 			sim.tick(0.1)
 	if what.begins_with("h"):  # at this hour
 		sim.clock = fposmod(float(what.substr(1)) - Border.DAWN, 24.0) * Border.HOUR
+	if q.size() > 8:  # and this weather: kind:level+kind:level
+		_hold_weather(q[1], q[8])
 	if what == "report":  # the end of the first day, played by the rules as they stand
 		sim.clock = Border.DAY * sim.day - 1.0
 		for i in 20:
@@ -1432,10 +1457,13 @@ func _tour() -> void:
 
 ## Walks the line, turns around, goes up and comes back down, and reports every frame that took much too long.
 func _smooth() -> void:
+	var where: PackedStringArray = args.smooth.split(",") if args.smooth else PackedStringArray(["tx"])
+	if where.size() > 1:  # --smooth=fl,storm:1+wind:1
+		_hold_weather(where[0], where[1])
 	var all: Array[float] = []
 	for part in ["walk", "turn", "up", "down"]:
 		if part == "walk":
-			await _stand("tx", -9.5, -30, 0, -3)
+			await _stand(where[0], -9.5, -30, 0, -3)
 		elif part == "up":
 			rise()
 		elif part == "down":

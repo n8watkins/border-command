@@ -411,8 +411,10 @@ func _float(n: MeshInstance3D, o: Sea.Boat, dt: float) -> void:
 	n.position = Vector3(lerpf(n.position.x, to.x, 1.0 - exp(-dt * 7.0)), y + up_ * 2.0, lerpf(n.position.z, to.z, 1.0 - exp(-dt * 7.0)))
 	n.rotation.y = lerp_angle(n.rotation.y, turn, 1.0 - exp(-dt * 5.0))
 	var plane := clampf(o.speed / 9.0, 0, 1) * 0.09
-	var roll := 0.035 * sin(clock * 0.9 + o.id) + (0.17 if o.kind == "adrift" else 0.0)
-	n.rotation.x = 0.025 * sin(clock * 1.2 + o.id * 2.0) + plane + up_
+	var sky: Dictionary = game.sim.weather.now(game.here)
+	var rough := 1.0 + 1.8 * maxf(sky.storm, sky.wind * 0.7)  # as skies.gd does with the water
+	var roll := 0.035 * rough * sin(clock * 0.9 + o.id) + (0.17 if o.kind == "adrift" else 0.0)
+	n.rotation.x = 0.025 * rough * sin(clock * 1.2 + o.id * 2.0) + plane + up_
 	n.rotation.z = roll
 
 
