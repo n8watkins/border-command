@@ -1,0 +1,664 @@
+class_name Border
+extends RefCounted
+## The living border: three areas that all run all the time, watched or not. No drawing here.
+## Places are Vector2(u, v): u is meters past the fence line (minus is our side), v is meters along it from the gate.
+
+const AREAS := ["ca", "tx", "fl"]
+const NAMES := {"ca": "California", "tx": "Texas", "fl": "Florida"}
+const TOWNS := {"ca": "San Diego coast", "tx": "El Paso", "fl": "Miami harbor"}
+const KINDS := ["family", "asylum", "worker", "visitor"]
+const KIND_NAMES := {"family": "Families", "asylum": "Asylum claims", "worker": "Workers", "visitor": "Visitors"}
+const VERDICTS := ["in", "process", "back"]
+const VERDICT_NAMES := {"in": "Let in", "process": "Send to processing", "back": "Turn back"}
+## what an agent can be told to do
+const ORDERS := ["auto", "gate", "fence", "help", "spot", "follow"]
+const ORDER_NAMES := {"auto": "Use your judgment", "gate": "Work the gate", "fence": "Watch the fence", "help": "Help people", "spot": "Go there", "follow": "Follow me"}
+
+const LANES := [Vector2(-2.6, -1.7), Vector2(-2.6, 1.7)]  # where a group stands to be checked
+const DESKS := [Vector2(-4.0, -1.0), Vector2(-4.0, 1.0)]  # where the agent checking them stands
+const TENT := Vector2(-15.5, 13.0)
+const WATER := Vector2(-3.6, 6.4)
+const PRESS := Vector2(-6.4, -7.0)
+const TENT_ROOM := 6
+const COME := {"ca": Vector2(52, -4), "tx": Vector2(52, 4), "fl": Vector2(37, 0)}  # where people first appear; in Miami that is the ferry deck
+const STEP := 0.1
+const WALK := 1.3
+const RUN := 2.5
+
+const CREW := {
+	"ca": [["Santos", false], ["Avery", true], ["Lindqvist", false], ["Moreno", true]],
+	"tx": [["Ortiz", false], ["Bell", true], ["Cole", false], ["Reyna", true]],
+	"fl": [["Baptiste", false], ["Hollis", true], ["Duarte", false], ["Finch", true]],
+}
+const MIX := {
+	"ca": {"family": 3.0, "asylum": 1.5, "worker": 2.0, "visitor": 3.5},
+	"tx": {"family": 2.5, "asylum": 2.5, "worker": 3.5, "visitor": 1.5},
+	"fl": {"family": 2.5, "asylum": 3.5, "worker": 1.0, "visitor": 3.0},
+}
+## what the news can ask about -> what "change it" does
+const FIXES := {
+	"turned": "Send families and asylum claims to processing",
+	"crowded": "Let families in without processing",
+	"slipped": "Put this area on the fence",
+	"collapse": "Tell this area to help people first",
+	"closed": "Open the gate",
+	"forged": "Check papers carefully",
+}
+
+
+class Agent:
+	var id := 0
+	var name := ""
+	var woman := false
+	var pos := Vector2.ZERO
+	var heading := Vector2(1, 0)
+	var speed := 0.0
+	var order := "auto"
+	var spot := Vector2.ZERO
+	var task := "patrol"  # gate, patrol, chase, help, spot, follow
+	var lane := -1
+	var target: Group
+	var beat := 1.0  # which way along the fence
+	var busy := ""  # what the body is doing while standing: check, help, look
+
+
+class Group:
+	var id := 0
+	var kind := ""
+	var looks: Array = []
+	var papers := "none"  # good, forged, none
+	var honest := true
+	var state := "coming"  # coming, line, check, tent, leaving, runner, caught, down, asking
+	var pos := Vector2.ZERO
+	var heading := Vector2(-1, 0)
+	var speed := 0.0
+	var path: Array[Vector2] = []
+	var lane := -1
+	var t := 0.0
+	var thirst := 0.0
+	var helped := false
+	var asked := false
+	var talking := false  # you are speaking with them, so nobody moves them on
+	var verdict := ""
+	var tale := 0
+	var skin := 0  # which of the bodies for this part
+
+
+class Area:
+	var key := ""
+	var rng := RandomNumberGenerator.new()
+	var agents: Array[Agent] = []
+	var groups: Array[Group] = []
+	var open := true
+	var closed_for := 0.0
+	var next := 4.0
+	var press: Group
+	var story := ""
+	var press_wait := 40.0
+	var skins := {}  # part -> how many came so far
+	var count := {"in": 0, "process": 0, "back": 0, "slipped": 0, "helped": 0}
+
+	func line() -> Array[Group]:
+		return groups.filter(func(g: Group) -> bool: return g.state == "line" or g.state == "coming" and g.pos.x < 26.0)
+
+	func waiting() -> int:
+		return line().size()
+
+	func in_tent() -> int:
+		return groups.filter(func(g: Group) -> bool: return g.state == "tent").size()
+
+
+var areas := {}
+var rules := {"family": "process", "asylum": "process", "worker": "in", "visitor": "in"}
+var careful := false
+var public := 60.0
+var washington := 60.0
+var clock := 0.0
+var log: Array[Dictionary] = []  # newest first: {t, area, text, tone}
+var player_area := ""  # set while you are on the ground
+var player := Vector2.ZERO
+var _left := 0.0
+var _id := 0
+
+signal happened(area: String, what: String, who: RefCounted)
+
+
+func _init(seed_ := 0) -> void:
+	for k in AREAS:
+		var a := Area.new()
+		a.key = k
+		if seed_:
+			a.rng.seed = seed_ * 10 + AREAS.find(k)
+		areas[k] = a
+		for i in 4:
+			var g := Agent.new()
+			g.id = i
+			g.name = CREW[k][i][0]
+			g.woman = CREW[k][i][1]
+			g.pos = [DESKS[0], DESKS[1], Vector2(-2.0, 16), WATER + Vector2(-1.2, 0)][i]
+			a.agents.append(g)
+		# the day has already started when you arrive
+		for i in 3:
+			_arrive(a)
+			a.groups[-1].pos = Vector2(5.0 + i * 5.0, 0.0)
+	_note("", "Your shift starts. All three areas are open.", 0)
+
+
+func tick(dt: float) -> void:
+	_left += dt
+	while _left >= STEP:
+		_left -= STEP
+		_step(STEP)
+
+
+# ---------------------------------------------------------------- what you can do
+func order(area: String, who: Agent, what: String, at := Vector2.ZERO) -> void:
+	for g: Agent in areas[area].agents:
+		if who and g != who:
+			continue
+		g.order = what
+		g.spot = at + (Vector2.ZERO if who else Vector2((g.id % 2) * 1.6, (g.id / 2) * 1.6))
+		_drop(g)
+	_assign(areas[area])
+	_note(area, "%s: %s." % [who.name if who else "Everyone", ORDER_NAMES[what].to_lower()], 0)
+
+
+func set_open(area: String, on: bool) -> void:
+	var a: Area = areas[area]
+	if a.open == on:
+		return
+	a.open = on
+	a.closed_for = 0.0
+	_note(area, "Gate opened." if on else "Gate closed. Nobody gets checked until you open it.", 0 if on else -1)
+	happened.emit(area, "opened" if on else "closed", null)
+
+
+func set_rule(kind: String, verdict: String) -> void:
+	if rules[kind] == verdict:
+		return
+	rules[kind] = verdict
+	_note("", "New rule everywhere: %s - %s." % [KIND_NAMES[kind].to_lower(), VERDICT_NAMES[verdict].to_lower()], 0)
+
+
+func set_careful(on: bool) -> void:
+	if careful == on:
+		return
+	careful = on
+	_note("", "Paper checks are now %s." % ("careful and slow" if on else "quick"), 0)
+
+
+## You decide about someone yourself.
+func decide(area: String, g: Group, verdict: String) -> void:
+	if g.state in ["line", "check", "coming"]:
+		g.talking = false
+		_settle(areas[area], g, verdict, true)
+
+
+func answer(area: String, choice: String) -> void:
+	var a: Area = areas[area]
+	if not a.press or a.story == "":
+		return
+	var firm: bool = a.story in ["slipped", "forged"]  # here a change pleases Washington
+	match choice:
+		"stand":
+			_mood(-5, 4 if not firm else -4)
+			_note(area, "You told the news you stand by it.", 0)
+		"change":
+			_mood(-1 if firm else 6, 5 if firm else -3)
+			_fix(a)
+			_note(area, "You told the news it changes today: %s." % FIXES[a.story].to_lower(), 1)
+		_:
+			_mood(-3, -2)
+			_note(area, "No comment. The report ran without your side.", -1)
+	_send(a.press, [Vector2(-9.5, -20), Vector2(-9.5, -60)])
+	a.press.state = "leaving"
+	a.press = null
+	a.story = ""
+	a.press_wait = 100.0
+
+
+func _fix(a: Area) -> void:
+	match a.story:
+		"turned":
+			for k in ["family", "asylum"]:
+				if rules[k] == "back":
+					set_rule(k, "process")
+		"crowded":
+			set_rule("family", "in")
+		"slipped":
+			order(a.key, null, "fence")
+		"collapse":
+			order(a.key, null, "help")
+		"closed":
+			set_open(a.key, true)
+		"forged":
+			set_careful(true)
+
+
+# ---------------------------------------------------------------- the world going on
+func _step(dt: float) -> void:
+	clock += dt
+	# feelings cool down when nothing happens
+	_mood((55.0 - public) * dt * 0.0012, (55.0 - washington) * dt * 0.0012)
+	for k in AREAS:
+		var a: Area = areas[k]
+		a.next -= dt
+		if a.next <= 0:
+			_arrive(a)
+			# Miami's people come off a ferry a few at a time, the others walk up one by one
+			var full := maxf(0.0, a.waiting() - 9) * 3.0
+			if k == "fl" and a.rng.randf() < 0.6:
+				a.next = 2.5
+			else:
+				a.next = a.rng.randf_range(7, 13) * (1.9 if k == "fl" else 1.0) + full
+		if not a.open:
+			a.closed_for += dt
+			washington = minf(100, washington + dt * 0.02)
+			if a.closed_for > 60:
+				_call_press(a, "closed")
+		if a.waiting() > 8:
+			_mood(-dt * 0.03, -dt * 0.03)
+		a.press_wait -= dt
+		_line_up(a)
+		for g in a.groups.duplicate():
+			_group(a, g, dt)
+		if fmod(clock, 1.0) < dt:
+			_assign(a)
+		for g in a.agents:
+			_agent(a, g, dt)
+
+
+func _arrive(a: Area) -> void:
+	var w := []
+	for k in KINDS:
+		# word gets around: people come where they hear they will be let in
+		w.append(MIX[a.key][k] * {"in": 1.25, "process": 1.0, "back": 0.75}[rules[k]])
+	var g := Group.new()
+	_id += 1
+	g.id = _id
+	g.kind = KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
+	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
+	g.tale = a.rng.randi() % 2
+	g.skin = a.skins.get(g.looks[0], 0)
+	a.skins[g.looks[0]] = g.skin + 1
+	match g.kind:
+		"worker":
+			g.papers = "good" if a.rng.randf() < 0.68 else "forged"
+		"visitor":
+			g.papers = "good" if a.rng.randf() < 0.88 else "forged"
+	g.honest = g.papers != "forged" and a.rng.randf() < 0.85 if g.papers == "none" else g.papers == "good"
+	g.thirst = a.rng.randf_range(0.0, 0.62)
+	g.pos = COME[a.key] + (Vector2.ZERO if a.key == "fl" else Vector2(0, a.rng.randf_range(-5, 5)))
+	var shut := 0.0
+	for k in rules:
+		shut += 0.05 if rules[k] == "back" else 0.0
+	if a.rng.randf() < 0.05 + shut + (0.0 if a.open else 0.22) + (0.08 if a.waiting() > 7 else 0.0):
+		g.state = "runner"
+		var v: float = a.rng.randf_range(24, 42) * (1.0 if a.rng.randf() < 0.7 else -0.5)
+		_send(g, [Vector2(31, 0), Vector2(20, v), Vector2(0, v), Vector2(-24, v + 6)])
+	else:
+		_send(g, [Vector2(31, 0), Vector2(22, 0)])
+	a.groups.append(g)
+
+
+## Everyone in line has a place in it, and moves up when it gets shorter.
+func _line_up(a: Area) -> void:
+	var l := a.line()
+	l.sort_custom(func(x: Group, y: Group) -> bool: return x.id < y.id)
+	var lanes := [true, true]
+	for g in a.groups:
+		if g.lane >= 0 and g.state in ["check", "caught"]:
+			lanes[g.lane] = false
+	var n := 0
+	for g in l:
+		if g.state == "line" and a.open and not g.talking and n == 0 and g.speed < 0.05:
+			var free := -1
+			for i in 2:
+				if lanes[i] and _staff(a, i):
+					free = i
+			if free >= 0:
+				lanes[free] = false
+				g.state = "check"
+				g.lane = free
+				g.t = 0
+				_send(g, [Vector2(0.4, LANES[free].y), LANES[free]])
+				continue
+		# the line bends along the fence once it is long, so it stays in sight
+		var spot := Vector2(3.0 + n * 2.1, 0.0) if n < 8 else Vector2(19.0 - (n - 8) * 2.1, 3.2)
+		if g.state == "coming" and g.pos.distance_to(spot) < 1.0:
+			g.state = "line"
+		if g.pos.distance_to(spot) > 0.3 and not g.talking and g.pos.x < 25.0:
+			g.path = [spot] as Array[Vector2]
+		n += 1
+
+
+func _staff(a: Area, lane: int) -> Agent:
+	for g in a.agents:
+		if g.task == "gate" and g.lane == lane and g.pos.distance_to(DESKS[lane]) < 0.6:
+			return g
+	return null
+
+
+func _group(a: Area, g: Group, dt: float) -> void:
+	_walk(g, dt, RUN if g.state == "runner" else WALK)
+	match g.state:
+		"line", "coming":
+			g.thirst += dt * (0.0035 if a.open else 0.006)
+			if g.thirst > 1.0 and g.state == "line":
+				g.state = "down"
+				g.t = 0
+				g.path.clear()
+				_mood(-4, -1)
+				_note(a.key, "Someone collapsed in line.", -1)
+				happened.emit(a.key, "collapse", g)
+				_call_press(a, "collapse")
+		"down":
+			if g.helped:
+				g.t += dt
+				if g.t > 9:
+					g.state = "line"
+					g.t = 0
+		"check":
+			var s := _staff(a, g.lane)
+			if g.path.is_empty() and s and not g.talking:
+				g.t += dt
+				if g.t > (19.0 if careful else 11.0):
+					var v: String = rules[g.kind]
+					if g.papers == "forged" and a.rng.randf() < (0.92 if careful else 0.35):
+						v = "process"
+					_settle(a, g, v, false)
+		"tent":
+			if g.path.is_empty():
+				g.t += dt
+				if g.t > 70:
+					g.state = "leaving"
+					_send(g, [Vector2(-9.5, 20), Vector2(-9.5, 70)] if g.honest else [Vector2(-3, 0), Vector2(3, -3), Vector2(30, -1), COME[a.key]])
+		"leaving":
+			if g.path.is_empty():
+				a.groups.erase(g)
+		"runner":
+			if g.path.is_empty():
+				a.groups.erase(g)
+				a.count.slipped += 1
+				_mood(-0.5, -4)
+				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
+				happened.emit(a.key, "slipped", g)
+				_call_press(a, "slipped")
+		"caught":
+			if g.path.is_empty():
+				g.state = "line"
+
+
+func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
+	g.verdict = v
+	g.lane = -1
+	g.t = 0
+	a.count[v] += 1
+	match v:
+		"in":
+			g.state = "leaving"
+			_send(g, _through(g, [Vector2(-9.5, 4), Vector2(-9.5, 70)]))
+			if g.papers == "forged":
+				_mood(0, -1.6)
+				_note(a.key, "Papers that passed the check turned out to be forged.", -1)
+				if a.rng.randf() < 0.4:
+					_call_press(a, "forged")
+			else:
+				_mood(0.35, 0.15 if g.papers == "good" else -0.35)
+		"process":
+			g.state = "tent"
+			_mood(-0.1, 0.2)
+			var n := a.in_tent()
+			_send(g, _through(g, [Vector2(-9.0, 7), TENT + Vector2(1.5 * (n % 3) - 1.5, 1.4 * (n / 3 % 2))]))
+			if n > TENT_ROOM:
+				_mood(-1.5, 0)
+				_note(a.key, "The processing tent is over capacity.", -1)
+				happened.emit(a.key, "crowded", g)
+				_call_press(a, "crowded")
+		"back":
+			g.state = "leaving"
+			_send(g, [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), COME[a.key]] if g.pos.x < 1 else [g.pos + Vector2(1, -3), Vector2(30, -1), COME[a.key]])
+			if g.honest or g.kind == "family":
+				_mood(-2.5, 0.8)
+				if g.papers == "none":
+					_call_press(a, "turned")
+			else:
+				_mood(0, 1.2)
+	happened.emit(a.key, v, g)
+	if by_you:
+		_note(a.key, "You decided: %s." % VERDICT_NAMES[v].to_lower(), 0)
+
+
+## From the line you still have to walk through the gate first.
+func _through(g: Group, rest: Array) -> Array:
+	return ([Vector2(1.0, 0), Vector2(-3, 0)] if g.pos.x > 0 else []) + rest
+
+
+# ---------------------------------------------------------------- agents
+func _drop(g: Agent) -> void:
+	g.task = ""
+	g.lane = -1
+	g.target = null
+	g.busy = ""
+
+
+## Shares out the work. Someone with an order only takes that kind of work; the rest go where they are needed.
+func _assign(a: Area) -> void:
+	for g in a.agents:
+		if g.order in ["spot", "follow"]:
+			g.task = g.order
+	var can := func(kind: String) -> Array:
+		return a.agents.filter(func(g: Agent) -> bool: return g.order == "auto" or g.order == kind)
+	var taken := []
+	var nearest := func(list: Array, to: Vector2) -> Agent:
+		var best: Agent
+		for g: Agent in list:
+			if not g in taken and (not best or g.pos.distance_to(to) < best.pos.distance_to(to)):
+				best = g
+		return best
+	var give := func(g: Agent, task: String, target: Group, lane: int) -> void:
+		taken.append(g)
+		if g.task != task or g.target != target or g.lane != lane:
+			g.busy = ""
+		g.task = task
+		g.target = target
+		g.lane = lane
+	var pick := func(kind: String, task: String, target: Group) -> void:
+		var list: Array = can.call(kind)
+		for g: Agent in list:  # whoever is already on it stays on it
+			if g.task == task and g.target == target and not g in taken:
+				give.call(g, task, target, -1)
+				return
+		var g: Agent = nearest.call(list, target.pos)
+		if g:
+			give.call(g, task, target, -1)
+	for g in a.groups:
+		if g.state == "down" and not g.helped:
+			pick.call("help", "help", g)
+	for g in a.groups:
+		if g.state == "runner" and _seen(a, g):
+			pick.call("fence", "chase", g)
+	var want := 1 if a.waiting() < 3 else 2
+	for i in 2:
+		var checking := a.groups.any(func(g: Group) -> bool: return g.state == "check" and g.lane == i)
+		if i >= want and not checking and not a.agents.any(func(g: Agent) -> bool: return g.order == "gate" and not g in taken):
+			continue
+		var list: Array = can.call("gate")
+		var now := list.filter(func(g: Agent) -> bool: return g.task == "gate" and g.lane == i and not g in taken)
+		var g: Agent = now[0] if now else nearest.call(list, DESKS[i])
+		if g:
+			give.call(g, "gate", null, i)
+	# whoever is already giving someone water finishes that first
+	for g in a.agents:
+		if g.task == "help" and not g in taken and g.target and g.target.state in ["line", "coming", "check"] and g.target.thirst > 0.03 and g.order in ["auto", "help"]:
+			taken.append(g)
+	var dry := a.line().filter(func(g: Group) -> bool: return g.thirst > 0.42)
+	dry.sort_custom(func(x: Group, y: Group) -> bool: return x.thirst > y.thirst)
+	for g: Group in dry.slice(0, 2):
+		if a.agents.any(func(o: Agent) -> bool: return o in taken and o.target == g):
+			continue
+		pick.call("help", "help", g)
+	for g in a.agents:
+		if g in taken or g.order in ["spot", "follow"]:
+			continue
+		give.call(g, {"gate": "gate", "help": "wait"}.get(g.order, "patrol"), null, -1)
+
+
+## A runner is only noticed when someone is out along the fence, or close by.
+func _seen(a: Area, r: Group) -> bool:
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task == "patrol" else 13.0))
+
+
+func _agent(a: Area, g: Agent, dt: float) -> void:
+	var to := g.pos
+	var fast := false
+	var face := Vector2(1, 0)
+	var busy := ""
+	match g.task:
+		"gate":
+			to = DESKS[g.lane] if g.lane >= 0 else Vector2(-5.4, -2.6 + g.id * 1.7)
+			for q in a.groups:
+				if q.state == "check" and q.lane == g.lane and q.path.is_empty():
+					busy = "check"
+					face = q.pos - g.pos
+		"patrol":
+			var ends := Vector2(-20, -5) if g.id % 2 == 0 and a.agents.filter(func(o: Agent) -> bool: return o.task == "patrol").size() > 1 else Vector2(9, 40)
+			to = Vector2(-2.2, ends.y if g.beat > 0 else ends.x)
+			if g.pos.distance_to(to) < 1.0:
+				g.beat = -g.beat
+		"chase":
+			var r := g.target
+			if not r or r.state != "runner":
+				g.task = ""
+			else:
+				fast = true
+				to = r.pos if r.pos.x < -0.8 else Vector2(-1.4, r.pos.y)
+				if g.pos.distance_to(r.pos) < 2.6:
+					r.state = "caught"
+					var out := r.pos.x > 0
+					_send(r, [Vector2(3, 4)] if out else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
+					_note(a.key, "%s stopped someone at the fence and is bringing them to the gate." % g.name, 1)
+					happened.emit(a.key, "caught", g)
+					g.task = ""
+		"help":
+			var q := g.target
+			if not q or not q in a.groups or q.state not in ["line", "coming", "down", "check"]:
+				g.task = ""
+			else:
+				to = q.pos + Vector2(-0.3, 1.1)
+				fast = q.state == "down" or g.pos.distance_to(to) > 3
+				face = q.pos - g.pos
+				if g.pos.distance_to(to) < 0.8:
+					busy = "help"
+					q.thirst -= dt * 0.22
+					if q.state == "down":
+						q.helped = true
+					if q.thirst <= 0.02:
+						q.thirst = 0
+						q.helped = false
+						a.count.helped += 1
+						_mood(0.8, 0)
+						g.task = ""
+		"wait":
+			to = WATER + Vector2(-1.1, (g.id - 1.5) * 1.1)
+		"spot":
+			to = g.spot
+		"follow":
+			if player_area == a.key:
+				to = player + Vector2(-0.6 - 0.5 * (g.id / 2), 1.7 if g.id % 2 else -1.7)
+				fast = g.pos.distance_to(to) > 5
+				if g.pos.distance_to(to) < 1.6:
+					to = g.pos
+			else:
+				g.order = "auto"
+				g.task = ""
+	var d := to - g.pos
+	# the only way through the fence is the gate
+	if signf(to.x) != signf(g.pos.x) and absf(g.pos.y) > 2.4 and absf(g.pos.x) + absf(to.x) > 0.5:
+		d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+	var top := RUN + 0.35 if fast else WALK
+	if d.length() > 0.25:
+		g.speed = move_toward(g.speed, minf(top, 0.4 + d.length() * 1.5), dt * 4)
+		g.pos += d.normalized() * minf(g.speed * dt, d.length())
+		g.heading = d.normalized()
+		g.busy = ""
+	else:
+		g.speed = 0
+		if face.length() > 0.1:
+			g.heading = face.normalized()
+		g.busy = busy
+
+
+# ---------------------------------------------------------------- the news
+func _call_press(a: Area, story: String) -> void:
+	if a.press or a.press_wait > 0:
+		return
+	var g := Group.new()
+	_id += 1
+	g.id = _id
+	g.kind = "press"
+	g.looks = ["reporter", "camera"]
+	g.state = "asking"
+	g.pos = Vector2(-9.5, -46)
+	_send(g, [Vector2(-9.5, -14), PRESS])
+	a.groups.append(g)
+	a.press = g
+	a.story = story
+	_note(a.key, "A news crew is on its way to ask about this.", -1)
+	happened.emit(a.key, "press", g)
+
+
+func press_ready(a: Area) -> bool:
+	return a.press != null and a.press.path.is_empty()
+
+
+# ---------------------------------------------------------------- small things
+func _send(g: Group, way: Array) -> void:
+	g.path.clear()
+	for p: Vector2 in way:
+		g.path.append(p)
+
+
+func _walk(g: Group, dt: float, top: float) -> void:
+	if g.state == "asking" and g.path.is_empty():
+		g.t += dt
+		g.speed = 0
+		if player_area:
+			g.heading = (player - g.pos).normalized() if player.distance_to(g.pos) < 12 else Vector2(1, 0.6)
+		if g.t > 90:
+			for k in AREAS:
+				if areas[k].press == g:
+					answer(k, "none")
+		return
+	if g.path.is_empty() or g.talking:
+		g.speed = 0
+		if g.state in ["line", "check", "down"]:
+			g.heading = Vector2(-1, 0) if not g.talking or player.distance_to(g.pos) < 0.3 else (player - g.pos).normalized()
+		return
+	var d := g.path[0] - g.pos
+	g.speed = move_toward(g.speed, top, dt * 3)
+	if d.length() <= g.speed * dt + 0.02:
+		g.pos = g.path.pop_front()
+	else:
+		g.pos += d.normalized() * g.speed * dt
+	if d.length() > 0.01:
+		g.heading = d.normalized()
+
+
+func _mood(p: float, w: float) -> void:
+	public = clampf(public + p, 0, 100)
+	washington = clampf(washington + w, 0, 100)
+
+
+func _note(area: String, text: String, tone: int) -> void:
+	log.push_front({"t": clock, "area": area, "text": text, "tone": tone})
+	if log.size() > 60:
+		log.pop_back()
+
+
+## One word for how an area is doing, for the map: calm, busy, trouble.
+func state(area: String) -> String:
+	var a: Area = areas[area]
+	if a.press or not a.open or a.groups.any(func(g: Group) -> bool: return g.state == "down" and not g.helped) or a.waiting() > 9:
+		return "trouble"
+	return "busy" if a.waiting() > 5 or a.in_tent() >= TENT_ROOM else "calm"

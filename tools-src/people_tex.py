@@ -1,5 +1,5 @@
-"""Turns the Rocketbox textures of the cast into game textures, and repaints the two uniforms for the fictional Border Command.
-Run after get_people.py: python people_tex.py <walk dir>"""
+"""Turns the Rocketbox textures of the cast into game textures, and repaints the uniforms for the fictional Border Command.
+Run after get_people.py: python people_tex.py <walk dir> [person]..."""
 import json
 import sys
 from pathlib import Path
@@ -61,6 +61,8 @@ def olive(im, gain, blue_only):
 
 
 cast = json.loads((HERE / "cast.json").read_text())["people"]
+if sys.argv[2:]:  # only these people
+    cast = {k: cast[k] for k in sys.argv[2:]}
 for who, c in cast.items():
     for f in sorted(next(SRC.glob(f"*/{c['model']}/Textures")).glob("*")):
         part, kind = f.stem.split("_")[1:3]
@@ -93,6 +95,18 @@ for who, c in cast.items():
             else:
                 label(im, (1225, 807), (300, 84))
                 im, _ = olive(im, (1.75, 0.07), False)
+        if who == "cole" and part in ("body", "head"):
+            im = im.convert("RGB")
+            if part == "body":
+                shoes = im.crop((480, 1740, 1560, 2048))
+                label(im, (1144, 944), (90, 34))
+                im, _ = olive(im, (1.15, 0.05), False)
+                im.paste(shoes, (480, 1740))
+                patch(im, (315, 1071), 60)
+                patch(im, (1757, 1071), 60)
+            else:  # only the cap, not the gray hair
+                cap, _ = olive(im.crop((730, 1180, 2048, 2048)), (1.3, 0.06), False)
+                im.paste(cap, (730, 1180))
         im.thumbnail((big, big), Image.LANCZOS)
         if im.mode == "RGBA":
             im.save(OUT / f"{who}_{part}_d.png")

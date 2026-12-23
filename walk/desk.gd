@@ -1,0 +1,537 @@
+class_name Desk
+extends CanvasLayer
+## The commander's desk: the national map, the bars, the rules, and the controls over the area you are looking at.
+
+const AMBER := Hud.AMBER
+const PAPER := Hud.PAPER
+const INK := Hud.INK
+const TEAL := Color(0.30, 0.82, 0.80)
+const RED := Color(1.0, 0.36, 0.28)
+const TONE := {"calm": TEAL, "busy": AMBER, "trouble": RED}
+const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(1099, 670)}  # on the 1400 x 737 map
+const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
+const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "": "thinking"}
+const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
+	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
+	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?"}
+
+var game: Node3D
+var hud: Hud
+var map: Control
+var map_pic: TextureRect
+var pins: Control
+var cards := {}
+var over: Control  # name tags over the area
+var side: PanelContainer
+var side_title: Label
+var crew_rows: VBoxContainer
+var order_rows: VBoxContainer
+var gate_button: Button
+var rules_box: PanelContainer
+var rule_buttons := {}
+var care_buttons: Array[Button] = []
+var others := {}
+var bars := {}
+var clock: Label
+var speed_buttons: Array[Button] = []
+var news: Label
+var news_box: PanelContainer
+var ask: PanelContainer
+var ask_text: Label
+var ask_change: Button
+var ask_area := ""
+var loading: ColorRect
+var help: Label
+var picked: Border.Agent
+var placing := false
+var _slow := 0.0
+
+
+func _style(b: Button, on: bool, tone := AMBER) -> void:
+	for s in ["normal", "hover", "pressed"]:
+		var f := StyleBoxFlat.new()
+		f.bg_color = Color(tone, 0.95 if on else 0.0) if on else Color(1, 1, 1, 0.14 if s == "hover" else 0.07)
+		f.set_corner_radius_all(3)
+		f.content_margin_left = 11
+		f.content_margin_right = 11
+		b.add_theme_stylebox_override(s, f)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, INK if on else PAPER)
+
+
+func _button(text: String, f: Callable, size := 15) -> Button:
+	var b := hud.button(text, f)
+	b.add_theme_font_size_override("font_size", size)
+	b.custom_minimum_size = Vector2(0, 34)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style(b, false)
+	return b
+
+
+func _box(alpha := 0.84) -> PanelContainer:
+	var p := hud.panel(alpha)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	return p
+
+
+func _title(text: String, size := 15) -> Label:
+	var l := hud.label(size, AMBER)
+	l.text = text
+	return l
+
+
+func build() -> void:
+	layer = 2
+	map = Control.new()
+	map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map.clip_contents = true
+	add_child(map)
+	var sea := ColorRect.new()
+	sea.color = Color(0.018, 0.075, 0.16)
+	sea.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sea.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.add_child(sea)
+	map_pic = TextureRect.new()
+	map_pic.texture = load("res://tex/map.jpg")
+	map_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.add_child(map_pic)
+	pins = Control.new()
+	pins.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.add_child(pins)
+	pins.draw.connect(_draw_pins)
+	for k: String in Border.AREAS:
+		cards[k] = _card(k)
+	over = Control.new()
+	over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(over)
+	over.draw.connect(_draw_tags)
+	_top()
+	_side()
+	_rules()
+	_ask()
+	# the latest reports
+	news_box = _box(0.74)
+	news_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	news_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	news_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	news_box.offset_left = 24
+	news_box.offset_bottom = -24
+	add_child(news_box)
+	news = hud.label(14)
+	news.custom_minimum_size = Vector2(390, 0)
+	news.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	news_box.add_child(news)
+	help = hud.label(14, Color(PAPER, 0.75))
+	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	help.offset_right = -28
+	help.offset_bottom = -20
+	add_child(help)
+	loading = ColorRect.new()
+	loading.color = Color(0.012, 0.03, 0.06)
+	loading.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(loading)
+	var ll := hud.label(24, AMBER)
+	ll.name = "l"
+	ll.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	ll.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading.add_child(ll)
+
+
+func load_text(s: String) -> void:
+	(loading.get_node("l") as Label).text = s
+	loading.visible = s != ""
+
+
+## A small card per area on the map: how many wait, what is wrong, and the way in.
+func _card(k: String) -> PanelContainer:
+	var p := _box(0.86)
+	p.custom_minimum_size = Vector2(286, 0)
+	map.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	p.add_child(v)
+	var t := _title(Border.NAMES[k], 19)
+	v.add_child(t)
+	var s := hud.label(15)
+	s.name = "s"
+	v.add_child(s)
+	var b := _button("Take command", func() -> void: game.enter(k))
+	_style(b, true)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(b)
+	return p
+
+
+func _top() -> void:
+	var p := _box(0.80)
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	p.offset_left = 24
+	p.offset_right = -24
+	p.offset_top = 18
+	add_child(p)
+	p.name = "top"
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 26)
+	p.add_child(r)
+	r.add_child(_title("Border Command", 19))
+	for q in [["public", "Public"], ["washington", "Washington"]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		r.add_child(h)
+		var l := hud.label(15)
+		l.text = q[1]
+		h.add_child(l)
+		var b := Control.new()
+		b.custom_minimum_size = Vector2(170, 22)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(b)
+		bars[q[0]] = b
+		b.draw.connect(func() -> void:
+			var x: float = game.sim.get(q[0])
+			b.draw_rect(Rect2(0, 6, 128, 10), Color(1, 1, 1, 0.14))
+			b.draw_rect(Rect2(0, 6, 1.28 * x, 10), RED if x < 25 else (AMBER if x < 50 else TEAL))
+			b.draw_string(hud.font, Vector2(138, 17), str(roundi(x)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(gap)
+	r.add_child(_button("Rules", func() -> void: rules_box.visible = not rules_box.visible))
+	clock = hud.label(15)
+	r.add_child(clock)
+	for i in 3:
+		var b := _button(["Pause", "1x", "3x"][i], func() -> void: game.pace = [0.0, 1.0, 3.0][i])
+		r.add_child(b)
+		speed_buttons.append(b)
+
+
+func _side() -> void:
+	side = _box()
+	side.position = Vector2(24, 86)
+	side.custom_minimum_size = Vector2(318, 0)
+	add_child(side)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	side.add_child(v)
+	side_title = _title("", 19)
+	v.add_child(side_title)
+	crew_rows = VBoxContainer.new()
+	crew_rows.add_theme_constant_override("separation", 3)
+	v.add_child(crew_rows)
+	for i in 5:
+		crew_rows.add_child(_button("", func() -> void:
+			picked = null if i == 0 else game.sim.areas[game.here].agents[i - 1]
+			placing = false))
+	v.add_child(_title("Orders"))
+	order_rows = VBoxContainer.new()
+	order_rows.add_theme_constant_override("separation", 3)
+	v.add_child(order_rows)
+	for i in 5:
+		var o: String = Border.ORDERS[i]
+		order_rows.add_child(_button("%d  %s" % [i + 1, Border.ORDER_NAMES[o]], func() -> void: give(o)))
+	v.add_child(_title("Gate"))
+	gate_button = _button("", func() -> void: game.sim.set_open(game.here, not game.sim.areas[game.here].open))
+	v.add_child(gate_button)
+	# the two areas you are not looking at
+	var o := HBoxContainer.new()
+	o.name = "others"
+	o.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	o.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	o.offset_right = -24
+	o.offset_top = 86
+	o.add_theme_constant_override("separation", 8)
+	add_child(o)
+	for k: String in Border.AREAS:
+		var back := _box(0.84)
+		o.add_child(back)
+		others[k] = _button("", func() -> void: game.enter(k))
+		back.add_child(others[k])
+
+
+func _rules() -> void:
+	rules_box = _box(0.92)
+	rules_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	rules_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	rules_box.offset_right = -24
+	rules_box.offset_top = 150
+	add_child(rules_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	rules_box.add_child(v)
+	v.add_child(_title("Your rules, in every area", 17))
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	v.add_child(g)
+	for k: String in Border.KINDS:
+		var l := hud.label(15)
+		l.text = Border.KIND_NAMES[k] + " "
+		g.add_child(l)
+		rule_buttons[k] = {}
+		for r: String in Border.VERDICTS:
+			var b := _button({"in": "Let in", "process": "Process", "back": "Turn back"}[r], func() -> void: game.sim.set_rule(k, r))
+			rule_buttons[k][r] = b
+			g.add_child(b)
+	var l := hud.label(15)
+	l.text = "Paper checks "
+	g.add_child(l)
+	for i in 2:
+		var b := _button(["Quick", "Careful"][i], func() -> void: game.sim.set_careful(i == 1))
+		care_buttons.append(b)
+		g.add_child(b)
+
+
+func _ask() -> void:
+	ask = _box(0.94)
+	add_child(ask)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	ask.add_child(v)
+	ask_text = hud.label(17)
+	ask_text.custom_minimum_size = Vector2(540, 0)
+	ask_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(ask_text)
+	v.add_child(_button("Stand by it", func() -> void: _answer("stand")))
+	ask_change = _button("", func() -> void: _answer("change"))
+	v.add_child(ask_change)
+	v.add_child(_button("No comment", func() -> void: _answer("none")))
+	v.add_child(_button("Go there and answer in person", func() -> void: game.meet_press(ask_area)))
+
+
+func _answer(c: String) -> void:
+	game.shout("say_" + c)
+	game.sim.answer(ask_area, c)
+
+
+func give(o: String) -> void:
+	if o == "spot":
+		placing = true
+	else:
+		placing = false
+		game.command(o, picked, Vector2.ZERO)
+
+
+## Where the map picture sits: it fills the window, and grows around an area while you zoom in on it.
+func lay_map(zoom: float, on: String) -> void:
+	var win := map.get_viewport_rect().size
+	var s := maxf(win.x / 1400.0, win.y / 737.0)
+	var base := (win - Vector2(1400, 737) * s) / 2
+	base.y = minf(0, win.y - 737 * s)
+	map_pic.size = Vector2(1400, 737) * s
+	map_pic.pivot_offset = Vector2.ZERO
+	if on:
+		var c: Vector2 = PIN[on] * s
+		var k := pow(9.0, zoom)
+		var from := base + c
+		map_pic.scale = Vector2(k, k)
+		map_pic.position = from.lerp(win / 2, smoothstep(0.0, 1.0, zoom)) - c * k
+	else:
+		map_pic.scale = Vector2.ONE
+		map_pic.position = base
+	map.modulate.a = 1.0 - smoothstep(0.75, 1.0, zoom)
+	for k: String in cards:
+		cards[k].visible = zoom < 0.05
+		var at: Vector2 = base + PIN[k] * s + CARD[k]
+		cards[k].position = at.clamp(Vector2(24, 90), win - cards[k].size - Vector2(24, 24))
+	pins.queue_redraw()
+
+
+## Where an area is on the screen.
+func pin(k: String) -> Vector2:
+	return map_pic.position + PIN[k] * map_pic.size.x / 1400.0 * map_pic.scale.x
+
+
+## Which pin the mouse is on.
+func pin_at(p: Vector2) -> String:
+	for k: String in PIN:
+		if pin(k).distance_to(p) < 60:
+			return k
+	return ""
+
+
+func _draw_pins() -> void:
+	for k: String in PIN:
+		var c: Color = TONE[game.sim.state(k)]
+		var p := pin(k)
+		var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.6) / 1.6
+		pins.draw_circle(p, 9, Color(c, 0.95), true, -1, true)
+		pins.draw_arc(p, 14, 0, TAU, 40, INK, 3, true)
+		if game.sim.state(k) != "calm":
+			pins.draw_arc(p, 14 + beat * 26, 0, TAU, 48, Color(c, 1.0 - beat), 3, true)
+
+
+func _status(k: String) -> String:
+	var a: Border.Area = game.sim.areas[k]
+	if a.press:
+		return "News crew here" if game.sim.press_ready(a) else "News crew coming"
+	if a.groups.any(func(g: Border.Group) -> bool: return g.state == "down" and not g.helped):
+		return "Someone collapsed"
+	if not a.open:
+		return "Gate closed"
+	return {"calm": "Running smoothly", "busy": "Getting busy", "trouble": "Line is too long"}[game.sim.state(k)]
+
+
+func _draw_tags() -> void:
+	if game.mode != "area" or game.zooming:
+		return
+	var a: Border.Area = game.sim.areas[game.here]
+	var used: Array[Rect2] = []
+	for g in a.agents:
+		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.05, 0)
+		if game.cam.is_position_behind(w):
+			continue
+		var p: Vector2 = game.cam.unproject_position(w)
+		var on := g == picked
+		var size := hud.font.get_string_size(g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		var r := Rect2(p + Vector2(-size.x / 2 - 7, -25), Vector2(size.x + 14, 21))
+		while used.any(func(o: Rect2) -> bool: return o.intersects(r)):
+			r.position.y -= 23  # agents standing together get a stack of names
+		used.append(r)
+		over.draw_rect(r, Color(AMBER, 0.95) if on else Color(INK, 0.78))
+		over.draw_string(hud.font, r.position + Vector2(7, 15), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK if on else TEAL)
+		if on:
+			var f: Vector2 = game.cam.unproject_position(w - Vector3(0, 2.05, 0))
+			over.draw_arc(f, 17, 0, TAU, 32, AMBER, 2.5, true)
+	for g in a.groups:
+		var s := ""
+		var c := AMBER
+		if g.state == "down" and not g.helped:
+			s = "Needs help"
+			c = RED
+		elif g.state == "runner" and g.pos.x < 24:
+			s = "Going around"
+			c = RED
+		elif g.state == "asking":
+			s = "News"
+		elif g.state == "line" and g.thirst > 0.6:
+			s = "Thirsty"
+		if not s:
+			continue
+		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.0, 0)
+		if game.cam.is_position_behind(w):
+			continue
+		var size := hud.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		var p: Vector2 = game.cam.unproject_position(w) - Vector2(size.x / 2, 8)
+		over.draw_rect(Rect2(p + Vector2(-6, -15), size + Vector2(12, 4)), Color(INK, 0.78))
+		over.draw_string(hud.font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+	if placing:
+		var m := over.get_local_mouse_position()
+		over.draw_arc(m, 13, 0, TAU, 32, AMBER, 2.5, true)
+		over.draw_string(hud.font, m + Vector2(20, 5), "Click where %s should go" % (picked.name if picked else "everyone"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER)
+
+
+## The agent under the mouse in the overhead view.
+func agent_at(p: Vector2) -> Border.Agent:
+	var best: Border.Agent
+	var d := 34.0
+	for g: Border.Agent in game.sim.areas[game.here].agents:
+		for up in [0.9, 2.3]:
+			var q: Vector2 = game.cam.unproject_position(game.world.at(g.pos.x, g.pos.y) + Vector3(0, up, 0))
+			if q.distance_to(p) < d:
+				d = q.distance_to(p)
+				best = g
+	return best
+
+
+func tick(dt: float) -> void:
+	var up: bool = game.mode != "ground"
+	visible = up or game.zooming
+	map.visible = game.mode == "map" or game.map_zoom < 1.0
+	var area: bool = game.mode == "area" and not game.zooming
+	side.visible = area
+	get_node("others").visible = area
+	over.visible = area
+	get_node("top").visible = up
+	news_box.visible = up and not hud.radio.visible
+	help.visible = up
+	over.queue_redraw()
+	pins.queue_redraw()
+	for k in bars:
+		bars[k].queue_redraw()
+	_slow -= dt
+	if not visible:
+		hud.radio.position = Vector2(44, map.get_viewport_rect().size.y - 40 - hud.radio.size.y)
+	if _slow > 0 or not visible:
+		return
+	_slow = 0.15
+	var sim: Border = game.sim
+	var secs := 17 * 3600 + 42 * 60 + int(sim.clock)
+	clock.text = "%02d:%02d:%02d" % [secs / 3600, secs / 60 % 60, secs % 60]
+	for i in 3:
+		_style(speed_buttons[i], game.pace == [0.0, 1.0, 3.0][i])
+	for k: String in Border.KINDS:
+		for r: String in Border.VERDICTS:
+			_style(rule_buttons[k][r], sim.rules[k] == r, {"in": TEAL, "process": AMBER, "back": RED}[r])
+	for i in 2:
+		_style(care_buttons[i], sim.careful == (i == 1))
+	for k: String in cards:
+		var a: Border.Area = sim.areas[k]
+		var l: Label = cards[k].find_child("s", true, false)
+		l.text = "%s\n%d waiting, %d in processing" % [_status(k), a.waiting(), a.in_tent()]
+		others[k].get_parent().visible = k != game.here
+		others[k].text = "%s: %s" % [Border.NAMES[k], _status(k).to_lower()]
+		var c: Color = TONE[sim.state(k)]
+		for s in ["font_color", "font_hover_color"]:
+			others[k].add_theme_color_override(s, c)
+		l.add_theme_color_override("font_color", PAPER)
+	if area:
+		_area(sim.areas[game.here])
+	var lines: Array[String] = []
+	for q in sim.log.slice(0, 4):
+		lines.push_front(("%s: %s" % [Border.NAMES[q.area], q.text]) if q.area else q.text)
+	news.text = "\n".join(lines)
+	news_box.reset_size()
+	_lay()
+	help.text = "Click an area, or scroll in on it" if game.mode == "map" else "Scroll to zoom, all the way in to stand there    WASD moves    Right-drag turns    M map"
+	# the news wants an answer
+	ask_area = ""
+	for k: String in Border.AREAS:
+		if sim.press_ready(sim.areas[k]) and (k == game.here or not ask_area):
+			ask_area = k
+	ask.visible = up and ask_area != "" and not game.zooming
+	if ask_area:
+		var a: Border.Area = sim.areas[ask_area]
+		ask_text.text = "The news in %s asks: %s" % [Border.NAMES[ask_area], ASKS[a.story]]
+		ask_change.text = "Change it: " + Border.FIXES[a.story].to_lower()
+
+
+## On the map the reports and the news sit above, clear of the area cards; over an area they sit below, clear of the people.
+func _lay() -> void:
+	var win := map.get_viewport_rect().size
+	ask.reset_size()
+	if game.mode == "map":
+		news_box.position = Vector2(24, 86)
+		hud.radio.position = Vector2(24, 86)
+		ask.position = Vector2(24, 100 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, 86)
+	else:
+		news_box.position = Vector2(24, win.y - 24 - news_box.size.y)
+		ask.position = Vector2((win.x - ask.size.x) / 2, win.y - 52 - ask.size.y - (hud.radio.size.y if hud.radio.visible else 0.0) - (hud.note_box.size.y if hud.note_box.visible else 0.0))
+		hud.radio.position = Vector2(24, win.y - 40 - hud.radio.size.y)
+
+
+func _area(a: Border.Area) -> void:
+	side_title.text = "%s, %s" % [Border.NAMES[a.key], Border.TOWNS[a.key]]
+	if picked and not picked in a.agents:
+		picked = null
+	for i in 5:
+		var b: Button = crew_rows.get_child(i)
+		if i == 0:
+			b.text = "Everyone"
+			_style(b, picked == null)
+		else:
+			var g := a.agents[i - 1]
+			b.text = "%-10s%s" % [g.name, TASKS.get(g.task, "")]
+			_style(b, picked == g)
+	var now := picked.order if picked else a.agents[0].order
+	for i in 5:
+		var same: bool = picked != null or a.agents.all(func(g: Border.Agent) -> bool: return g.order == now)
+		_style(order_rows.get_child(i), (placing and i == 4) or (not placing and same and Border.ORDERS[i] == now))
+	gate_button.text = "G  Close the gate" if a.open else "G  Open the gate"
+	_style(gate_button, not a.open, RED)

@@ -1,6 +1,6 @@
 class_name Person
 extends Node3D
-## Someone in the world: walks to a place, plays captured moves, looks at things and talks.
+## Someone's body: goes where the border says, plays captured moves, looks at things and talks.
 
 static var _moves: AnimationLibrary
 static var _speed := {}
@@ -8,20 +8,15 @@ static var _mats := {}
 
 var who := ""
 var woman := false
-var world: World
+var tag: RefCounted  # who this is in the border
+var fresh := true  # just appeared, so do not glide in from somewhere else
 var anim: AnimationPlayer
 var sk: Skeleton3D
 var limbs: Limbs
 var mouth: AudioStreamPlayer3D
-var goal := Vector3.INF  # walking there while set
-var face := Vector3.INF  # turn the body toward this while standing
-var look: Node3D  # keep the head on this
 var look_spot := Vector3.INF
-var hurry := false
-var vel := Vector3.ZERO
 var heading := 0.0
 var idle := "idle"
-var acting := 0.0
 var _playing := ""
 var _env := 0.0
 var _tick := 0
@@ -85,8 +80,7 @@ static func dress(mi: MeshInstance3D, who_: String) -> void:
 		mi.set_surface_override_material(i, material(who_, mi.mesh.surface_get_material(i).resource_name))
 
 
-func setup(w: World, who_: String, woman_: bool, model := "") -> void:
-	world = w
+func setup(who_: String, woman_: bool, model := "") -> void:
 	who = who_
 	woman = woman_
 	var sc: Node3D = load("res://models/people/%s.glb" % (model if model else who_)).instantiate()
@@ -124,83 +118,37 @@ func play(n: String, rate := 1.0) -> void:
 	anim.speed_scale = rate
 
 
-## Play a move for a while, then go back to standing.
-func act(n: String, sec: float) -> void:
-	play(n)
-	anim.seek(0)
-	acting = sec
-
-
-func say(stream: AudioStream, move := "") -> float:
+func say(stream: AudioStream) -> float:
 	mouth.stream = stream
 	mouth.volume_db = 2.0
 	mouth.play()
-	var sec := stream.get_length()
-	if move and goal == Vector3.INF:
-		act(move, sec + 0.3)
-	return sec
-
-
-func go(at: Vector3, fast := false) -> void:
-	goal = at
-	hurry = fast
-	acting = 0
-
-
-func arrived() -> bool:
-	return goal == Vector3.INF
+	return stream.get_length()
 
 
 func eyes() -> Vector3:
 	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin + Vector3(0, 0.08, 0)
 
 
-## others: places not to walk through, as Vector3(x, z, radius)
-func step(dt: float, others: Array) -> void:
-	acting -= dt
-	var want := Vector3.ZERO
-	if goal != Vector3.INF:
-		var d := Vector3(goal.x - position.x, 0, goal.z - position.z)
-		if d.length() < 0.22:
-			goal = Vector3.INF
-		else:
-			var top := (2.6 if hurry else 1.45)
-			want = d.normalized() * minf(top, 0.35 + d.length() * 1.3)
-	vel = vel.lerp(want, 1.0 - exp(-dt * 5.0))
-	var p := Vector2(position.x + vel.x * dt, position.z + vel.z * dt)
-	var near: Array = others.duplicate()
-	for cx in range(-1, 2):
-		for cz in range(-1, 2):
-			near.append_array(world.solids.get(Vector2i(floori(p.x / 4) + cx, floori(p.y / 4) + cz), []))
-	for o in near:
-		var c := Vector2(o.x, o.y)
-		var r: float = o.z + 0.28
-		if p.distance_to(c) < r and p.distance_to(c) > 0.001:
-			# slide around, always the same way, so nobody gets stuck pushing
-			var out := (p - c).normalized()
-			p = c + out * r + out.orthogonal() * dt * minf(vel.length(), 1.0) * 0.9
-	var side := world.line(-p.y).y
-	p.x = minf(p.x, side - 0.5) if position.x < side else maxf(p.x, side + 0.5)
-	position = Vector3(p.x, world.ground(p.x, p.y), p.y)
-
-	var v := vel.length()
-	var turn := heading
-	if v > 0.25:
-		turn = atan2(-vel.x, -vel.z)
-	elif face != Vector3.INF:
-		turn = atan2(-(face.x - position.x), -(face.z - position.z))
-	heading = lerp_angle(heading, turn, 1.0 - exp(-dt * 5.0))
+## Follow the border: be at this place, face this way, at this speed. stand is what to do when not walking.
+func track(dt: float, at: Vector3, turn: float, v: float, stand: String) -> void:
+	if fresh or position.distance_to(at) > 4.0:
+		position = at
+		heading = turn
+		fresh = false
+	else:
+		position = position.lerp(at, 1.0 - exp(-dt * 11.0))
+	heading = lerp_angle(heading, turn, 1.0 - exp(-dt * 6.0))
 	rotation.y = heading
 	if v > 0.18:
 		var clip := pick("jog" if v > 1.95 else "walk")
 		play(clip, v / (float(_speed[clip].speed) * sk.motion_scale))
-	elif acting <= 0:
-		play(idle)
+	elif mouth.playing and stand != "report":
+		play(pick("talk"))
+	else:
+		play(pick(stand) if stand else idle)
 
 	# head
 	var to := look_spot
-	if look:
-		to = look.eyes() if look is Person else look.global_position
 	var ok := to != Vector3.INF
 	if ok:
 		var l := to_local(to)

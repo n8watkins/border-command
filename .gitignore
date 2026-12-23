@@ -3,3 +3,4 @@ walk/.godot/
 build/
 shots/
 assets-src/
+__pycache__/

@@ -10,6 +10,10 @@ uniform sampler2D rocky_d : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D rocky_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tread : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_t : filter_linear_mipmap, repeat_enable;
+uniform float gate = 60.0;
+uniform float harbor = 0.0;  // 1 for paved harbor land with lawns
+uniform float green = 0.0;  // 1 where winter rain keeps the hills green
+uniform float beach = -100.0;  // below this height the ground is sand
 varying vec3 wp;
 
 void vertex() {
@@ -63,12 +67,12 @@ void fragment() {
 	t.w = max(t.w, t2.w);
 	t = mix(t, t3, t3.w * 0.6 * step(t.w, 0.5));
 	float soft = smoothstep(0.30, 0.62, texture(noise_t, vec2(lat * 0.2, s) / 13.0).g * 0.6 + mid.r * 0.5) * (1.0 - smoothstep(12.0, 45.0, dist));
-	float tr = t.w * soft;
+	float tr = t.w * soft * (1.0 - harbor);
 	nor = mix(nor, vec3(t.xy, nor.z), tr * 0.72);
 	col *= 1.0 - tr * 0.13;
 
 	// rust washes off the bollards into the soil
-	float stain = exp(-pow(UV.y / 0.75, 2.0)) * (0.55 + 0.45 * mid.g);
+	float stain = (1.0 - harbor) * exp(-pow(UV.y / 0.75, 2.0)) * (0.55 + 0.45 * mid.g);
 	col = mix(col, col * vec3(0.78, 0.50, 0.36), stain);
 
 	col *= mix(vec3(0.86, 0.84, 0.80), vec3(1.14, 1.06, 0.98), big.r);
@@ -78,10 +82,37 @@ void fragment() {
 	col = mix(col, col * vec3(0.72, 0.70, 0.66), smoothstep(7.0, 22.0, a) * 0.75);  // off the road the soil is darker and duller
 	col = mix(col, vec3(0.12, 0.11, 0.055), scrub * 0.7);
 
+	// ground cover, sand, and the paved places
+	float grow = smoothstep(0.35, 0.62, mid.g * 0.6 + big.b * 0.5) * smoothstep(4.0, 9.0, a);
+	float grain = dot(gc, vec3(0.33));
+	col = mix(col, grain * vec3(0.95, 1.05, 0.45), grow * green * 0.8);
+	float sand = 1.0 - smoothstep(beach, beach + 1.8, wp.y);
+	col = mix(col, grain * vec3(1.65, 1.40, 1.05), sand);
+	float u = UV.y;
+	float v = -wp.z - gate;
+	float edge = (mid.r - 0.5) * 1.6;
+	float site = smoothstep(-13.4, -12.6, u + edge * 0.5) * smoothstep(27.0, 25.0, u + edge) * smoothstep(-10.2, -9.4, v + edge * 0.5) * smoothstep(9.8, 9.0, v + edge * 0.5);
+	site = max(site, smoothstep(-20.6, -20.0, u) * smoothstep(-12.0, -12.6, u) * smoothstep(7.6, 8.2, v) * smoothstep(18.4, 17.8, v));
+	float road_on = harbor * step(a, 3.6);
+	float paved = clamp(max(max(site, harbor * smoothstep(-14.6, -14.4, u)), road_on), 0.0, 1.0);
+	float tar = max(1.0 - harbor, road_on);
+	vec3 pave = mix(vec3(0.40, 0.39, 0.37), vec3(0.105, 0.105, 0.11), tar) * (0.62 + grain * 1.1) * mix(0.9, 1.06, big.g) * (1.0 - 0.18 * (1.0 - harbor * 0.7) * smoothstep(0.5, 0.75, mid.r));
+	vec2 slab = abs(fract(vec2(u, v) / 5.0) - 0.5) * 5.0;
+	pave *= 1.0 - (1.0 - tar) * 0.45 * smoothstep(2.46, 2.49, max(slab.x, slab.y)) * (1.0 - smoothstep(30.0, 90.0, dist));
+	float worn = smoothstep(0.25, 0.55, mid.b + grain * 0.4);
+	float paint = step(abs(u - 1.35), 0.14) * step(abs(v), 3.3) + step(abs(abs(v) - 3.45), 0.06) * step(u, 1.4) * step(-6.6, u);
+	pave = mix(pave, vec3(0.62, 0.60, 0.54), clamp(paint, 0.0, 1.0) * worn * 0.8);
+	float line = harbor * step(a, 0.07) * step(fract(v / 6.0), 0.55) + harbor * step(abs(a - 3.35), 0.05);
+	pave = mix(pave, vec3(0.62, 0.42, 0.08), clamp(line, 0.0, 1.0) * worn * 0.8);
+	pave = mix(pave, col, (1.0 - harbor) * smoothstep(0.55, 0.8, mid.g * 0.7 + grain * 0.5) * 0.45);  // blown-in sand
+	col = mix(col, grain * vec3(0.52, 0.80, 0.28) * mix(0.8, 1.15, mid.r), harbor * (1.0 - paved));
+	col = mix(col, pave, paved);
+	nor = mix(nor, mix(vec3(0.5, 0.5, 1.0), gn, 0.22), paved);
+
 	ALBEDO = col;
 	NORMAL_MAP = nor;
 	NORMAL_MAP_DEPTH = mix(1.35, 0.6, smoothstep(10.0, 60.0, dist));
-	ROUGHNESS = clamp(arm.g * 0.25 + 0.75, 0.0, 1.0);
+	ROUGHNESS = clamp(arm.g * 0.25 + 0.75, 0.0, 1.0) - paved * 0.12;
 	AO = mix(1.0, arm.r, 0.85);
 	SPECULAR = 0.22;
 }

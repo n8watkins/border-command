@@ -27,7 +27,7 @@ func build(g: Node3D) -> void:
 	game = g
 	body = Person.new()
 	add_child(body)
-	body.setup(g.world, "ortiz", false, "you")
+	body.setup("ortiz", false, "you")
 	for mi in body.sk.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in mi.mesh.get_surface_count():  # so you never see through an open cuff or collar

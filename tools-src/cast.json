@@ -8,7 +8,18 @@
     "youth":    {"model": "Male_Adult_18"},
     "elder":    {"model": "Male_Adult_05"},
     "reporter": {"model": "Business_Female_01"},
-    "camera":   {"model": "Male_Adult_09"}
+    "camera":   {"model": "Male_Adult_09"},
+    "cole":     {"model": "Security_Male_01", "uniform": true},
+    "mother2":  {"model": "Female_Adult_06"},
+    "mother3":  {"model": "Female_Adult_03"},
+    "child2":   {"model": "Male_Child_02"},
+    "child3":   {"model": "Female_Child_02"},
+    "youth2":   {"model": "Male_Adult_04"},
+    "youth3":   {"model": "Male_Adult_17"},
+    "elder2":   {"model": "Male_Adult_14"},
+    "elder3":   {"model": "Male_Adult_03"},
+    "worker2":  {"model": "Delivery_Male_01"},
+    "worker3":  {"model": "Construction_Male_02"}
   },
   "moves": {
     "idle": "m_idle_neutral_01",

@@ -1,12 +1,21 @@
 class_name World
 extends Node3D
-## Builds the stretch of road from the generated data: ground, fence, plants, tower, SUV, prints, sky and light.
+## Builds one area from the generated data: ground, fence, crossing, plants, tower, sky and light.
 
 const CELL := 24.0
-const SUN_AZIMUTH := 66.0  # degrees right of straight ahead
-const SUN_HEIGHT := 12.5
-const SKY_SUN_AZIMUTH := 34.8  # where the sun sits in the sky photo
+## sun: degrees right of straight ahead, height; sky: photo and where the sun sits in it
+const LOOK := {
+	"tx": {"sun": [66.0, 12.5], "color": Color(1.0, 0.71, 0.44), "power": 3.3, "sky": "sky", "sky_sun": 34.8, "haze": Color(0.60, 0.50, 0.48), "air": Color(0.95, 0.84, 0.72), "fog": 0.0045, "warm": 1.16},
+	"ca": {"sun": [-62.0, 17.0], "color": Color(1.0, 0.80, 0.58), "power": 3.2, "sky": "sky_ca", "sky_sun": 35.9, "haze": Color(0.62, 0.62, 0.66), "air": Color(0.92, 0.88, 0.84), "fog": 0.007, "warm": 1.12},
+	"fl": {"sun": [118.0, 27.0], "color": Color(1.0, 0.90, 0.76), "power": 3.4, "sky": "sky_fl", "sky_sun": 72.3, "haze": Color(0.58, 0.66, 0.72), "air": Color(0.88, 0.93, 0.95), "fog": 0.005, "warm": 1.14},
+}
+const SEA := {"ca": -13.4, "fl": -2.0}
 
+var area := "tx"
+var gate := 60.0
+var lids: Array[MeshInstance3D] = []  # the roofs over the gate and the tent
+var leaves: Array[MeshInstance3D] = []  # the two halves of the gate
+var leaf_at := 1.0
 var data: Dictionary
 var near_info: Dictionary
 var near_h := PackedFloat32Array()
@@ -17,13 +26,12 @@ var cam_attr: CameraAttributesPractical
 var rotor: Node3D
 var heli: Node3D
 var beacons: Array[OmniLight3D] = []
-var find_pos: Vector3
 var sun_dir: Vector3
 var _models := {}
 var _kind := ""
 
 const SOLID := {"boulder_2": 1.1, "boulder_3": 1.3, "boulder_5": 0.55, "boulder_6": 0.55, "saguaro_a": 0.35, "saguaro_b": 0.4, "saguaro_c": 0.3,
-	"cholla_a": 0.45, "cholla_b": 0.35, "pear_a": 0.6, "pear_b": 0.5, "burchellii_medium": 0.9, "burchellii_small": 0.6}
+	"palm_a": 0.35, "palm_b": 0.35, "cholla_a": 0.45, "cholla_b": 0.35, "pear_a": 0.6, "pear_b": 0.5, "burchellii_medium": 0.9, "burchellii_small": 0.6}
 ## model or model family -> the scan its textures come from
 const SCAN := {"burchellii": "searsia_burchellii", "lucida": "searsia_lucida", "othonna": "othonna_cerarioides", "rooibos": "wild_rooibos_bush", "grass": "grass_medium_02",
 	"branch": "dry_branches_medium_01", "boulder_2": "namaqualand_boulder_02", "boulder_3": "namaqualand_boulder_03", "boulder_5": "namaqualand_boulder_05",
@@ -31,11 +39,13 @@ const SCAN := {"burchellii": "searsia_burchellii", "lucida": "searsia_lucida", "
 ## kind prefix -> [near distance, far distance, near casts shadow, far casts shadow]
 const RANGE := {"grass": [26.0, 60.0, true, false], "stone": [14.0, 38.0, false, false], "rock": [40.0, 110.0, true, false], "branch": [30.0, 70.0, true, false],
 	"rooibos": [32.0, 420.0, true, true], "lucida": [38.0, 520.0, true, true], "othonna": [34.0, 420.0, true, true], "burchellii": [48.0, 620.0, true, true],
-	"boulder": [45.0, 400.0, true, true], "saguaro": [60.0, 900.0, true, true], "cholla": [30.0, 160.0, true, true], "pear": [22.0, 160.0, true, true]}
+	"palm": [55.0, 900.0, true, true], "boulder": [45.0, 400.0, true, true], "saguaro": [60.0, 900.0, true, true], "cholla": [30.0, 160.0, true, true], "pear": [22.0, 160.0, true, true]}
 
 
-func build() -> void:
-	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+func build(area_: String) -> void:
+	area = area_
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s/world.json" % area))
+	gate = data.gate
 	near_info = data.near
 	_light()
 	_ground()
@@ -43,7 +53,11 @@ func build() -> void:
 	_scatter()
 	_fence()
 	_set_pieces()
-	_prints()
+	_site()
+	if area in SEA:
+		_sea()
+	if area == "fl":
+		_harbor()
 	_dust()
 
 
@@ -53,14 +67,15 @@ func tex(n: String) -> Texture2D:
 
 # ---------------------------------------------------------------- light and sky
 func _light() -> void:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_HEIGHT)
+	var lk: Dictionary = LOOK[area]
+	var az := deg_to_rad(lk.sun[0])
+	var el := deg_to_rad(lk.sun[1])
 	sun_dir = Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	sun = DirectionalLight3D.new()
 	add_child(sun)
-	sun.look_at_from_position(Vector3.ZERO, -sun_dir)
-	sun.light_color = Color(1.0, 0.71, 0.44)
-	sun.light_energy = 3.3
+	sun.transform = Transform3D().looking_at(-sun_dir)
+	sun.light_color = lk.color
+	sun.light_energy = lk.power
 	sun.light_angular_distance = 0.12  # any wider and the fence's stripes blur away
 	sun.light_volumetric_fog_energy = 1.5
 	sun.shadow_enabled = true
@@ -77,13 +92,13 @@ func _light() -> void:
 	env = Environment.new()
 	var sky := Sky.new()
 	var pano := PanoramaSkyMaterial.new()
-	pano.panorama = load("res://tex/sky.hdr")
+	pano.panorama = load("res://tex/%s.hdr" % lk.sky)
 	pano.energy_multiplier = 0.95
 	sky.sky_material = pano
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.sky_rotation = Vector3(0, -deg_to_rad(SUN_AZIMUTH - SKY_SUN_AZIMUTH), 0)
+	env.sky_rotation = Vector3(0, -deg_to_rad(lk.sun[0] - lk.sky_sun), 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -99,14 +114,14 @@ func _light() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_density = 0.00042
-	env.fog_light_color = Color(0.60, 0.50, 0.48)
+	env.fog_light_color = lk.haze
 	env.fog_light_energy = 0.75
 	env.fog_sun_scatter = 0.05
 	env.fog_aerial_perspective = 0.45
 	env.fog_sky_affect = 0.0
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0045
-	env.volumetric_fog_albedo = Color(0.95, 0.84, 0.72)
+	env.volumetric_fog_density = lk.fog
+	env.volumetric_fog_albedo = lk.air
 	env.volumetric_fog_anisotropy = 0.72
 	env.volumetric_fog_length = 90.0
 	env.volumetric_fog_detail_spread = 1.6
@@ -114,7 +129,7 @@ func _light() -> void:
 	env.volumetric_fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.10
-	env.adjustment_saturation = 1.16
+	env.adjustment_saturation = lk.warm
 	cam_attr = CameraAttributesPractical.new()
 	cam_attr.auto_exposure_enabled = true
 	cam_attr.auto_exposure_scale = 0.42
@@ -135,6 +150,10 @@ func _ground_material() -> ShaderMaterial:
 		m.set_shader_parameter(k, tex(k + ".jpg"))
 	m.set_shader_parameter("tread", tex("tread.png"))
 	m.set_shader_parameter("noise_t", tex("noise.png"))
+	m.set_shader_parameter("gate", gate)
+	m.set_shader_parameter("harbor", float(area == "fl"))
+	m.set_shader_parameter("green", float(area == "ca"))
+	m.set_shader_parameter("beach", -11.0 if area == "ca" else -100.0)
 	return m
 
 
@@ -142,7 +161,7 @@ func _ground() -> void:
 	var mat := _ground_material()
 	for part in ["far", "near"]:
 		var info: Dictionary = data[part]
-		var raw := FileAccess.get_file_as_bytes("res://data/%s.bin" % part).to_float32_array()
+		var raw := FileAccess.get_file_as_bytes("res://data/%s/%s.bin" % [area, part]).to_float32_array()
 		var nx := int(info.nx)
 		var ns := int(info.ns)
 		var st := float(info.step)
@@ -208,6 +227,8 @@ func line(s: float) -> Vector2:
 
 func _mountains() -> void:
 	var cols := [Color(0.20, 0.15, 0.115), Color(0.20, 0.155, 0.14), Color(0.21, 0.17, 0.17)]
+	if area != "tx":
+		cols = [Color(0.10, 0.12, 0.075), Color(0.13, 0.14, 0.12), Color(0.16, 0.17, 0.18)]
 	for k in data.rings.size():
 		var ring: Dictionary = data.rings[k]
 		var n: int = ring.h.size()
@@ -384,14 +405,8 @@ func _scatter() -> void:
 
 func _fence() -> void:
 	_kind = "fence"
-	var m := model("fence")
-	var cut_at := Vector2(data.find[0], data.find[2])
-	var best := 0
-	for i in data.panels.size():
-		var p: Array = data.panels[i]
-		var q: Array = data.panels[best]
-		if Vector2(p[0], p[2]).distance_to(cut_at) < Vector2(q[0], q[2]).distance_to(cut_at):
-			best = i
+	var mesh := area == "fl"
+	var m := model("harbor" if mesh else "fence")
 	for g in range(0, data.panels.size(), 8):
 		var xf := []
 		var mid := Vector3.ZERO
@@ -399,17 +414,10 @@ func _fence() -> void:
 			var p: Array = data.panels[i]
 			# panel runs along its local x; its far side (+y in Blender, -z here) faces away from the road
 			var t := Transform3D(Basis(Vector3.UP, p[3] - PI / 2), Vector3(p[0], p[1], p[2]))
-			if i == best:
-				var c := MeshInstance3D.new()
-				c.mesh = m["near_cut"]
-				c.transform = t
-				add_child(c)
-				find_pos = t.origin - Vector3(1.0, 0, 0)
-			else:
-				xf.append(t)
+			xf.append(t)
 			mid = t.origin
-		_multi(m["near_fence"], xf, 0, 75, true, mid)
-		_multi(m["far_fence"], xf, 75, 1200, true, mid)
+		_multi(m["near_mesh" if mesh else "near_fence"], xf, 0, 45 if mesh else 75, true, mid)
+		_multi(m["far_mesh" if mesh else "far_fence"], xf, 45 if mesh else 75, 1200, true, mid)
 
 
 func _place(file: String, name_: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:
@@ -454,16 +462,6 @@ func _set_pieces() -> void:
 		if not cc in solids:
 			solids[cc] = []
 		solids[cc].append(Vector3(s[0] + f.x * k * 0.55, s[2] + f.z * k * 0.55, 1.25))
-	# what the tracks lead to
-	var fp := find_pos
-	var put := func(n: String, dx: float, dz: float, yaw: float, tilt := 0.0) -> void:
-		var q := _place("finds", n, Vector3(fp.x + dx, ground(fp.x + dx, fp.z + dz) + 0.01, fp.z + dz), yaw)
-		if tilt != 0.0:
-			q.rotation.z = tilt
-			q.position.y += 0.085
-	put.call("backpack", -0.35, 0.55, 2.1)
-	put.call("jug", -0.95, 0.15, 0.6)
-	put.call("jug", -0.75, -0.45, 1.0, PI / 2)
 	# patrol helicopter, far off
 	heli = Node3D.new()
 	add_child(heli)
@@ -476,22 +474,134 @@ func _set_pieces() -> void:
 	heli.add_child(rotor)
 
 
-func _prints() -> void:
-	var al := [tex("boot_a.png"), tex("boot_a_r.png")]
-	var no := [tex("boot_n.png"), tex("boot_n_r.png")]
-	for p in data.steps:
-		var d := Decal.new()
-		d.texture_albedo = al[int(p[3])]
-		d.texture_normal = no[int(p[3])]
-		d.size = Vector3(0.14, 0.5, 0.35)
-		d.albedo_mix = 0.85
-		d.normal_fade = 0.2
-		d.position = Vector3(p[0], ground(p[0], p[1]), p[1])
-		d.rotation.y = p[2]
-		d.distance_fade_enabled = true
-		d.distance_fade_begin = 28
-		d.distance_fade_length = 10
-		add_child(d)
+## A point of the crossing on the ground: u meters past the fence, v meters along it from the gate.
+func at(u: float, v: float) -> Vector3:
+	var x := line(gate + v).y + u
+	return Vector3(x, ground(x, -(gate + v)), -(gate + v))
+
+
+## The same the other way round: which (u, v) a point in the world is.
+func uv(p: Vector3) -> Vector2:
+	return Vector2(p.x - line(-p.z).y, -p.z - gate)
+
+
+func _solid(u: float, v: float, r: float) -> void:
+	var p := at(u, v)
+	var c := Vector2i(floori(p.x / 4), floori(p.z / 4))
+	if not c in solids:
+		solids[c] = []
+	solids[c].append(Vector3(p.x, p.z, r))
+
+
+func _put(file: String, name_: String, u: float, v: float, yaw := 0.0) -> MeshInstance3D:
+	return _place(file, name_, at(u, v), yaw)
+
+
+func _site() -> void:
+	_put("gatehouse", "gatehouse", 0, 0)
+	lids.append(_put("gatehouse", "roof", 0, 0))
+	for s in [-1, 1]:
+		leaves.append(_put("gatehouse", "leaf", 0.22, 2.35 * s))
+	lids.append(_put("camp", "tent", Border.TENT.x, Border.TENT.y))
+	_put("camp", "waterstand", -1.9, 7.4)
+	_put("camp", "flag", -7.6, -8.6, 0.4)
+	for p: Vector2 in [Vector2(-11.6, -9.0), Vector2(-11.6, 9.4), Vector2(8, -6.5), Vector2(20, 9.0)]:
+		_put("camp", "mast", p.x, p.y, PI if p.x > 0 else 0.0)
+		_solid(p.x, p.y, 0.4)
+		var l := SpotLight3D.new()
+		l.light_color = Color(1.0, 0.86, 0.66)
+		l.light_energy = 5.0
+		l.spot_range = 24
+		l.spot_angle = 52
+		var from := at(p.x, p.y) + Vector3(0, 8.6, 0)
+		l.transform = Transform3D(Basis(), from).looking_at(at(-3.0 if p.x < 0 else p.x - 3.0, p.y * 0.3))
+		add_child(l)
+	for v in [-1.7, 1.7]:  # under the canopy
+		var o := OmniLight3D.new()
+		o.light_color = Color(1.0, 0.86, 0.66)
+		o.light_energy = 1.6
+		o.omni_range = 7
+		o.position = at(-3.6, v) + Vector3(0, 3.3, 0)
+		add_child(o)
+	var rail := []
+	for i in 8:
+		for v in [-1.15, 1.6, 4.7]:
+			if not (v == 1.6 and i > 6) and not (v == 4.7 and i == 0):
+				rail.append(Transform3D(Basis(), at(3.0 + i * 2.0, v)))
+	rail.append(Transform3D(Basis(Vector3.UP, PI / 2), at(2.0, 3.9)))
+	_kind = "rail"
+	_multi(model("camp")["rail"], rail, 0, 220, true, at(10, 0))
+	for v in [-10.8, 21.5]:
+		for k in [-1.8, 1.8]:
+			_put("camp", "barrier", -9.5 + k * 2.0, v, 0.1 * k)
+			for e in [-1.0, 0.0, 1.0]:
+				_solid(-9.5 + k * 2.0, v + e, 0.4)
+	for q in [[-3.35, -1.0, 0.65], [-3.35, 1.0, 0.65], [-0.9, -4.9, 0.3], [-0.9, 4.9, 0.3], [-6.3, -4.9, 0.3], [-6.3, 4.9, 0.3], [-6.3, 0, 0.3],
+			[-3.6, -7.1, 1.5], [-5.2, -7.1, 1.5], [-1.9, 6.8, 0.5], [-1.9, 7.4, 0.5], [-1.9, 8.0, 0.5], [-7.6, -8.6, 0.2],
+			[-18.5, 9.2, 0.6], [-18.5, 11.0, 0.6], [-18.5, 13.0, 0.6], [-18.5, 15.0, 0.6], [-18.5, 16.8, 0.6], [-12.5, 9.0, 0.15], [-12.5, 13.0, 0.15], [-12.5, 17.0, 0.15]]:
+		_solid(q[0], q[1], q[2])
+
+
+func _sea() -> void:
+	var q := PlaneMesh.new()
+	q.size = Vector2(9000, 9000)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/sea.gdshader")
+	m.set_shader_parameter("noise_t", tex("noise.png"))
+	if area == "fl":
+		m.set_shader_parameter("deep", Color(0.02, 0.16, 0.18))
+		m.set_shader_parameter("shallow", Color(0.05, 0.30, 0.28))
+		m.set_shader_parameter("chop", 0.5)
+	var n := MeshInstance3D.new()
+	n.mesh = q
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.position.y = SEA[area]
+	add_child(n)
+
+
+func _harbor() -> void:
+	_put("harbor", "ferry", 37.2, 4).position.y = SEA.fl + 1.75
+	_put("harbor", "gangway", 33.0, 0).position.y = 0.0
+	for v in range(-40, 90, 9):
+		_put("harbor", "bollard", 35.2, v).position.y = 0.0
+	_put("harbor", "crane", 27, 62).position.y = 0.0
+	_put("harbor", "crane", 27, 118).position.y = 0.0
+	# containers in stacks, each with its own color
+	var r := RandomNumberGenerator.new()
+	r.seed = 4
+	var cols := [Color(0.30, 0.07, 0.04), Color(0.03, 0.16, 0.17), Color(0.05, 0.09, 0.22), Color(0.50, 0.27, 0.05), Color(0.34, 0.33, 0.30)]
+	var paint := []
+	for col: Color in cols:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 0.55
+		paint.append(m)
+	for row in 12:
+		for c in 3:
+			for z in r.randi_range(1, 3):
+				var n := _put("harbor", "container", 6.5 + c * 3.0, 50 + row * 6.6)
+				n.set_surface_override_material(0, paint[r.randi() % 5])
+				n.position.y = z * 2.62
+	# the city across the lawns
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	var b := BoxMesh.new()
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/city.gdshader")
+	b.material = sm
+	mm.mesh = b
+	mm.instance_count = 150
+	for i in 150:
+		var tall := r.randf_range(12, 45) if r.randf() < 0.65 else r.randf_range(50, 130)
+		var s := Vector3(r.randf_range(16, 34), tall, r.randf_range(16, 34))
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(s), Vector3(r.randf_range(-900, -270), tall / 2 - 1, r.randf_range(-1100, 500))))
+		var tone: Color = [Color(0.55, 0.45, 0.36), Color(0.30, 0.38, 0.42), Color(0.62, 0.60, 0.56)][r.randi() % 3]
+		mm.set_instance_custom_data(i, Color(0.42, 0.40, 0.37).lerp(tone, r.randf()))
+	var c := MultiMeshInstance3D.new()
+	c.multimesh = mm
+	add_child(c)
 
 
 func _dust() -> void:
@@ -527,7 +637,20 @@ func _dust() -> void:
 	add_child(p)
 
 
-func animate(t: float) -> void:
+## From above you look through the roofs at the people under them.
+func see_through(on: bool) -> void:
+	for m in lids:
+		m.transparency = 0.93 if on else 0.0
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func animate(t: float, open := true, dt := 0.0) -> void:
+	leaf_at = move_toward(leaf_at, 1.0 if open else 0.0, dt * 0.45)
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var p := at(0.22, s * (2.35 + 4.7 * smoothstep(0.0, 1.0, leaf_at)))
+		p.y = at(0, 0).y
+		leaves[i].position = p
 	rotor.rotation.y = t * 31.0
 	var a := t * 0.028 + 0.5
 	heli.position = Vector3(-60 + sin(a) * 260, 92 + sin(t * 0.3) * 2, -520 + cos(a) * 90)
