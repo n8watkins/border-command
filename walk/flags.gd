@@ -133,7 +133,7 @@ func urgent() -> Array:
 	if sim.stakes.card:
 		return ["A report from %s needs an answer" % Border.NAMES[sim.stakes.card.area] + up, Desk.AMBER]
 	if sim.stakes.snag and not sim.stakes.snag.has("gone"):
-		return ["Today's order is in trouble. For half: " + sim.stakes.order.back, Desk.RED]
+		return ["Order in trouble, %s" % sim.stakes.way_back() + up, Desk.RED]  # short: the stamp is beside it
 	if a.waiting() > 9 and a.line():
 		return ["The line is too long, %d waiting" % a.waiting() + where(a.line()[-1].pos), Desk.AMBER]
 	for k: String in Border.AREAS:
@@ -155,7 +155,7 @@ func hint() -> String:
 	var who: String = p.name if p is Border.Agent else "someone in line"
 	if p.pos.distance_to(me) < 3.4:
 		return "Look at %s to talk. They are%s." % [who, where(p.pos).trim_prefix(",")]
-	return "Nobody in front of you. The closest is %s%s." % [who, where(p.pos)]
+	return "Nobody in front of you.\nThe closest is %s%s." % [who, where(p.pos)]
 
 
 func _nearest(l: Array) -> RefCounted:
@@ -177,4 +177,4 @@ func where(at: Vector2) -> String:
 		way = "behind you"
 	elif absf(a) > 0.6:
 		way = "to your left" if a > 0 else "to your right"
-	return ", %d\u00a0m %s" % [roundi(off.length()), way]  # the number and its unit stay on one line
+	return ", %d m %s" % [roundi(off.length()), way]
