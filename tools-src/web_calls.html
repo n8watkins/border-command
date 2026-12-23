@@ -1,0 +1,271 @@
+<script>
+// Drops the calls to the graphics card that change nothing.
+// Godot sets everything anew for every single thing it draws, more than ten thousand calls a frame, and most of them repeat what is set already.
+// In a browser each call is checked twice and handed to another process, so the calls cost far more than the drawing does.
+// This remembers what is set and only passes on what differs. The picture stays the same to the last pixel.
+// It also asks for the fast card on a computer with two. That is only a wish: F3 in the game shows which one it got.
+// Add ?calls=all to the address to switch it off, to compare.
+(() => {
+  const get = HTMLCanvasElement.prototype.getContext;
+  const all = new URLSearchParams(location.search).get("calls") === "all";
+  HTMLCanvasElement.prototype.getContext = function (kind, wish) {
+    const gl = get.call(this, kind, kind === "webgl2" ? { ...wish, powerPreference: "high-performance" } : wish);
+    if (gl && kind === "webgl2") {
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      window.graphicsChip = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    }
+    if (gl && kind === "webgl2" && !gl.remembers && !all) {
+      gl.remembers = true;
+      remember(gl);
+    }
+    return gl;
+  };
+
+  function remember(gl) {
+    const was = (name) => gl[name].bind(gl);
+
+    // ---- which numbers each vertex attribute reads; kept per vertex array
+    const fresh = () => ({ on: 0, want: 0, step: new Array(32).fill(0), from: new Array(32).fill(null), index: null });
+    const kept = new WeakMap();
+    const first = fresh();
+    let rows = first, array = null, bound = null;
+    const { ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER } = gl;
+
+    const bindVertexArray = was("bindVertexArray");
+    gl.bindVertexArray = (v) => {
+      if (v === array) return;
+      array = v;
+      if (v) {
+        rows = kept.get(v);
+        if (!rows) kept.set(v, (rows = fresh()));
+      } else rows = first;
+      bindVertexArray(v);
+    };
+    const deleteVertexArray = was("deleteVertexArray");
+    gl.deleteVertexArray = (v) => {
+      if (v && v === array) {
+        array = null;
+        rows = first;
+      }
+      deleteVertexArray(v);
+    };
+    const bindBuffer = was("bindBuffer");
+    gl.bindBuffer = (what, b) => {
+      if (what === ARRAY_BUFFER) {
+        if (b === bound) return;
+        bound = b;
+      } else if (what === ELEMENT_ARRAY_BUFFER) {
+        if (b === rows.index) return;
+        rows.index = b;
+      }
+      bindBuffer(what, b);
+    };
+    const deleteBuffer = was("deleteBuffer");
+    gl.deleteBuffer = (b) => {
+      if (b) {
+        if (b === bound) bound = null;
+        if (b === rows.index) rows.index = null;
+        for (let i = 0; i < 32; i++) if (rows.from[i]?.b === b) rows.from[i] = null;
+      }
+      deleteBuffer(b);
+    };
+    // Godot switches attributes on before a draw and off after it, so only what a draw really needs switched is switched, right before it
+    const enableVertexAttribArray = was("enableVertexAttribArray"), disableVertexAttribArray = was("disableVertexAttribArray");
+    gl.enableVertexAttribArray = (i) => void (rows.want |= 1 << i);
+    gl.disableVertexAttribArray = (i) => void (rows.want &= ~(1 << i));
+    const settle = () => {
+      let left = rows.on ^ rows.want;
+      rows.on = rows.want;
+      while (left) {
+        const i = 31 - Math.clz32(left);
+        left &= ~(1 << i);
+        if (rows.want & (1 << i)) enableVertexAttribArray(i);
+        else disableVertexAttribArray(i);
+      }
+    };
+    const drawArrays = was("drawArrays"), drawElements = was("drawElements"), drawRangeElements = was("drawRangeElements");
+    const drawArraysInstanced = was("drawArraysInstanced"), drawElementsInstanced = was("drawElementsInstanced");
+    gl.drawArrays = (kind, from, n) => {
+      if (rows.on !== rows.want) settle();
+      drawArrays(kind, from, n);
+    };
+    gl.drawElements = (kind, n, type, at) => {
+      if (rows.on !== rows.want) settle();
+      drawElements(kind, n, type, at);
+    };
+    gl.drawRangeElements = (kind, a, b, n, type, at) => {
+      if (rows.on !== rows.want) settle();
+      drawRangeElements(kind, a, b, n, type, at);
+    };
+    gl.drawArraysInstanced = (kind, from, n, many_) => {
+      if (rows.on !== rows.want) settle();
+      drawArraysInstanced(kind, from, n, many_);
+    };
+    gl.drawElementsInstanced = (kind, n, type, at, many_) => {
+      if (rows.on !== rows.want) settle();
+      drawElementsInstanced(kind, n, type, at, many_);
+    };
+    // what an attribute holds while it is off; the same for every vertex array
+    const plain = new Array(32).fill(null);
+    for (const name of ["vertexAttribI4ui", "vertexAttribI4i", "vertexAttrib4f"]) {
+      const go = was(name);
+      gl[name] = (i, a, b, c, d) => {
+        const p = plain[i];
+        if (p && p[0] === name && p[1] === a && p[2] === b && p[3] === c && p[4] === d) return;
+        plain[i] = [name, a, b, c, d];
+        go(i, a, b, c, d);
+      };
+    }
+    const vertexAttribDivisor = was("vertexAttribDivisor");
+    gl.vertexAttribDivisor = (i, n) => {
+      if (rows.step[i] === n) return;
+      rows.step[i] = n;
+      vertexAttribDivisor(i, n);
+    };
+    const same = (i, size, type, norm, stride, at) => {
+      const p = rows.from[i];
+      if (p === null) {
+        rows.from[i] = { b: bound, size, type, norm, stride, at };
+        return false;
+      }
+      if (p.b === bound && p.at === at && p.size === size && p.type === type && p.stride === stride && p.norm === norm) return true;
+      p.b = bound;
+      p.size = size;
+      p.type = type;
+      p.norm = norm;
+      p.stride = stride;
+      p.at = at;
+      return false;
+    };
+    const vertexAttribPointer = was("vertexAttribPointer");
+    gl.vertexAttribPointer = (i, size, type, norm, stride, at) => {
+      if (!same(i, size, type, !!norm, stride, at)) vertexAttribPointer(i, size, type, norm, stride, at);
+    };
+    const vertexAttribIPointer = was("vertexAttribIPointer");
+    gl.vertexAttribIPointer = (i, size, type, stride, at) => {
+      if (!same(i, size, type, "whole", stride, at)) vertexAttribIPointer(i, size, type, stride, at);
+    };
+
+    // ---- textures: which slot is meant only matters once something is put in it
+    const slots = Array.from({ length: gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) }, () => new Map());
+    const { TEXTURE0 } = gl;
+    let slot = 0, told = 0;
+    const activeTexture = was("activeTexture");
+    gl.activeTexture = (t) => void (slot = t - TEXTURE0);
+    const tell = () => {
+      if (told !== slot) {
+        told = slot;
+        activeTexture(TEXTURE0 + slot);
+      }
+    };
+    const bindTexture = was("bindTexture");
+    gl.bindTexture = (what, t) => {
+      const s = slots[slot];
+      if (s && s.get(what) === t) return;
+      tell();
+      s?.set(what, t);
+      bindTexture(what, t);
+    };
+    const deleteTexture = was("deleteTexture");
+    gl.deleteTexture = (t) => {
+      if (t) for (const s of slots) for (const [what, have] of s) if (have === t) s.set(what, null);
+      deleteTexture(t);
+    };
+    for (const name of ["texParameteri", "texParameterf", "getTexParameter", "generateMipmap", "texImage2D", "texSubImage2D", "texImage3D", "texSubImage3D", "texStorage2D", "texStorage3D",
+      "copyTexImage2D", "copyTexSubImage2D", "copyTexSubImage3D", "compressedTexImage2D", "compressedTexSubImage2D", "compressedTexImage3D", "compressedTexSubImage3D", "getParameter"]) {
+      const go = was(name);
+      gl[name] = (...a) => {
+        tell();
+        return go(...a);
+      };
+    }
+
+    // ---- the numbers handed to a shader; each place belongs to one shader and holds what it was last given
+    let shader = null;
+    const useProgram = was("useProgram");
+    gl.useProgram = (p) => {
+      if (p === shader) return;
+      shader = p;
+      useProgram(p);
+    };
+    const deleteProgram = was("deleteProgram");
+    gl.deleteProgram = (p) => {
+      if (p === shader) gl.useProgram(null);
+      deleteProgram(p);
+    };
+    const linkProgram = was("linkProgram");
+    let links = 0; // linking again sets everything back to zero
+    gl.linkProgram = (p) => {
+      p.link = ++links;
+      linkProgram(p);
+    };
+    const getUniformLocation = was("getUniformLocation");
+    gl.getUniformLocation = (p, name) => {
+      const l = getUniformLocation(p, name);
+      if (l && name.includes("[")) l.list = true; // part of a list can also be set through the whole list, so never skip those
+      return l;
+    };
+    for (const n of [1, 2, 3, 4]) {
+      for (const kind of ["f", "i", "ui"]) {
+        const one = `uniform${n}${kind}`;
+        const go = was(one);
+        gl[one] = (l, a, b, c, d) => {
+          if (!l) return;
+          const v = l.now;
+          if (v && l.link === shader?.link && v[0] === a && (n < 2 || v[1] === b) && (n < 3 || v[2] === c) && (n < 4 || v[3] === d)) return;
+          if (!l.list) {
+            l.now = [a, b, c, d];
+            l.link = shader?.link;
+          }
+          n === 1 ? go(l, a) : n === 2 ? go(l, a, b) : n === 3 ? go(l, a, b, c) : go(l, a, b, c, d);
+        };
+        many(one + "v", n);
+      }
+      if (n > 1) {
+        const go = was(`uniformMatrix${n}fv`);
+        gl[`uniformMatrix${n}fv`] = (l, turned, data, at = 0, len = 0) => {
+          if (l && (turned || !held(l, data, at, len || data.length - at, n * n))) go(l, turned, data, at, len);
+        };
+      }
+    }
+    function many(name, n) {
+      const go = was(name);
+      gl[name] = (l, data, at = 0, len = 0) => {
+        if (l && !held(l, data, at, len || data.length - at, n)) go(l, data, at, len);
+      };
+    }
+    /** Whether this place already holds these numbers; if not, it does from now on. */
+    function held(l, data, at, len, size) {
+      if (l.list) return false;
+      if (len !== size) {
+        l.list = true;
+        l.now = null;
+        return false;
+      }
+      let v = l.now;
+      if (v && v.length >= size && l.link === shader?.link) {
+        let i = 0;
+        while (i < size && v[i] === data[at + i]) i++;
+        if (i === size) return true;
+      } else v = l.now = new Array(Math.max(size, 4)).fill(0);
+      l.link = shader?.link;
+      for (let i = 0; i < size; i++) v[i] = data[at + i];
+      return false;
+    }
+
+    // ---- switches
+    const switches = new Map();
+    const enable = was("enable"), disable = was("disable");
+    gl.enable = (what) => {
+      if (switches.get(what) === true) return;
+      switches.set(what, true);
+      enable(what);
+    };
+    gl.disable = (what) => {
+      if (switches.get(what) === false) return;
+      switches.set(what, false);
+      disable(what);
+    };
+  }
+})();
+</script>
