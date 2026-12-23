@@ -823,7 +823,7 @@ func _panga(old: bool) -> ArrayMesh:
 		_tube(st, rim.map(func(q: Array) -> Vector3: return q[s]), 0.036, func(_i: int, _j: int) -> Color: return white * 0.92, 6)
 	_tube(st, [rim[0][0], rim[0][1]], 0.036, func(_i: int, _j: int) -> Color: return white * 0.92, 6)
 	for z: float in [-1.95, -0.85, 0.35, 1.5]:
-		_box(st, Vector3(0, 0.36, z), Vector3(1.44 if z > -1.5 else 1.16, 0.05, 0.27), Color(0.45, 0.33, 0.20) if old else Color(0.55, 0.42, 0.27))
+		_box(st, Vector3(0, 0.36, z), Vector3(1.44 if z > -1.5 else 0.92, 0.05, 0.27), Color(0.45, 0.33, 0.20) if old else Color(0.55, 0.42, 0.27))
 	# the motor: down in the water, or tilted up on the boat nobody steers
 	var tilt := Basis(Vector3.RIGHT, 0.95 if old else 0.0)
 	var hinge := Vector3(0, 0.66, 3.22)
@@ -844,7 +844,7 @@ func _panga(old: bool) -> ArrayMesh:
 	else:
 		var coil := []
 		for i in 28:
-			coil.append(Vector3(0.3 + cos(i * 0.9) * 0.17, 0.16 + i * 0.004, -2.35 + sin(i * 0.9) * 0.17))
+			coil.append(Vector3(cos(i * 0.9) * 0.15, 0.17 + i * 0.004, -1.45 + sin(i * 0.9) * 0.15))
 		_tube(st, coil, 0.017, func(_i: int, _j: int) -> Color: return Color(0.72, 0.66, 0.48), 5)
 	return _done(st, _paint(0.62 if old else 0.42, 0.4))
 
@@ -1070,6 +1070,8 @@ func stage(what: String, k: String) -> void:
 		b.order(k, null, "gate")
 	for i in 4000:
 		b.tick(0.1)
+		if what != "sea_guard":
+			_star.wet.cold = minf(_star.wet.cold, 0.5)  # or the Coast Guard may be there before the picture
 		var far := Sea.off(k, _star.pos)
 		match what:
 			"sea_boat":
@@ -1098,13 +1100,15 @@ func pose_shot(what: String, u: float, v: float, turn: float, tilt: float) -> vo
 		return
 	await game._stand(game.here, _star.pos.x + u, _star.pos.y + v, 0, tilt)
 	var to: Vector3 = game.world.at(_star.pos.x, _star.pos.y) - game.pos
-	game.yaw = atan2(-to.x, -to.z) + deg_to_rad(turn)
+	game.yaw = atan2(-to.x, -to.z)
 	game.look = Vector2(game.yaw, game.pitch)
 	game.last_look = game.look
 	await game._frames(3)
+	if not what in ["sea_tow", "sea_ashore"]:
+		game.use()
+	game.yaw += deg_to_rad(turn)
 	if what in ["sea_tow", "sea_ashore"]:
 		return
-	game.use()
 	await game._frames(2)
 	game.choose(1)
 	if what == "sea_talk":
