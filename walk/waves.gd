@@ -4,18 +4,7 @@ extends RefCounted
 ## No drawing here. border.gd lets the people in and asks how busy it is; strip.gd and routes.gd show the plan.
 ## Everyone in a wave is a person with a reason to come. The aim is that they are all seen, safe and answered in time.
 
-## How hard each day is, one row a day. This is the table to turn up or down, and nothing else needs to change with it.
-## waves: how many, over all three areas; dark: how many of those come at night; groups: the fewest and the most in one;
-## around: the share that goes around the gate by day, and at night. The shares bite first: that is what gets past the fence.
-const WEEK := [
-	{"waves": 1, "dark": 0, "groups": [7, 9], "around": [0.2, 0.5]},
-	{"waves": 2, "dark": 0, "groups": [8, 10], "around": [0.2, 0.5]},
-	{"waves": 3, "dark": 1, "groups": [9, 11], "around": [0.2, 0.5]},
-	{"waves": 3, "dark": 1, "groups": [10, 12], "around": [0.2, 0.5]},
-	{"waves": 4, "dark": 1, "groups": [11, 13], "around": [0.2, 0.5]},
-	{"waves": 4, "dark": 2, "groups": [12, 14], "around": [0.2, 0.5]},
-	{"waves": 6, "dark": 3, "groups": [13, 15], "around": [0.2, 0.5]},
-]
+## How many come each day, and how many of them go around the gate, is in mode.gd.
 ## between waves this much of the usual number of people comes, everywhere. With 0.66, detaining on a hunch stops being punished.
 const QUIET := 0.8
 const NIGHT := 12.0  # hours after seven in the morning
@@ -25,6 +14,7 @@ const CALL := Border.HOUR  # the chief calls this long before the first of them
 const IN_TIME := 5.0 * Border.HOUR  # an answer within this long of arriving
 const LEAVE := 7.0 * Border.HOUR  # after the last of them came, nobody waits longer than this to say how it went
 const APART := 1.4  # hours between the starts of two waves, when there is room
+const TOGETHER := 1.0  # two waves in different areas that start within this many hours need you in both at once
 const WELL := 0.9  # a wave went well when nobody collapsed and this many of the people in it were seen and answered in time
 const THANKS := 1.0  # what the public gives back when a wave went well and everyone in it was let in or heard
 
@@ -34,14 +24,14 @@ const TYPES := {
 	"weekend": {"area": "ca", "hours": [7.0, 9.0], "mix": {"family": 5.0, "visitor": 4.0, "asylum": 1.0}, "gap": 6.5},
 	"coast": {"area": "ca", "hours": [14.3, 17.2], "mix": {"asylum": 4.0, "family": 3.0, "worker": 2.0}, "gap": 6.5},
 	"shift": {"area": "tx", "hours": [1.1, 1.6], "mix": {"worker": 8.0, "visitor": 1.0, "family": 1.0}, "gap": 6.0},
-	"walkers": {"area": "tx", "hours": [3.6, 4.6], "mix": {"family": 6.0, "asylum": 3.0, "worker": 1.0}, "gap": 6.5},
+	"morning": {"area": "tx", "hours": [3.6, 4.6], "mix": {"family": 6.0, "asylum": 3.0, "worker": 1.0}, "gap": 6.5},
 	"evening": {"area": "tx", "hours": [9.5, 10.6], "mix": {"worker": 7.0, "visitor": 2.0, "family": 1.0}, "gap": 6.0},
 	"desert": {"area": "tx", "hours": [15.0, 17.6], "mix": {"asylum": 4.0, "family": 3.0, "worker": 3.0}, "gap": 6.5},
 	"ferry": {"area": "fl", "hours": [5.0, 7.8], "mix": {"visitor": 5.0, "family": 3.0, "asylum": 2.0}, "gap": 2.2},
 	"sundown": {"area": "fl", "hours": [10.2, 11.6], "mix": {"visitor": 4.0, "family": 4.0, "asylum": 2.0}, "gap": 2.2},
 	"late": {"area": "fl", "hours": [13.6, 16.4], "mix": {"asylum": 5.0, "family": 3.0, "worker": 1.0}, "gap": 2.2},
 }
-const FIRST := {"kind": "walkers", "at": 3.0}  # the first morning: a small one, a minute and a half in
+const FIRST := {"kind": "morning","at": 3.0}  # the first morning: a small one, a minute and a half in
 const PLURAL := {"family": "families", "asylum": "people asking for asylum", "worker": "workers", "visitor": "visitors"}
 const SHORT := {"family": "families", "asylum": "asylum claims", "worker": "workers", "visitor": "visitors"}
 const PLACE := {"ca": "San Diego", "tx": "El Paso", "fl": "Miami"}
@@ -53,7 +43,7 @@ class Wave:
 	var area := ""
 	var type := ""
 	var at := 0.0  # hours after seven in the morning when the first of them arrive
-	var who: Array[Dictionary] = []  # {"kind", "around", "v"}: one for each group, in the order they come
+	var who: Array[Dictionary] = []  # {"kind", "around", "v", "by"}: one for each group, in the order they come; "by" is how they arrive, so far always on foot
 	var long_way := true  # which way those take who go around
 	var stage := "planned"  # planned, called, coming, here (all have arrived), done
 	var came := 0
@@ -76,6 +66,7 @@ class Wave:
 		return n
 
 
+var level: Dictionary  # how hard the game is, see mode.gd
 var today: Array[Wave] = []
 var tomorrow: Array[Wave] = []
 var rng := RandomNumberGenerator.new()  # its own, so nothing you do changes who sets out
@@ -83,7 +74,8 @@ var watched := {}  # area -> true while a camera tower stands there
 var _id := 0
 
 
-func _init(seed_ := 0) -> void:
+func _init(seed_ := 0, level_ := Mode.of(Mode.FIRST)) -> void:
+	level = level_
 	if seed_:
 		rng.seed = seed_ * 131 + 9
 	else:
@@ -101,18 +93,25 @@ static func heads(kind: String) -> int:
 ## Who sets out on one day, and when. The same seed gives the same week, whatever you do.
 func _plan(day: int) -> Array[Wave]:
 	var out: Array[Wave] = []
-	if day > WEEK.size():
+	if day > level.week.size():
 		return out
+	var row: Dictionary = level.week[day - 1]
 	if day == 1:
 		out.append(_wave(day, FIRST.kind, FIRST.at))
 		return out
 	var best: Array = []
-	var room := -1.0
-	for i in 60:  # some tries, and the one with the most room between them
-		var list := _slots(WEEK[day - 1].waves, WEEK[day - 1].dark)
-		var gap := INF
+	var room := -INF
+	for i in 60:  # some tries, and the one with as many at once as the day should have, and the most room between the others
+		var list := _slots(row.waves, row.dark)
+		var gap := 24.0
+		var pairs := 0
 		for k in range(1, list.size()):
-			gap = minf(gap, list[k][1] - list[k - 1][1])
+			var between: float = list[k][1] - list[k - 1][1]
+			if pairs < row.together and between <= TOGETHER and TYPES[list[k][0]].area != TYPES[list[k - 1][0]].area:
+				pairs += 1
+			else:
+				gap = minf(gap, between)
+		gap -= 24.0 * (row.together - pairs)
 		if gap > room:
 			room = gap
 			best = list
@@ -149,12 +148,12 @@ func _wave(day: int, type: String, at: float) -> Wave:
 	w.at = at
 	w.long_way = rng.randf() < 0.65
 	var mix: Dictionary = TYPES[type].mix
-	var row: Dictionary = WEEK[day - 1]
+	var row: Dictionary = level.week[day - 1]
 	var n := rng.randi_range(row.groups[0], row.groups[1])
 	var side := LONG_WAY if w.long_way else SHORT_WAY
 	var middle := rng.randf_range(side.x + 3.0, side.y - 3.0)
 	for i in n:
-		w.who.append({"kind": mix.keys()[rng.rand_weighted(PackedFloat32Array(mix.values()))], "around": false, "v": middle + rng.randf_range(-3.0, 3.0)})
+		w.who.append({"kind": mix.keys()[rng.rand_weighted(PackedFloat32Array(mix.values()))], "around": false, "v": middle + rng.randf_range(-3.0, 3.0), "by": "foot"})
 	var order := range(n)
 	_shuffle(order)
 	for i in roundi(n * row.around[1 if at >= NIGHT else 0]):
@@ -235,8 +234,8 @@ static func summary(list: Array) -> String:
 ## What the chief says on the radio an hour before.
 func call_text(w: Wave) -> String:
 	var from: String = {"ca": "Vega here.", "tx": "Dalton here.", "fl": "Reyes here."}[w.area]
-	var what: String = {"shift": "The morning shift is walking up", "evening": "The evening shift is on its way", "ferry": "A ferry is coming in", "sundown": "The evening ferry is coming in", "late": "A late ferry is coming in",
-		"visitors": "Day visitors are on the road", "weekend": "Families and visitors are on the road", "coast": "A group is coming up the coast in the dark", "walkers": "A group is on foot, a long walk behind them", "desert": "A group is walking in through the dark"}[w.type]
+	var what: String = {"shift": "The morning shift is coming in","evening": "The evening shift is on its way", "ferry": "A ferry is coming in", "sundown": "The evening ferry is coming in", "late": "A late ferry is coming in",
+		"visitors": "Day visitors are on the road", "weekend": "Families and visitors are on the road", "coast": "A group is coming up the coast in the dark", "morning": "A group is on its way, a long road behind them", "desert": "A group is coming in through the dark"}[w.type]
 	var out := "%s %s, about %d people, here at %s." % [from, what, w.people(), clock_text(fmod(Border.DAWN + w.at, 24.0))]
 	return out + (" Some of them may go around the gate, %s." % side_text(w) if w.around() else "")
 

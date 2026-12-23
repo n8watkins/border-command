@@ -37,6 +37,7 @@ var here := "tx"
 var ready_ := false
 var pace := 1.0
 var report: Report
+var start: Start
 var torch: SpotLight3D
 var torch_on := true
 var quality := 0
@@ -105,7 +106,7 @@ func _ready() -> void:
 	add_child(cam)
 	_post()
 	_audio()
-	sim = Border.new(5 if auto else 0)
+	sim = Border.new(5 if auto else 0, args.get("mode", Mode.FIRST))
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -153,10 +154,15 @@ func _ready() -> void:
 	yard = Yard.new()
 	add_child(yard)
 	yard.build(self)
+	start = Start.new()
+	add_child(start)
+	start.build(self)
 	if World.simple():
 		await _rehearse()
 	_begin()
 	ready_ = true
+	if not auto and not args.has("meet") and not args.has("mode"):
+		start.open()
 	if auto:
 		_run_auto()
 	elif args.has("meet"):
@@ -263,16 +269,24 @@ func _rehearse() -> void:
 	map_zoom = 0
 	zooming = false
 	remove_child(world)
-	sim = Border.new(5 if auto else 0)
+	sim = Border.new(5 if auto else 0, args.get("mode", Mode.FIRST))
 	hud.visible = true
 	desk.load_text("")
 	if auto:
 		print("READY ", Time.get_ticks_msec())
 
 
+## Over with this career: choose how hard the next one should be.
 func restart() -> void:
+	report.visible = false
+	go_map()
+	start.open()
+
+
+## A new career.
+func begin(how: String) -> void:
 	chief_at.clear()
-	sim = Border.new()
+	sim = Border.new(0, how)
 	folk.clear()
 	go_map()
 	map_zoom = 0
@@ -406,7 +420,7 @@ func _heard(area: String, what: String, who: RefCounted) -> void:
 # ---------------------------------------------------------------- moving between the views
 ## The border waits while the menu or the day's report is open.
 func halted() -> bool:
-	return hud.menu_open or report.visible
+	return hud.menu_open or report.visible or start.visible
 
 
 func set_mouse() -> void:
@@ -874,6 +888,10 @@ func _keys() -> Vector2:
 
 
 func _key(k: int, down: bool) -> void:
+	if start.visible:
+		if down:
+			start.key(k)
+		return
 	if report.visible:
 		if sim.stakes.over:  # only Enter or the button, so a stray key does not throw the summary away
 			if down and k == KEY_ENTER:
@@ -1668,10 +1686,11 @@ func _selftest() -> void:
 	desk.picked = null
 	# talk to the next person in line and decide
 	var tries := 0
-	while sim.areas.tx.line().filter(func(g: Border.Group) -> bool: return g.state == "line").is_empty() and tries < 40:
+	var stands := func(q: Border.Group) -> bool: return q.state == "line" and q.path.is_empty()  # and is not still walking up
+	while not sim.areas.tx.line().any(stands) and tries < 40:
 		run.call(40)
 		tries += 1
-	var g: Border.Group = sim.areas.tx.line().filter(func(q: Border.Group) -> bool: return q.state == "line")[0]
+	var g: Border.Group = sim.areas.tx.line().filter(stands)[0]
 	land(g.pos + Vector2(0, 1.6))
 	yaw = 0
 	g.talking = true  # hold them there while the camera comes down
@@ -1681,8 +1700,9 @@ func _selftest() -> void:
 	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
 	look = Vector2(yaw, pitch)
 	look_v = Vector2.ZERO
+	folk.body_of(g).mouth.stop()  # you cannot cut in while they say something
 	run.call(1)
-	check.call(can_use() == "Talk to them", "you can talk to someone in line")
+	check.call(can_use() == "Talk to them", "you can talk to someone in line (%s)" % can_use())
 	use()
 	run.call(20)
 	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
@@ -1735,15 +1755,23 @@ func _selftest() -> void:
 	check.call(group.stage == "called" and routes.visible and (hud.radio.visible or hud.queue.any(func(q: Dictionary) -> bool: return q.key == "")), "the chief calls an hour before, and the ways they come are lit")
 	go_map()
 	run.call(40)
-	sim.clock += Border.HOUR * 16
+	sim.clock = (sim.day - 1) * Border.DAY + 15 * Border.HOUR
 	await enter("tx")
 	run.call(30)
 	land(Vector2(-8, 4))
 	run.call(30)
 	check.call(world.dark > 0.9 and torch.visible, "at night your flashlight comes on")
+	var old := sim
 	restart()
+	run.call(5)
+	check.call(start.visible and halted() and sim == old, "before a new career you choose how hard it is, and the border waits")
+	_key(KEY_2, true)
+	run.call(5)
+	check.call(not halted() and sim != old and sim.level.name == "Hard" and sim.works.fund == Mode.of("hard").fund, "2 starts one in hard mode")
+	restart()
+	(start.find_child("normal", true, false) as Button).pressed.emit()
 	run.call(30)
-	check.call(mode == "map" and sim.clock < 5, "a new shift starts over")
+	check.call(mode == "map" and sim.clock < 5 and sim.level.name == "Normal", "a new shift starts over, in normal mode")
 	# Washington, the money and a report that needs an answer
 	check.call(desk.on_dc(desk.map_pic.position + Desk.DC * desk.map_pic.size.x / 1400.0) and desk.dc_card.visible, "Washington is on the map")
 	desk.open_capital(true)
@@ -1776,6 +1804,8 @@ func _selftest() -> void:
 	check.call(report.visible and halted() and sim.stakes.over.title != "", "losing shows why, even on the ground")
 	_key(KEY_E, true)
 	check.call(report.visible, "a stray key does not close it")
+	_key(KEY_ENTER, true)
+	check.call(not report.visible and start.visible, "Enter closes it and asks how hard the next one should be")
 	_key(KEY_ENTER, true)
 	run.call(30)
 	check.call(not report.visible and mode == "map" and sim.stakes.over.is_empty() and sim.day == 1 and sim.public > 55, "and Enter starts again")

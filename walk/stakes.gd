@@ -7,7 +7,6 @@ const TERM := 7  # days
 const STRAINED := 60.0
 const OVERWHELMED := 75.0
 const STRAIN_DAYS := 3  # mornings in a row a state's towns can be overwhelmed before it ends
-const BUDGET := 105.0  # thousands of dollars Washington pays a day before its trust in you is added
 ## what each level costs a day, in thousands of dollars
 const PAY_COST := [30, 50, 70]
 const CARE_COST := [0, 25, 50]
@@ -75,7 +74,7 @@ func _init(seed_ := 0) -> void:
 # ---------------------------------------------------------------- money
 ## What Washington pays each morning. It depends on their trust only, never on how many people are caught or turned back.
 func income(b: Border) -> int:
-	return roundi(BUDGET + b.washington)
+	return roundi(b.level.budget + b.washington)
 
 
 ## Extra money for work well done. The one place it is paid; it goes into the building fund.

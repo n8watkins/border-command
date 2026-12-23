@@ -423,11 +423,12 @@ func selftest(check: Callable, run: Callable) -> void:
 	game._key(KEY_B, true)
 	run.call(5)
 	check.call(works().why_stay(b, who[0]) != "" or not small[0].button.disabled, "they can be let go")
+	who[0].task = ""  # nobody leaves in the middle of trouble
 	works().let_go(b, "tx", who[0])
 	run.call(5)
 	check.call(works().hired(b, "tx").is_empty() and desk.crew_rows.get_child_count() == 5, "and are off the list")
 	shut()
-	game.restart()
+	game.begin(Mode.FIRST)
 	run.call(30)
 	await game.enter("tx")
 	run.call(40)

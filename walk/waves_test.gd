@@ -15,8 +15,8 @@ func _init() -> void:
 
 
 ## Every day's plan of one seed, without playing it.
-func week(seed_: int) -> Array:
-	var w := Waves.new(seed_)
+func week(seed_: int, mode := Mode.FIRST) -> Array:
+	var w := Waves.new(seed_, Mode.of(mode))
 	var out := [w.today, w.tomorrow]
 	for day in range(3, Stakes.TERM + 1):
 		out.append(w._plan(day))
@@ -33,18 +33,36 @@ func words(days: Array) -> String:
 
 func _plans() -> void:
 	check(words(week(5)) == words(week(5)) and words(week(5)) != words(week(6)), "the same seed gives the same week, another seed another one")
+	check(Border.new(1).level == Mode.of("normal") and Border.new(1, "hard").waves.level == Mode.of("hard"), "you play normal mode unless you choose")
+	var n := Mode.of("normal")
+	var h := Mode.of("hard")
+	var harder: bool = h.slip.x + h.slip.y > n.slip.x + n.slip.y and h.fund < n.fund and h.prices >= n.prices and h.budget <= n.budget
+	for d in Stakes.TERM:
+		for q in ["waves", "dark", "together"]:
+			harder = harder and h.week[d][q] >= n.week[d][q]
+		for i in 2:
+			harder = harder and h.week[d].groups[i] > n.week[d].groups[i] and h.week[d].around[i] >= n.week[d].around[i]
+	check(harder, "hard mode is harder in every number")
+	for mode: String in Mode.LEVELS:
+		_plans_of(mode)
+
+
+func _plans_of(mode: String) -> void:
+	var table: Array = Mode.of(mode).week
 	var fits := true
+	var busy := true
 	var rises := true
 	var room := INF
 	var first := true
 	var ends := 0.0
 	for s in range(1, 41):
-		var days := week(s)
+		var days := week(s, mode)
 		var was := 0
 		for d in Stakes.TERM:
 			var list: Array = days[d]
-			fits = fits and list.size() == Waves.WEEK[d].waves
+			fits = fits and list.size() == table[d].waves
 			var groups := 0
+			var pairs := 0
 			for i in list.size():
 				var w: Waves.Wave = list[i]
 				var hours: Array = Waves.TYPES[w.type].hours
@@ -52,19 +70,25 @@ func _plans() -> void:
 				var share := w.who.filter(func(q: Dictionary) -> bool: return q.around).size() / float(w.who.size())
 				groups += w.who.size()
 				fits = fits and Waves.TYPES[w.type].area == w.area and (d == 0 or w.at >= hours[0] and w.at <= hours[1])
-				fits = fits and (share > 0.4 and share < 0.6 if night else share > 0.1 and share < 0.3)
+				fits = fits and absf(share - table[d].around[int(night)]) < 0.1 and w.who.all(func(q: Dictionary) -> bool: return q.by == "foot")
 				ends = maxf(ends, w.at + w.who.size() * Waves.TYPES[w.type].gap / Border.HOUR)
 				if i:
-					room = minf(room, w.at - list[i - 1].at)
-			if d == 0 or Waves.WEEK[d].waves > Waves.WEEK[d - 1].waves:
+					var between: float = w.at - list[i - 1].at
+					if between <= Waves.TOGETHER and w.area != list[i - 1].area:
+						pairs += 1
+					if not table[d].together:
+						room = minf(room, between)
+			busy = busy and pairs >= table[d].together
+			if d == 0 or table[d].waves > table[d - 1].waves:
 				rises = rises and groups > was
 			was = groups
 		first = first and days[0][0].area == "tx" and days[0][0].at * Border.HOUR >= 60 and days[0][0].at * Border.HOUR <= 120
 		fits = fits and Border.AREAS.all(func(k: String) -> bool: return days[6].any(func(w: Waves.Wave) -> bool: return w.area == k))
-	check(fits, "1 wave on the first day and 6 on the last, each fits its area and hour, 1 in 5 goes around by day and half at night")
-	check(rises, "every day with more waves brings more people in them")
-	check(first, "the first one comes to El Paso a minute or two into the first morning")
-	check(room > 0.0 and ends < 22.0, "they do not start together (%.1f hours apart at least) and all are here well before the day ends (%.1f)" % [room, ends])
+	check(fits, "%s: %d wave on the first day and %d on the last, each fits its area and hour, and the share the table says goes around" % [mode, table[0].waves, table[6].waves])
+	check(rises, "%s: every day with more waves brings more people in them" % mode)
+	check(first, "%s: the first one comes to El Paso a minute or two into the first morning" % mode)
+	check(busy, "%s: as many areas need you at once as the table says" % mode)
+	check(room > 0.5 and ends < 22.0, "%s: on the other days they do not start together (%.1f hours apart at least), and all are here well before the day ends (%.1f)" % [mode, room, ends])
 
 
 func _coming() -> void:
@@ -150,7 +174,7 @@ func _week() -> void:
 	var silent := 0
 	for day: int in promised:
 		var list: Array = promised[day][2]
-		ok = ok and promised[day][0].size() == Waves.WEEK[day].waves
+		ok = ok and promised[day][0].size() == b.level.week[day].waves
 		for i in list.size():
 			var w: Waves.Wave = list[i]
 			var said: Dictionary = promised[day][1][i]

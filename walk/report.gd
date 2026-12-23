@@ -32,7 +32,7 @@ func build(g: Node3D) -> void:
 func open(r: Dictionary) -> void:
 	_clear()
 	var books: Dictionary = r.books
-	rows.add_child(game.desk._title("Day %d of %d is over" % [r.day, Stakes.TERM], 28))
+	rows.add_child(game.desk._title("Day %d of %d is over, %s mode" % [r.day, Stakes.TERM, game.sim.level.name.to_lower()], 28))
 	rows.add_child(_line(_verdict(r), 17))
 	var trust := HBoxContainer.new()
 	trust.add_theme_constant_override("separation", 40)
@@ -107,7 +107,7 @@ func open_end() -> void:
 	var history: Array = game.sim.stakes.history
 	rows.add_child(game.desk._title(over.title, 30))
 	rows.add_child(_wrap(over.why, 17, Desk.PAPER if over.good else Color(1.0, 0.72, 0.64)))
-	rows.add_child(_line("In the job %d %s.  Trust when it ended: the public %d, Washington %d." % [game.sim.day, "day" if game.sim.day == 1 else "days", roundi(game.sim.public), roundi(game.sim.washington)], 16))
+	rows.add_child(_line("In the job %d %s, %s mode.  Trust when it ended: the public %d, Washington %d." % [game.sim.day, "day" if game.sim.day == 1 else "days", game.sim.level.name.to_lower(),roundi(game.sim.public), roundi(game.sim.washington)], 16))
 	if history:
 		var g := _table(["Public", "Washington", "Order", "California", "Texas", "Florida"], "Evening")
 		for h: Dictionary in history:

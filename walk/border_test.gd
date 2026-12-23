@@ -63,7 +63,7 @@ func _alone(s: int) -> void:
 func _stakes() -> void:
 	var b := Border.new(11)
 	var s := b.stakes
-	check(s.order.text != "" and s.money == 50 + Stakes.BUDGET + 60, "the first morning brings an order and pay ($%dk)" % s.money)
+	check(s.order.text != "" and s.money == 50 + b.level.budget + 60, "the first morning brings an order and pay ($%dk)" % s.money)
 	var had := s.money
 	run(b, 72)
 	check(absf(had - s.money - s.daily_cost() * 0.1) < 1.0, "money is spent through the day")
@@ -326,17 +326,20 @@ func _trouble() -> void:
 	check(up.trouble.tape and up.trouble.tape[0].you and "grabbed" in up.trouble.tape[0].text, "they do it your way, and it counts as yours")
 	var force := {}
 	for rule: String in Trouble.RULES:
-		var b := Border.new(33)
-		b.trouble.rule = rule
-		for i in 6:
-			run(b, 100)
-			b.trouble.rule = rule
 		var sum := {"force": 0, "much": 0, "scenes": 0}
-		for k: String in Border.AREAS:
-			for q: String in sum:
-				sum[q] += b.trouble.day[k][q]
+		var fine := true
+		for turn in 3:  # one day has too few scenes to tell
+			var b := Border.new(33 + turn)
+			b.trouble.rule = rule
+			for i in 6:
+				run(b, 100)
+				b.trouble.rule = rule
+			for k: String in Border.AREAS:
+				for q: String in sum:
+					sum[q] += b.trouble.day[k][q]
+			fine = fine and b.trouble.tape.filter(func(q: Dictionary) -> bool: return rule == "calm" and not "grabbed" in q.text and q.over >= 0).is_empty()
 		force[rule] = sum
-		check(b.trouble.tape.filter(func(q: Dictionary) -> bool: return rule == "calm" and not "grabbed" in q.text and q.over >= 0).is_empty(), "%s: %d scenes, force %d times, too much %d times" % [rule, sum.scenes, sum.force, sum.much])
+		check(fine, "%s: %d scenes, force %d times, too much %d times" % [rule, sum.scenes, sum.force, sum.much])
 	var career := Border.new(1)  # and a whole career, dealing with it yourself in Texas
 	(load("res://balance.gd") as Script).play(career, "judge")
 	check(career.stakes.over.good, "careful judgment: %s, the public %d, Washington %d" % [career.stakes.over.title, career.public, career.washington])

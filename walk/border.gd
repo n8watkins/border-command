@@ -30,7 +30,6 @@ const RUN := 2.5
 ## how far an agent notices someone going around the gate: out along the fence, and while busy with something else
 const SIGHT := 14.0
 const BUSY_SIGHT := 8.0
-const SLIP := Vector2(0.3, 0.6)  # what each person who gets past the fence costs with the public and with Washington, on top of the rest
 const HOUR := 30.0 # seconds at normal speed
 const DAY := 24 * HOUR
 const DAWN := 7.0  # when a day's shift starts, and the last one ends
@@ -99,6 +98,7 @@ class Group:
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
 	var wave := false  # came with many others, see waves.gd
+	var by := "foot"  # how they arrive
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
 
@@ -129,6 +129,7 @@ class Area:
 		return groups.filter(func(g: Group) -> bool: return g.state == "tent").size()
 
 
+var level: Dictionary  # how hard the game is: a row of Mode.LEVELS
 var areas := {}
 var rules := {"family": "process", "asylum": "process", "worker": "in", "visitor": "in"}
 var careful := false
@@ -158,7 +159,8 @@ var newsroom := Newsroom.new()
 signal happened(area: String, what: String, who: RefCounted)
 
 
-func _init(seed_ := 0) -> void:
+func _init(seed_ := 0, mode := Mode.FIRST) -> void:
+	level = Mode.of(mode)
 	weather = Weather.new(seed_)
 	for k in AREAS:
 		var a := Area.new()
@@ -181,9 +183,9 @@ func _init(seed_ := 0) -> void:
 	_note("", "Your shift starts. All three areas are open.", 0)
 	_mark()
 	stakes = Stakes.new(seed_)
-	waves = Waves.new(seed_)
+	waves = Waves.new(seed_, level)
 	trouble = Trouble.new(seed_)
-	works = Works.new()
+	works = Works.new(level)
 	stakes.works = works
 	checks = Papers.new(seed_)
 	stakes.day_start(self)
@@ -421,6 +423,7 @@ func _arrive(a: Area, plan := {}) -> Group:
 	g.id = _id
 	g.place = _id
 	g.wave = not plan.is_empty()
+	g.by = plan.get("by", "foot")
 	g.kind = plan.kind if plan else KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
 	g.tale = a.rng.randi() % 2
@@ -555,7 +558,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				a.count.slipped += 1
 				stakes.slipped(a.key)
 				_feel(-0.5, -4)
-				_mood(-SLIP.x, -SLIP.y)
+				_mood(-level.slip.x, -level.slip.y)
 				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
 				happened.emit(a.key, "slipped", g)
 				_call_press(a, "slipped")
