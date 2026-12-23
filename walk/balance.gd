@@ -85,15 +85,8 @@ static func act(b: Border, style: String) -> void:
 
 ## Reads the price before promising: slow checks and agents tied to a post do not go together, and more families are too much for the towns.
 static func _bears(b: Border, a: Border.Area) -> bool:
-	var tied := b.newsroom.vows.any(func(v: Newsroom.Vow) -> bool: return not v.who.is_empty())
-	match a.story:
-		"crowded":
-			return b.newsroom.offer(b, a).money > 0
-		"forged":
-			return b.careful or not tied
-		"slipped", "collapse":
-			return not b.newsroom.breaks("", "forged")
-	return true
+	var tied := b.newsroom.vows.filter(func(v: Newsroom.Vow) -> bool: return not v.who.is_empty()).size()
+	return a.story != "crowded" and not (a.story == "forged" and tied > 1) and not (a.story == "slipped" and tied > 1 and b.careful)
 
 
 ## Someone who is always there in Texas when there is trouble.
@@ -179,7 +172,9 @@ static func _balanced(b: Border) -> void:
 	for k in Border.AREAS:
 		var p: float = maxf(s.towns[k].costs, s.towns[k].hospitals)
 		s.set_support(b, k, 2 if p > 55 else (0 if p < 20 else 1))
-	s.set_care(b, 1)
+	s.set_care(b, 0 if id == "shelter" else 1)
+	for k in Border.AREAS:  # one gate for three hours
+		b.set_open(k, not (id == "shut" and k == s.order.area and b.hour() >= 12.0 and b.hour() < 15.0) or b.newsroom.breaks(k, "closed"))
 	s.set_pay(b, 1)
 	# cut the calmest state first when the money will not last the day
 	var left: float = 1.0 - fmod(b.clock, Border.DAY) / Border.DAY

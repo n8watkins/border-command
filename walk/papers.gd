@@ -473,6 +473,7 @@ func judge(b: Border, area: String, g: Border.Group, v: String) -> void:
 	_comes_out(b, area, f, v, at, why)
 	if open and b.stakes._later.size() > n:  # what you hear later settles it
 		b.stakes._later[-1].open = "right" if good else "wrong"
+	b.happened.emit("", "judged", g)
 
 
 ## What you hear about it later.

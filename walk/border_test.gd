@@ -138,7 +138,7 @@ func _stakes() -> void:
 	n.areas.tx.press_wait = 0
 	n._call_press(n.areas.tx, "collapse")
 	n.answer("tx", "change")
-	check(n.areas.tx.agents.filter(func(g: Border.Agent) -> bool: return g.order == "help").size() == 2, "two agents help")
+	check(n.areas.tx.agents.filter(func(g: Border.Agent) -> bool: return g.order == "help").size() == 1, "one agent helps")
 	run(n, Border.DAY)
 	check(n.areas.tx.agents.all(func(g: Border.Agent) -> bool: return g.order == "auto"), "and the next morning use their own judgment again")
 

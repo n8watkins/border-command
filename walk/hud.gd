@@ -455,7 +455,7 @@ func tick(dt: float) -> void:
 		note_left = clampf(waiting_note.length() * 0.05, 5.0, 9.0)
 		waiting_note = ""
 	note_box.visible = note_left > 0
-	note_box.position.y = note_box.get_viewport_rect().size.y - 40 - note_box.size.y - (radio.size.y + 12 if radio.visible else 0.0)
+	note_box.position.y = note_box.get_viewport_rect().size.y - (40 if game.mode == "ground" else 60) - note_box.size.y - (radio.size.y + 12 if radio.visible else 0.0)
 	_urgent_t -= dt
 	if game.mode == "ground" and _urgent_t <= 0:
 		_urgent_t = 0.25

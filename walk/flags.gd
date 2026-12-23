@@ -169,12 +169,12 @@ func _nearest(l: Array) -> RefCounted:
 ## How far and which way, from where you stand and look.
 func where(at: Vector2) -> String:
 	var off: Vector2 = at - game.sim.player
-	if off.length() < 2.0:
-		return ", right here"
 	var a: float = game.sim.player_face.angle_to(off)
+	if off.length() < 2.5:
+		return ", right " + ("behind you" if absf(a) > 1.9 else ("next to you" if absf(a) > 0.6 else "in front of you"))
 	var way := "ahead"
 	if absf(a) > 2.4:
 		way = "behind you"
 	elif absf(a) > 0.6:
 		way = "to your left" if a > 0 else "to your right"
-	return ", %d m %s" % [roundi(off.length()), way]
+	return ", %d\u00a0m %s" % [roundi(off.length()), way]  # the number and its unit stay on one line

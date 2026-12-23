@@ -8,7 +8,7 @@ const GAP := 3 * Border.HOUR  # between one visit and the next, wherever they ar
 const STAY := 4 * Border.HOUR  # how long a crew waits for your answer
 const MONEY := 20  # thousands of dollars, when there is nothing left to change but there is something to pay for
 ## What each answer does: [the public, Washington]. In a firm story a change is what Washington wants to hear.
-const CHANGE := {false: [3.0, -1.5], true: [-0.5, 3.0]}
+const CHANGE := {false: [3.0, -2.5], true: [-0.5, 3.0]}
 const STAND := {false: [-3.0, 2.0], true: [-3.0, -2.0]}
 const NONE := [-4.0, -3.0]
 const FIRM := ["slipped", "forged", "unsafe"]
@@ -96,8 +96,8 @@ func offer(b: Border, a: Border.Area) -> Dictionary:
 				out.what = "Pay for deputies on the fence" if a.story == "slipped" else "Pay for a nurse at the line"
 				out.money = MONEY
 			else:
-				out.what = "%s %s %s here" % [["One agent", "Two agents"][out.who.size() - 1], "stay" if out.who.size() > 1 else "stays", "on the fence" if a.story == "slipped" else "with the thirsty and the weak"]
-				out.price = "%s left for everything else" % ("only %d" % left if left else "nobody is")
+				out.what = "%s does nothing here but %s" % [out.who[0].name, "watch the fence" if a.story == "slipped" else "look after the thirsty and the weak"]
+				out.price = "%d agents left for the gate and everything else" % left
 		"closed":
 			out.what = "Open the gate and keep it open"
 			out.price = "you cannot shut it, whatever comes"
@@ -137,9 +137,14 @@ func terms(b: Border, a: Border.Area) -> String:
 	var o := offer(b, a)
 	var w := worth(a.story)
 	if a.story == "jail":  # done at once, so there is nothing to break
-		return "Promise: %s\nPrice: %s\nPublic %s, Washington %s%s." % [o.what.left(1).to_lower() + o.what.substr(1), o.price if can_promise(b, a) else "$%dk, which you do not have" % o.money, signed(w[0]), signed(w[1]), " (half, promised before today)" if a.story in promised else ""]
-	return "Promise until 07:00: %s\nPrice: %s\nPublic %s, Washington %s%s. Breaking it costs %s." % [o.what.left(1).to_lower() + o.what.substr(1), o.price if can_promise(b, a) else "$%dk, which you do not have" % o.money,
+		return "Promise: %s\nPrice: %s\nPublic %s, Washington %s%s." % [_said(o), o.price if can_promise(b, a) else "$%dk, which you do not have" % o.money, signed(w[0]), signed(w[1]), " (half, promised before today)" if a.story in promised else ""]
+	return "Promise until 07:00: %s\nPrice: %s\nPublic %s, Washington %s%s. Breaking it costs %s." % [_said(o), o.price if can_promise(b, a) else "$%dk, which you do not have" % o.money,
 		signed(w[0]), signed(w[1]), " (half, promised before today)" if a.story in promised else "", "the public %d%s" % [roundi(_fine(w)[0]), " and Washington %d" % roundi(_fine(w)[1]) if _fine(w)[1] else ""]]
+
+
+## What you say, as it goes on after a colon. A name keeps its capital.
+static func _said(o: Dictionary) -> String:
+	return o.what if o.who else o.what.left(1).to_lower() + o.what.substr(1)
 
 
 static func signed(x: float) -> String:
@@ -156,7 +161,7 @@ func promise(b: Border, a: Border.Area) -> String:
 	var v := Vow.new()
 	v.story = a.story
 	v.area = a.key
-	v.what = o.what.left(1).to_lower() + o.what.substr(1)
+	v.what = _said(o)
 	v.gave = worth(a.story)
 	b._mood(v.gave[0], v.gave[1])
 	b.stakes.money -= o.money
@@ -190,10 +195,14 @@ func promise(b: Border, a: Border.Area) -> String:
 	return v.what
 
 
-## The two agents a promise takes: whoever is least needed at the gate, and nobody who is already tied to something.
+## Whoever a promise takes for the rest of the day: the one least needed at the gate, and nobody who is already tied to something.
+## One is a real price. With two gone nobody brings water, and by noon the whole line collapses.
 func _hands(b: Border, a: Border.Area) -> Array[Border.Agent]:
+	var out: Array[Border.Agent] = []
 	var free := a.agents.filter(func(g: Border.Agent) -> bool: return g != b.driven and not _tied(g))
-	return free.slice(maxi(0, free.size() - 2)) as Array[Border.Agent]
+	if free.size() > 2:
+		out.append(free[-1])
+	return out
 
 
 func _tied(g: Border.Agent) -> bool:

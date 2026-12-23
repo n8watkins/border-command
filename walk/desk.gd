@@ -371,6 +371,11 @@ func _ask() -> void:
 	v.add_child(ask_stand)
 	ask_change = _button("", func() -> void: _answer("change"))
 	ask_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for s in ["normal", "hover", "pressed"]:  # several lines need some air
+		var f: StyleBoxFlat = ask_change.get_theme_stylebox(s)
+		f.content_margin_top = 8
+		f.content_margin_bottom = 8
+	ask_change.add_theme_stylebox_override("disabled", ask_change.get_theme_stylebox("normal"))
 	v.add_child(ask_change)
 	v.add_child(_button(_plain("No comment", Newsroom.NONE), func() -> void: _answer("none")))
 	v.add_child(_button("Go there and answer in person", func() -> void: game.meet_press(ask_area)))

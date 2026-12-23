@@ -43,14 +43,14 @@ func _news() -> void:
 	var a: Border.Area = b.areas.tx
 	ask(b, "tx", "collapse")
 	var words := n.terms(b, a)
-	check("until 07:00" in words and "Price: only 2 left" in words and "Public +3" in words and "Breaking it costs the public 9" in words, "the choice says what it costs before you press: " + words.replace("\n", " / "))
+	check("until 07:00" in words and "Price: 3 agents left" in words and "Public +3" in words and "Breaking it costs the public 9" in words, "the choice says what it costs before you press: " + words.replace("\n", " / "))
 	var p := b.public
 	b.answer("tx", "change")
 	check(is_equal_approx(b.public, p + 3.0) and n.vows.size() == 1, "a promise is worth something at once")
 	var tied: Array = n.vows[0].who
-	check(tied.size() == 2 and tied.all(func(g: Border.Agent) -> bool: return g.order == "help"), "two agents are tied down")
+	check(tied.size() == 1 and tied.all(func(g: Border.Agent) -> bool: return g.order == "help"), "one agent is tied down")
 	b.order("tx", null, "fence")
-	check(tied.all(func(g: Border.Agent) -> bool: return g.order == "help") and a.agents.filter(func(g: Border.Agent) -> bool: return g.order == "fence").size() == 2, "an order to everyone leaves them where you promised")
+	check(tied.all(func(g: Border.Agent) -> bool: return g.order == "help") and a.agents.filter(func(g: Border.Agent) -> bool: return g.order == "fence").size() == 3, "an order to everyone leaves them where you promised")
 	b.order("tx", null, "auto")
 	run(b, Border.PROMISE + 30)
 	check(tied.all(func(g: Border.Agent) -> bool: return g.order == "help"), "and they stay there longer than an afternoon")
@@ -69,7 +69,7 @@ func _news() -> void:
 	b.tick(0.1)
 	check(n.vows.is_empty() and b.public < p - 8.9, "breaking a promise costs three times what it gave (%.1f)" % (b.public - p))
 	check(b.stakes.reports[-1].from == "News" and "broke it" in b.stakes.reports[-1].text, "and they say so: " + b.stakes.reports[-1].text)
-	check(tied[1].order == "auto", "the other one is free again")
+	check(tied[0].order == "auto", "the agent is free again")
 	# until seven
 	b = quiet(22)
 	n = b.newsroom
@@ -204,8 +204,44 @@ func _orders() -> void:
 		b.washington = 50.0
 		s.day_end(b)
 		check(b.washington == 50.0 - cost, "not kept: Washington -%d" % cost)
-	check(Stakes.ORDERS.turnback.money == 0, "turning people back is never paid in money")
+	_never_paid()
 	done = true
+
+
+## No order pays money for people turned back or detained, whether it is kept or made up for.
+func _never_paid() -> void:
+	for id: String in Stakes.ORDERS:
+		var got := []
+		for many in [false, true]:  # the same evening, without and with forty turned back and forty detained
+			var b := with_order(id)
+			var s := b.stakes
+			s.today = {}
+			if many:
+				for i in 40:
+					s.count("back")
+					s.count("detain")
+			var m := s.money
+			var r := s.day_end(b)
+			got.append([s.money - m, r.bonus if r.result != "broken" else 0])
+		check(got[0] == got[1], "%s: forty turned back and forty detained bring no money (%s)" % [id, str(got)])
+	for n in [25, 19]:
+		var b := with_order("turnback")
+		var s := b.stakes
+		s.today = {"back": float(n)}
+		s.snag = {} if n == 25 else {"what": "", "from": 0.0}
+		var m := s.money
+		var r := s.day_end(b)
+		check(r.result == ("kept" if n == 25 else "half") and s.money == m and r.bonus == 0, "turnback %s: Washington is pleased, and pays nothing" % r.result)
+	# and nothing at the moment it happens
+	for v in ["back", "detain"]:
+		var b := quiet(43)
+		run(b, 1)
+		var g := Border.Group.new()
+		g.kind = "worker"
+		g.papers = "forged"
+		var m := b.stakes.money
+		b.stakes.settled("tx", g, v)
+		check(b.stakes.money == m, "%s: no money at the moment it happens" % v)
 
 
 # ---------------------------------------------------------------- reading papers
@@ -232,7 +268,10 @@ func judged(truth: String, verdict: String, asked: bool) -> Border:
 		for q: Array in Papers.oddities(f, Papers.today(b)):
 			b.checks.mark(f, q[0])
 			b.checks.explain(f, q[0])
+	var heard := []
+	b.happened.connect(func(_a: String, w: String, _g: RefCounted) -> void: heard.append(w))
 	b.checks.judge(b, "tx", g, verdict)
+	check(heard.count("judged") == 1, "the screen is told once, so the player hears it")
 	return b
 
 
