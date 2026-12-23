@@ -16,6 +16,8 @@ It needs WebGL 2 and a desktop graphics card, and has only been tried in Chrome 
 Godot has one renderer for browsers, and it is simpler than the one on the PC.
 So the browser version has no lit dust in the air, coarser shadows, smaller pictures and shorter plant distances (`World.simple()` marks each difference).
 It opens Texas first and loads the other areas when you go there.
+In a browser every call to the graphics card is expensive, so `web_calls.html` drops the ones that change nothing.
+A kind of surface that is first drawn during play stops the game while its shader is prepared: show it once in `_warm()` or `_rehearse()` behind the loading screen, and keep one material of its kind.
 
 The start screen is part of the web page (`tools-src/menu/`), so it is there before the game is.
 Everything on it works while the game downloads: start, how to play and settings.
@@ -133,7 +135,7 @@ Each day ends with a report on what happened in every area and what your decisio
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money, click a card of Arrivals along the top to go where that group comes |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, 1-7 or the wheel choose a tool from your belt and a click uses it, E talks, steps in, throws a line or hands over a blanket, while you talk 1-9 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it, and looking at anyone else, for your belt), G gate, F flashlight (at night), Tab or, past the last tool, three more scrolls out while standing still to go back up |
-| Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen |
+| Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
@@ -175,6 +177,7 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `weather_sounds.py` | Rain, wind and thunder |
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
+| `speed.mjs` | Times for every scene of the browser version, with `walk/measure.gd`: frames over 16.7 ms, long stops, draws, and shaders prepared too late |
 | `voices.py` | The spoken lines, from `walk/data/lines.json`, with Kokoro |
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |

@@ -61,10 +61,10 @@ for area in ("tx", "fl"):  # the ground in a sixth of the size, the way world.py
         (w.parent / f"{part}.bin").write_bytes(rows.tobytes() + array("H", high).tobytes() + turn[0].tobytes() + turn[1].tobytes())
         info.update(low=low, unit=unit)
     w.write_text(json.dumps(data, separators=(",", ":")))
-presets = root / "export_presets.cfg"  # the page gets web_head.html, which shortens the first load
+presets = root / "export_presets.cfg"  # the page gets web_head.html, which shortens the first load, and web_calls.html, which shortens every frame
 s = presets.read_text()
 assert s.count('html/head_include=""') == 1
-head = (Path(__file__).parent / "web_head.html").read_text().replace("\\", "\\\\").replace('"', '\\"')
+head = "".join((Path(__file__).parent / f).read_text() for f in ("web_head.html", "web_calls.html")).replace("\\", "\\\\").replace('"', '\\"')
 assert s.count('html/custom_html_shell=""') == 1  # and the start screen is the page, see menu/
 presets.write_text(s.replace('html/head_include=""', f'html/head_include="{head}"').replace('html/custom_html_shell=""', 'html/custom_html_shell="res://start.html"'))
 for f in (root / "audio").glob("bed.ogg*"):  # the page plays the music itself
