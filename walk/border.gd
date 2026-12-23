@@ -19,7 +19,10 @@ const DESKS := [Vector2(-4.0, -1.0), Vector2(-4.0, 1.0)]  # where the agent chec
 const TENT := Vector2(-15.5, 13.0)
 const WATER := Vector2(-3.6, 6.4)
 const PRESS := Vector2(-6.4, -7.0)
-const TENT_ROOM := 6
+## seconds an order promised to the news holds: three hours of the day
+const PROMISE := 3 * HOUR
+## how hard the things that happen at the border pull on trust: a career is days long, not minutes
+const FEEL := 0.2
 const COME := {"ca": Vector2(52, -4), "tx": Vector2(52, 4), "fl": Vector2(37, 0)}  # where people first appear; in Miami that is the ferry deck
 const STEP := 0.1
 const WALK := 1.3
@@ -42,8 +45,8 @@ const MIX := {
 const FIXES := {
 	"turned": "Send families and asylum claims to processing",
 	"crowded": "Let families in without processing",
-	"slipped": "Put this area on the fence",
-	"collapse": "Tell this area to help people first",
+	"slipped": "Put two more agents here on the fence",
+	"collapse": "Have two agents here help people first",
 	"closed": "Open the gate",
 	"forged": "Check papers carefully",
 }
@@ -98,6 +101,8 @@ class Area:
 	var press: Group
 	var story := ""
 	var press_wait := 40.0
+	var promise := 0.0  # seconds left of an order you promised the news
+	var promised := ""
 	var skins := {}  # part -> how many came so far
 	var count := {"in": 0, "process": 0, "back": 0, "slipped": 0, "helped": 0, "caught": 0, "down": 0}
 
@@ -128,6 +133,7 @@ var _morning := {}
 var _led := {}  # what your decisions led to today
 var _left := 0.0
 var _id := 0
+var stakes: Stakes
 
 signal happened(area: String, what: String, who: RefCounted)
 
@@ -152,6 +158,8 @@ func _init(seed_ := 0) -> void:
 			a.groups[-1].pos = Vector2(5.0 + i * 5.0, 0.0)
 	_note("", "Your shift starts. All three areas are open.", 0)
 	_mark()
+	stakes = Stakes.new(seed_)
+	stakes.day_start(self)
 
 
 ## The time of day, 0 to 24.
@@ -176,22 +184,28 @@ func _mark() -> void:
 
 
 func _day_over() -> void:
+	var books := stakes.day_end(self)
 	var led: Array = _led.values()
 	# the worst first, then what happened most
 	led.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.tone < y.tone if x.tone != y.tone else x.n > y.n)
-	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.slice(0, 5)}
+	report = {"day": day, "public": [_morning.public, public], "washington": [_morning.washington, washington], "count": {}, "led": led.filter(func(q: Dictionary) -> bool: return not q.report).slice(0, 3), "books": books}
 	for k in AREAS:
 		report.count[k] = {}
 		for c in areas[k].count:
 			report.count[k][c] = areas[k].count[c] - _morning.count[k][c]
+			var total: Dictionary = stakes.history[-1].count
+			total[c] = total.get(c, 0) + report.count[k][c]
+	if stakes.over:
+		return
 	day += 1
 	_mark()
 	_note("", "Day %d starts." % day, 0)
+	stakes.day_start(self)
 
 
 func tick(dt: float) -> void:
 	_left += dt
-	while _left >= STEP:
+	while _left >= STEP and not stakes.over:
 		_left -= STEP
 		_step(STEP)
 
@@ -273,16 +287,17 @@ func answer(area: String, choice: String) -> void:
 	if not a.press or a.story == "":
 		return
 	var firm: bool = a.story in ["slipped", "forged"]  # here a change pleases Washington
+	stakes.answered(a.key, choice)
 	match choice:
 		"stand":
-			_mood(-5, 4 if not firm else -4)
+			_mood(-2, 1.5 if not firm else -1.5)
 			_note(area, "You told the news you stand by it.", 0)
 		"change":
-			_mood(-1 if firm else 6, 5 if firm else -3)
+			_mood(-0.5 if firm else 2.5, 2 if firm else -1)
 			_fix(a)
 			_note(area, "You told the news it changes today: %s." % FIXES[a.story].to_lower(), 1)
 		_:
-			_mood(-3, -2)
+			_mood(-2, -1.5)
 			_note(area, "No comment. The report ran without your side.", -1)
 	_send(a.press, [Vector2(-9.5, -20), Vector2(-9.5, -60)])
 	a.press.state = "leaving"
@@ -300,13 +315,21 @@ func _fix(a: Area) -> void:
 		"crowded":
 			set_rule("family", "in")
 		"slipped":
-			order(a.key, null, "fence")
+			_promise(a, "fence")
 		"collapse":
-			order(a.key, null, "help")
+			_promise(a, "help")
 		"closed":
 			set_open(a.key, true)
 		"forged":
 			set_careful(true)
+
+
+## What you promise the news takes two agents for a while, so the gate keeps going. Then they use their own judgment again.
+func _promise(a: Area, what: String) -> void:
+	for who: Agent in [a.agents[2], a.agents[3]]:
+		order(a.key, who, what)
+	a.promised = what
+	a.promise = PROMISE
 
 
 # ---------------------------------------------------------------- the world going on
@@ -314,8 +337,10 @@ func _step(dt: float) -> void:
 	clock += dt
 	if clock >= day * DAY:
 		_day_over()
+		if stakes.over:
+			return
 	# feelings cool down when nothing happens
-	_mood((55.0 - public) * dt * 0.0012, (55.0 - washington) * dt * 0.0012)
+	_mood((55.0 - public) * dt * 0.0002, (55.0 - washington) * dt * 0.0002)
 	for k in AREAS:
 		var a: Area = areas[k]
 		a.next -= dt
@@ -326,15 +351,21 @@ func _step(dt: float) -> void:
 			if k == "fl" and a.rng.randf() < 0.6:
 				a.next = 2.5
 			else:
-				a.next = a.rng.randf_range(7, 13) * (1.9 if k == "fl" else 1.0) * (1.8 if dark() else 1.0) + full
+				a.next = a.rng.randf_range(7, 13) * (1.9 if k == "fl" else 1.0) * (1.8 if dark() else 1.0) / _draw() + full
 		if not a.open:
 			a.closed_for += dt
-			washington = minf(100, washington + dt * 0.02)
+			washington = minf(100, washington + dt * 0.004)
 			if a.closed_for > 60:
 				_call_press(a, "closed")
 		if a.waiting() > 8:
-			_mood(-dt * 0.03, -dt * 0.03)
+			_feel(-dt * 0.03, -dt * 0.03)
 		a.press_wait -= dt
+		if a.promise > 0:
+			a.promise -= dt
+			if a.promise <= 0 and a.agents.any(func(o: Agent) -> bool: return o.order == a.promised):
+				for o in a.agents:
+					if o.order == a.promised:
+						order(a.key, o, "auto")
 		_line_up(a)
 		for g in a.groups.duplicate():
 			_group(a, g, dt)
@@ -342,6 +373,15 @@ func _step(dt: float) -> void:
 			_assign(a)
 		for g in a.agents:
 			_agent(a, g, dt)
+	stakes.step(self, dt)
+
+
+## Word gets around: the more you let in, the more people set out; the more you turn back, the fewer.
+func _draw() -> float:
+	var n := 1.0
+	for k in rules:
+		n += {"in": 0.12, "process": 0.0, "back": -0.1}[rules[k]]
+	return n - 0.24  # as it is under the rules you start with
 
 
 func _arrive(a: Area) -> void:
@@ -419,13 +459,14 @@ func _group(a: Area, g: Group, dt: float) -> void:
 	_walk(g, dt, RUN if g.state == "runner" else WALK)
 	match g.state:
 		"line", "coming":
-			g.thirst += dt * (0.0035 if a.open else 0.006) * heat()
+			g.thirst += dt * (0.0035 if a.open else 0.006) * heat() * Stakes.THIRST[stakes.care_now()]
 			if g.thirst > 1.0 and g.state == "line":
 				g.state = "down"
 				g.t = 0
 				g.path.clear()
 				a.count.down += 1
-				_mood(-4, -1)
+				stakes.collapsed(a.key)
+				_feel(-4, -1)
 				_note(a.key, "Someone collapsed in line.", -1)
 				happened.emit(a.key, "collapse", g)
 				_call_press(a, "collapse")
@@ -439,7 +480,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 			var s := _staff(a, g.lane)
 			if g.path.is_empty() and s and not g.talking:
 				g.t += dt
-				if g.t > (19.0 if careful else 11.0):
+				if g.t > Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0):
 					var v: String = rules[g.kind]
 					if g.papers == "forged" and a.rng.randf() < (0.92 if careful else 0.35):
 						v = "process"
@@ -449,6 +490,8 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				g.t += dt
 				if g.t > 70:
 					g.state = "leaving"
+					if g.honest:
+						stakes.released(a.key)
 					_send(g, [Vector2(-9.5, 20), Vector2(-9.5, 70)] if g.honest else [Vector2(-3, 0), Vector2(3, -3), Vector2(30, -1), COME[a.key]])
 		"leaving":
 			if g.path.is_empty():
@@ -457,7 +500,8 @@ func _group(a: Area, g: Group, dt: float) -> void:
 			if g.path.is_empty():
 				a.groups.erase(g)
 				a.count.slipped += 1
-				_mood(-0.5, -4)
+				stakes.slipped(a.key)
+				_feel(-0.5, -4)
 				_note(a.key, "%s got past the fence." % ("A family" if g.kind == "family" else "Someone"), -1)
 				happened.emit(a.key, "slipped", g)
 				_call_press(a, "slipped")
@@ -471,24 +515,25 @@ func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
 	g.lane = -1
 	g.t = 0
 	a.count[v] += 1
+	stakes.settled(a.key, g, v)
 	match v:
 		"in":
 			g.state = "leaving"
 			_send(g, _through(g, [Vector2(-9.5, 4), Vector2(-9.5, 70)]))
 			if g.papers == "forged":
-				_mood(0, -1.6)
+				_feel(0, -1.6)
 				_note(a.key, "Papers that passed the check turned out to be forged.", -1)
 				if a.rng.randf() < 0.4:
 					_call_press(a, "forged")
 			else:
-				_mood(0.35, 0.15 if g.papers == "good" else -0.35)
+				_feel(0.35, 0.15 if g.papers == "good" else -0.35)
 		"process":
 			g.state = "tent"
-			_mood(-0.1, 0.2)
+			_feel(-0.1, 0.2)
 			var n := a.in_tent()
 			_send(g, _through(g, [Vector2(-9.0, 7), TENT + Vector2(1.5 * (n % 3) - 1.5, 1.4 * (n / 3 % 2))]))
-			if n > TENT_ROOM:
-				_mood(-1.5, 0)
+			if n > stakes.tent_room():
+				_feel(-1.5, 0)
 				_note(a.key, "The processing tent is over capacity.", -1)
 				happened.emit(a.key, "crowded", g)
 				_call_press(a, "crowded")
@@ -496,11 +541,11 @@ func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
 			g.state = "leaving"
 			_send(g, [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), COME[a.key]] if g.pos.x < 1 else [g.pos + Vector2(1, -3), Vector2(30, -1), COME[a.key]])
 			if g.honest or g.kind == "family":
-				_mood(-2.5, 0.8)
+				_feel(-2.5, 0.8)
 				if g.papers == "none":
 					_call_press(a, "turned")
 			else:
-				_mood(0, 1.2)
+				_feel(0, 1.2)
 	happened.emit(a.key, v, g)
 	if by_you:
 		_note(a.key, "You decided: %s." % VERDICT_NAMES[v].to_lower(), 0)
@@ -628,14 +673,14 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 				face = q.pos - g.pos
 				if g.pos.distance_to(to) < 0.8:
 					busy = "help"
-					q.thirst -= dt * 0.22
+					q.thirst -= dt * Stakes.HELP_RATE[stakes.pay_now()]
 					if q.state == "down":
 						q.helped = true
 					if q.thirst <= 0.02:
 						q.thirst = 0
 						q.helped = false
 						a.count.helped += 1
-						_mood(0.8, 0)
+						_feel(0.8, 0)
 						g.task = ""
 		"wait":
 			to = WATER + Vector2(-1.1, (g.id - 1.5) * 1.1)
@@ -723,6 +768,11 @@ func _walk(g: Group, dt: float, top: float) -> void:
 		g.heading = d.normalized()
 
 
+## Trust moved by what happens at the border.
+func _feel(p: float, w: float) -> void:
+	_mood(p * FEEL, w * FEEL)
+
+
 func _mood(p: float, w: float) -> void:
 	public = clampf(public + p, 0, 100)
 	washington = clampf(washington + w, 0, 100)
@@ -733,15 +783,19 @@ func _note(area: String, text: String, tone: int) -> void:
 	if tone:
 		var key := area + text
 		if not key in _led:
-			_led[key] = {"area": area, "text": text, "tone": tone, "n": 0}
+			_led[key] = {"area": area, "text": text, "tone": tone, "n": 0, "report": _is_report(text)}
 		_led[key].n += 1
 	if log.size() > 60:
 		log.pop_back()
 
 
+func _is_report(text: String) -> bool:
+	return ["Police:", "Sheriff", "Hospital", "Mayor", "President:", "Washington:"].any(func(p: String) -> bool: return text.begins_with(p))
+
+
 ## One word for how an area is doing, for the map: calm, busy, trouble.
 func state(area: String) -> String:
 	var a: Area = areas[area]
-	if a.press or not a.open or a.groups.any(func(g: Group) -> bool: return g.state == "down" and not g.helped) or a.waiting() > 9:
+	if a.press or not a.open or stakes.pressure(area) >= Stakes.OVERWHELMED or a.groups.any(func(g: Group) -> bool: return g.state == "down" and not g.helped) or a.waiting() > 9:
 		return "trouble"
-	return "busy" if a.waiting() > 5 or a.in_tent() >= TENT_ROOM else "calm"
+	return "busy" if a.waiting() > 5 or a.in_tent() >= stakes.tent_room() or stakes.pressure(area) >= Stakes.STRAINED else "calm"

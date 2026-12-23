@@ -29,6 +29,15 @@ You can also be one of the agents: the others carry on without them, and you can
 When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
 Public trust and Washington's trust move with what happens.
 
+You can lose.
+Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
+You spend the money on your agents' pay, on shelter and medical help, and on hospitals and towns in each state.
+Everyone who comes in adds to a state's rents and hospitals; money and quiet days take that off again, and hard-pressed towns cost you public trust.
+Sheriff, police and hospital reports and the President's news come in as things happen, and some need a decision.
+Washington, on the map or from the top bar, holds the order, the money and the towns.
+The career ends if public trust or Washington's trust reaches zero, or if one state's towns are overwhelmed three evenings in a row.
+If you last seven days, your term is over and you get a summary of how it went.
+
 A day lasts twelve minutes at normal speed and starts at seven in the morning.
 Around noon the heat makes people in line thirsty faster.
 At night fewer people come to the gate, more of them try the fence, and agents see less far.
@@ -36,12 +45,12 @@ Each day ends with a report on what happened in every area and what your decisio
 
 | Where | Controls |
 |---|---|
-| Map | Click an area or scroll in on it |
+| Map | Click an area or scroll in on it, click Washington DC for orders and money |
 | Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
 | On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), scroll out or Tab to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
-`border.gd` is the whole simulation and knows nothing about the screen.
+`border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
@@ -73,6 +82,7 @@ Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; n
 Checks:
 
 - `tools-src/border_test.sh` tests the rules of the border.
+- `godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed>` plays whole careers in one style (`let_all_in`, `turn_all_back`, `orders`, `balanced`, `nothing`) to check the balance.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
 - `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.
 

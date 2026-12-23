@@ -10,6 +10,8 @@ const RED := Color(1.0, 0.36, 0.28)
 const TONE := {"calm": TEAL, "busy": AMBER, "trouble": RED}
 const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(1099, 670)}  # on the 1400 x 737 map
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
+const DC := Vector2(1146, 370)
+const TOP := 118  # where things start under the top bar
 const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
@@ -36,6 +38,18 @@ var clock: Label
 var speed_buttons: Array[Button] = []
 var news: Label
 var news_box: PanelContainer
+var capital: Capital
+var dc_card: PanelContainer
+var dc_text: Label
+var order_line: Label
+var warn_line: Label
+var money_button: Button
+var choice: PanelContainer
+var choice_from: Label
+var choice_text: Label
+var choice_rows: VBoxContainer
+var _card_shown := {}
+var town_chip: Button
 var ask: PanelContainer
 var ask_text: Label
 var ask_change: Button
@@ -103,6 +117,7 @@ func build() -> void:
 	pins.draw.connect(_draw_pins)
 	for k: String in Border.AREAS:
 		cards[k] = _card(k)
+	_dc_card()
 	over = Control.new()
 	over.set_anchors_preset(Control.PRESET_FULL_RECT)
 	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,6 +127,7 @@ func build() -> void:
 	_side()
 	_rules()
 	_ask()
+	_choice()
 	# the latest reports
 	news_box = _box(0.74)
 	news_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -138,6 +154,9 @@ func build() -> void:
 	help.offset_right = -28
 	help.offset_bottom = -20
 	add_child(help)
+	capital = Capital.new()
+	add_child(capital)
+	capital.build(game)
 	loading = ColorRect.new()
 	loading.color = Color(0.012, 0.03, 0.06)
 	loading.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -183,9 +202,21 @@ func _top() -> void:
 	p.offset_top = 18
 	add_child(p)
 	p.name = "top"
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 6)
+	p.add_child(lines)
 	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", 26)
-	p.add_child(r)
+	r.add_theme_constant_override("separation", 22)
+	lines.add_child(r)
+	var under := HBoxContainer.new()
+	under.add_theme_constant_override("separation", 26)
+	lines.add_child(under)
+	order_line = hud.label(14)
+	order_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	order_line.clip_text = true
+	under.add_child(order_line)
+	warn_line = hud.label(14, RED)
+	under.add_child(warn_line)
 	r.add_child(_title("Border Command", 19))
 	for q in [["public", "Public"], ["washington", "Washington"]]:
 		var h := HBoxContainer.new()
@@ -209,7 +240,11 @@ func _top() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_child(gap)
-	r.add_child(_button("Rules", func() -> void: rules_box.visible = not rules_box.visible))
+	money_button = _button("", func() -> void: open_capital(not capital.visible))
+	r.add_child(money_button)
+	r.add_child(_button("Rules", func() -> void:
+		rules_box.visible = not rules_box.visible
+		capital.visible = false))
 	clock = hud.label(15)
 	r.add_child(clock)
 	for i in 3:
@@ -220,7 +255,7 @@ func _top() -> void:
 
 func _side() -> void:
 	side = _box()
-	side.position = Vector2(24, 86)
+	side.position = Vector2(24, TOP)
 	side.custom_minimum_size = Vector2(318, 0)
 	add_child(side)
 	var v := VBoxContainer.new()
@@ -251,9 +286,13 @@ func _side() -> void:
 	o.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	o.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	o.offset_right = -24
-	o.offset_top = 86
+	o.offset_top = TOP
 	o.add_theme_constant_override("separation", 8)
 	add_child(o)
+	var mine := _box(0.84)
+	o.add_child(mine)
+	town_chip = _button("", func() -> void: open_capital(true))
+	mine.add_child(town_chip)
 	for k: String in Border.AREAS:
 		var back := _box(0.84)
 		o.add_child(back)
@@ -266,7 +305,7 @@ func _rules() -> void:
 	rules_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	rules_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	rules_box.offset_right = -24
-	rules_box.offset_top = 150
+	rules_box.offset_top = TOP + 64
 	add_child(rules_box)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 7)
@@ -312,6 +351,69 @@ func _ask() -> void:
 	v.add_child(_button("Go there and answer in person", func() -> void: game.meet_press(ask_area)))
 
 
+## Washington on the map: the star, today's order in short, and the way in.
+func _dc_card() -> void:
+	dc_card = _box(0.86)
+	dc_card.custom_minimum_size = Vector2(286, 0)
+	map.add_child(dc_card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	dc_card.add_child(v)
+	v.add_child(_title("Washington DC", 19))
+	dc_text = hud.label(15)
+	v.add_child(dc_text)
+	var b := _button("Orders, money, towns", func() -> void: open_capital(true))
+	_style(b, true)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(b)
+
+
+func open_capital(on: bool) -> void:
+	capital.visible = on
+	if on:
+		rules_box.visible = false
+		placing = false
+		capital.refresh()
+
+
+## A report that wants a decision.
+func _choice() -> void:
+	choice = _box(0.95)
+	add_child(choice)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	choice.add_child(v)
+	choice_from = _title("", 16)
+	v.add_child(choice_from)
+	choice_text = hud.label(17)
+	choice_text.custom_minimum_size = Vector2(540, 0)
+	choice_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(choice_text)
+	choice_rows = VBoxContainer.new()
+	choice_rows.add_theme_constant_override("separation", 7)
+	v.add_child(choice_rows)
+
+
+func _choice_tick() -> void:
+	var s: Stakes = game.sim.stakes
+	if s.card and not is_same(s.card, _card_shown):
+		_card_shown = s.card
+		for c in choice_rows.get_children():
+			choice_rows.remove_child(c)
+			c.queue_free()
+		choice_from.text = "%s, %s" % [s.card.from, Border.NAMES[s.card.area]]
+		choice_text.text = s.card.text
+		for i in s.card.choices.size():
+			var q: Dictionary = s.card.choices[i]
+			choice_rows.add_child(_button(q.text + ("  -  $%dk" % q.cost if q.cost else ""), func() -> void: game.sim.stakes.choose(game.sim, i)))
+	if not s.card:
+		_card_shown = {}
+	for i in choice_rows.get_child_count():
+		var b: Button = choice_rows.get_child(i)
+		b.disabled = not s.can_choose(i)
+		b.modulate.a = 0.45 if b.disabled else 1.0
+
+
 func _answer(c: String) -> void:
 	game.shout("say_" + c)
 	game.sim.answer(ask_area, c)
@@ -346,13 +448,23 @@ func lay_map(zoom: float, on: String) -> void:
 	for k: String in cards:
 		cards[k].visible = zoom < 0.05
 		var at: Vector2 = base + PIN[k] * s + CARD[k]
-		cards[k].position = at.clamp(Vector2(24, 90), win - cards[k].size - Vector2(24, 24))
+		cards[k].position = at.clamp(Vector2(24, TOP), win - cards[k].size - Vector2(24, 24))
+	dc_card.visible = zoom < 0.05
+	dc_card.position = (base + DC * s + Vector2(-70, 26)).clamp(Vector2(24, TOP), win - dc_card.size - Vector2(24, 24))
+	if capital.visible:
+		for k: String in cards:
+			cards[k].visible = false
+		dc_card.visible = false
 	pins.queue_redraw()
 
 
 ## Where an area is on the screen.
 func pin(k: String) -> Vector2:
 	return map_pic.position + PIN[k] * map_pic.size.x / 1400.0 * map_pic.scale.x
+
+
+func on_dc(p: Vector2) -> bool:
+	return (map_pic.position + DC * map_pic.size.x / 1400.0 * map_pic.scale.x).distance_to(p) < 34
 
 
 ## Which pin the mouse is on.
@@ -376,13 +488,22 @@ func _draw_pins() -> void:
 
 func _status(k: String) -> String:
 	var a: Border.Area = game.sim.areas[k]
+	if game.sim.stakes.card and game.sim.stakes.card.area == k:
+		return "A report needs you"
 	if a.press:
 		return "News crew here" if game.sim.press_ready(a) else "News crew coming"
 	if a.groups.any(func(g: Border.Group) -> bool: return g.state == "down" and not g.helped):
 		return "Someone collapsed"
 	if not a.open:
 		return "Gate closed"
-	return {"calm": "Running smoothly", "busy": "Getting busy", "trouble": "Line is too long"}[game.sim.state(k)]
+	var towns: String = game.sim.stakes.mood_of(k)
+	if a.waiting() > 9:
+		return "Line is too long"
+	if towns != "coping":
+		return "Towns %s" % towns
+	if a.in_tent() >= game.sim.stakes.tent_room():
+		return "Tent is full"
+	return "Running smoothly" if game.sim.state(k) == "calm" else "Getting busy"
 
 
 func _draw_tags() -> void:
@@ -456,7 +577,9 @@ func tick(dt: float) -> void:
 	get_node("others").visible = area
 	over.visible = area
 	get_node("top").visible = up
-	news_box.visible = up and not hud.radio.visible
+	news_box.visible = up and not hud.radio.visible and not capital.visible
+	if not up:
+		capital.visible = false
 	help.visible = up
 	over.queue_redraw()
 	pins.queue_redraw()
@@ -470,7 +593,19 @@ func tick(dt: float) -> void:
 	_slow = 0.15
 	var sim: Border = game.sim
 	var h: float = sim.hour()
-	clock.text = "Day %d  %02d:%02d" % [1 + int(sim.clock / Border.DAY), int(h), int(h * 60) % 60]
+	clock.text = "Day %d of %d  %02d:%02d" % [sim.day, Stakes.TERM, int(h), int(h * 60) % 60]
+	var st := sim.stakes
+	money_button.text = "Washington  $%dk" % ceili(st.money)
+	order_line.text = "Washington's order: %s  (%s)" % [st.order.text, st.progress()]
+	warn_line.text = st.warning(sim)
+	dc_text.text = "%s: %s\n$%dk in hand" % [st.order.short, st.progress(), ceili(st.money)]
+	town_chip.text = "%s: %s" % [Border.TOWNS[game.here] if game.here else "", st.mood_of(game.here) if game.here else ""]
+	if game.here:
+		for s in ["font_color", "font_hover_color"]:
+			town_chip.add_theme_color_override(s, Capital.town_tone(st.mood_of(game.here)))
+	if capital.visible:
+		capital.refresh()
+	_choice_tick()
 	for i in 3:
 		_style(speed_buttons[i], game.pace == [0.0, 1.0, 3.0][i])
 	for k: String in Border.KINDS:
@@ -493,34 +628,55 @@ func tick(dt: float) -> void:
 	var lines: Array[String] = []
 	for q in sim.log.slice(0, 4):
 		lines.push_front(("%s: %s" % [Border.NAMES[q.area], q.text]) if q.area else q.text)
-	news.text = "\n".join(lines)
-	news_box.reset_size()
+	# long reports take room, so the oldest give way before the feed reaches the order list
+	while true:
+		news.text = "\n".join(lines)
+		news_box.reset_size()
+		var room := map.get_viewport_rect().size.y - 34 - (side.position.y + side.size.y)
+		if game.mode != "area" or lines.size() < 2 or _feed_height() <= room:
+			break
+		lines.pop_front()
 	_lay()
-	help.text = "Click an area, or scroll in on it" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Scroll to zoom, all the way in to stand there    WASD moves    Middle-drag looks around    M map"
+	help.text = "Click an area or Washington DC" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Scroll to zoom, all the way in to stand there    WASD moves    Middle-drag looks around    M map"
 	# the news wants an answer
 	ask_area = ""
 	for k: String in Border.AREAS:
 		if sim.press_ready(sim.areas[k]) and (k == game.here or not ask_area):
 			ask_area = k
-	ask.visible = up and ask_area != "" and not game.zooming
+	ask.visible = up and ask_area != "" and not game.zooming and not capital.visible
+	choice.visible = up and not sim.stakes.card.is_empty() and not ask.visible and not game.zooming and not capital.visible
 	if ask_area:
 		var a: Border.Area = sim.areas[ask_area]
 		ask_text.text = "The news in %s asks: %s" % [Border.NAMES[ask_area], ASKS[a.story]]
 		ask_change.text = "Change it: " + Border.FIXES[a.story].to_lower()
 
 
+func _feed_height() -> float:
+	var font: Font = hud.font
+	return font.get_multiline_string_size(news.text, HORIZONTAL_ALIGNMENT_LEFT, news.custom_minimum_size.x, 14).y + news.get_line_count() * news.get_theme_constant("line_spacing") + 22
+
+
 ## On the map the reports and the news sit above, clear of the area cards; over an area they sit below, clear of the people.
 func _lay() -> void:
 	var win := map.get_viewport_rect().size
 	ask.reset_size()
+	choice.reset_size()
+	capital.reset_size()
+	# clear of the order list over an area
+	var left := side.position.x + side.size.x + 14 if game.mode == "area" else 24.0
+	capital.position = Vector2(maxf(left, (win.x - capital.size.x) / 2), TOP + (58 if game.mode == "area" else 0))
 	if game.mode == "map":
-		news_box.position = Vector2(24, 86)
-		hud.radio.position = Vector2(24, 86)
-		ask.position = Vector2(24, 100 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, 86)
+		news_box.position = Vector2(24, TOP)
+		hud.radio.position = Vector2(24, TOP)
+		ask.position = Vector2(24, TOP + 14 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, TOP)
+		choice.position = Vector2(24, TOP + 14 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, TOP)
 	else:
 		news_box.position = Vector2(24, win.y - 24 - news_box.size.y)
 		ask.position = Vector2((win.x - ask.size.x) / 2, win.y - 52 - ask.size.y - (hud.radio.size.y if hud.radio.visible else 0.0) - (hud.note_box.size.y if hud.note_box.visible else 0.0))
 		hud.radio.position = Vector2(24, win.y - 40 - hud.radio.size.y)
+		# a report sits where the news question would, never on the news feed
+		ask.position.x = maxf(ask.position.x, news_box.position.x + news_box.size.x + 12)
+		choice.position = Vector2(maxf((win.x - choice.size.x) / 2, news_box.position.x + news_box.size.x + 12), win.y - 52 - choice.size.y - (hud.radio.size.y if hud.radio.visible else 0.0))
 
 
 func _area(a: Border.Area) -> void:
