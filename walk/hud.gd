@@ -287,6 +287,16 @@ func radio_small(on: bool) -> void:
 	radio.reset_size()
 
 
+## How big the radio card is either way, worked out from the words: the card itself only wraps them a frame later.
+func radio_size(small: bool) -> Vector2:
+	var wide := 860.0 if small else 500.0
+	var size_ := 15 if small else 19
+	var many := roundf(font.get_multiline_string_size(radio_text.text, HORIZONTAL_ALIGNMENT_LEFT, wide, size_).y / font.get_height(size_))
+	var words := many * (font.get_height(size_) + radio_text.get_theme_constant("line_spacing"))
+	var tall := maxf(20.0, font.get_height(16)) + 5.0 + words
+	return Vector2(wide + 32.0, tall + 22.0) if small else Vector2(wide + 132.0, maxf(84.0, tall) + 22.0)
+
+
 func quality(i: int) -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if i == 0 else Viewport.SCALING_3D_MODE_FSR2

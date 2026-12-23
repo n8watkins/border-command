@@ -1593,6 +1593,7 @@ func _beach_test(check: Callable, run: Callable) -> void:
 
 ## Goes through every view and control the way a player would. The rules themselves are tested in border_test.gd.
 func _selftest() -> void:
+	get_window().size = Vector2i(1600, 900)  # without a screen it is square, and everything fits
 	var bad: Array[String] = []
 	var check := func(ok: bool, what: String) -> void:
 		print("PASS " if ok else "FAIL ", what)
@@ -1824,6 +1825,23 @@ func _selftest() -> void:
 	check.call(desk.shop.visible and not desk.choice.visible and not desk.ask.visible and desk.flags.get_child_count() > 0, "with the build panel open a report stays a flag")
 	check.call(not desk.flags.get_global_rect().intersects(shop_at) and not (hud.radio.visible and hud.radio.modulate.a > 0 and hud.radio.get_global_rect().intersects(shop_at)), "and neither the flags nor the radio cover the panel")
 	check.call(shop_at in desk.panels(), "and name tags keep off it")
+	# a chief's call over each area: readable, and on nothing else
+	desk.shop.shut()
+	for k: String in Border.AREAS:
+		await enter(k)
+		run.call(40)
+		hud.reset()
+		voice.stop()
+		hud.tell(CHIEF[k], sim.waves.call_text(sim.waves.today[0]))
+		run.call(12)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var card: Rect2 = hud.radio.get_global_rect()
+		check.call(hud.radio.visible and hud.radio.modulate.a == 1.0 and get_viewport().get_visible_rect().encloses(card) and not desk.panels().any(func(r: Rect2) -> bool: return r != card and r.intersects(card)), "%s: a call has a place of its own on the screen" % k)
+	await enter("tx")
+	run.call(40)
+	desk.shop.toggle()
+	run.call(5)
 	_key(KEY_N, true)
 	run.call(10)
 	check.call(desk.choice.visible and not desk.shop.visible, "opening the flag puts the build panel away first")

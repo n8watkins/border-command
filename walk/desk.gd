@@ -832,14 +832,16 @@ func _place_radio(win: Vector2) -> void:
 			busy.append(cards[k].get_global_rect())
 		busy.append(dc_card.get_global_rect())
 	for small in [false, true]:
-		hud.radio_small(small)
-		var z: Vector2 = hud.radio.size
+		var z: Vector2 = hud.radio_size(small)
 		var low := win.y - 40 - z.y
 		var spots := [Vector2(24, TOP), Vector2(24, low), Vector2((win.x - z.x) / 2, low), Vector2(win.x - 24 - z.x, TOP)]
 		if game.mode == "area":
-			spots = [Vector2(24, low), Vector2(side.position.x + side.size.x + 14, low), Vector2(side.position.x + side.size.x + 14, win.y - 10 - z.y), Vector2(side.position.x + side.size.x + 14, TOP)]
+			var x := side.position.x + side.size.x + 14
+			spots = [Vector2(24, low), Vector2(x, low), Vector2(x, win.y - 10 - z.y), Vector2(x, win.y - 60 - z.y), Vector2(x, TOP), Vector2(x, TOP + 64)]
 		for p: Vector2 in spots:
 			if not busy.any(func(r: Rect2) -> bool: return r.grow(4).intersects(Rect2(p, z))):
+				hud.radio_small(small)
+				hud.radio.size = z
 				hud.radio.position = p
 				hud.radio.modulate.a = 1.0
 				return
