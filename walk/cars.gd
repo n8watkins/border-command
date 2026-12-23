@@ -275,6 +275,7 @@ func fill(b: Border, a: Border.Area, n: int) -> void:
 		if g.car:
 			g.state = "line"
 			g.thirst = 0.0
+			g.car.color = [0, 4, 1, 5, 6, 0, 4, 5, 3, 2, 0, 7][a.cars.size() % 12]  # every paint, to judge them by
 		else:
 			a.groups.erase(g)
 	settle_in(a)

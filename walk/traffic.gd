@@ -24,6 +24,7 @@ var things: Node3D
 var arms: Array[MeshInstance3D] = []
 var leaves: Array = []  # [node, open place, closed place, which gate]
 var signs: Array[Label3D] = []
+var boards: Array[Node3D] = []  # what each of them hangs on
 var board: MeshInstance3D
 var out_gate := 0.0
 var parked: Array[Cars.Car] = []  # cars nobody in the rules knows about, only for looking at them
@@ -32,6 +33,7 @@ var shiny: Array[ShaderMaterial] = []  # everything that mirrors the sky
 var _count := {}
 var _box := AABB()
 var _on := 0.0  # how bright the lamps are
+var _faced := Vector3.ZERO  # the way you looked when the near cars were chosen
 var _sorted := 0.0  # seconds until the distances are looked at again
 var _known := 0
 
@@ -55,6 +57,7 @@ func build(g: Node3D) -> void:
 		skin.set_shader_parameter("parts", game.world.tex("car_parts.png"))
 		skin.set_shader_parameter("axles", Vector4(-size.axles[0], -size.axles[1], size.wheel, size.track))
 		skin.set_shader_parameter("wear", WEAR[kind])
+		skin.set_shader_parameter("seats", Vector4(absf(size.seats[0][0]), size.seats[0][2], -size.seats[0][1], -size.seats[-1][1]))
 		skin.set_shader_parameter("sky_t", game.world.tex("car_sky.png"))
 		var glass := ShaderMaterial.new()
 		glass.shader = load("res://shaders/car_glass.gdshader")
@@ -181,22 +184,39 @@ func _stage(w: World) -> void:
 	arms.clear()
 	leaves.clear()
 	signs.clear()
+	boards.clear()
 	if not Cars.has(w.area):
 		return
 	var q: Dictionary = Cars.AT[w.area]
 	things = Node3D.new()
 	add_child(things)
+	var middle: float = q.lanes[1] - 0.1
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.12, 0.86, 2.6)
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.albedo_color = Color(0.012, 0.014, 0.016)
+	plate.material = dark
 	for i in 3:
 		var v: float = q.lanes[i]
 		arms.append(_thing(w, "crossing", "arm", Vector2(-5.38, v - 2.76), 1.0))
 		var s := Label3D.new()
 		s.font = game.hud.font
 		s.font_size = 96
-		s.pixel_size = 0.0040
+		s.pixel_size = 0.0050
 		s.outline_size = 0
 		s.rotation.y = PI / 2
-		s.position = w.at(0, v) + Vector3(2.79, 5.45, 0)
-		things.add_child(s)
+		var on := w.at(0, middle) + Vector3(0, 0, middle - v)  # the canopy is straight, the fence is not
+		var back := MeshInstance3D.new()
+		back.mesh = plate
+		back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var hung := Node3D.new()
+		hung.position = on + Vector3(2.76, 5.55, 0)
+		hung.add_child(back)
+		s.position = Vector3(0.08, 0, 0)
+		hung.add_child(s)
+		things.add_child(hung)
+		boards.append(hung)
 		signs.append(s)
 	board = _thing(w, "crossing", "closed", Vector2(4.2, q.lanes[2]))
 	for i in 2:
@@ -281,7 +301,7 @@ func sync(dt: float) -> void:
 	for c in cars:
 		new_ = _move(w, c, dt) or new_
 	_sorted -= dt
-	if _sorted <= 0.0 or new_ and _sorted < 0.1:
+	if _sorted <= 0.0 or new_ and _sorted < 0.1 or _faced.dot(-game.cam.global_basis.z) < 0.97:  # you turned around
 		_sorted = 0.25
 		new_ = _levels(cars) or new_
 	if new_:
@@ -335,12 +355,16 @@ func _levels(cars: Array[Cars.Car]) -> bool:
 	var cam: Vector3 = game.cam.position
 	var zoom := 74.0 / maxf(game.cam.fov, 20.0) if game.mode == "ground" else 1.0
 	var full := 3 if World.simple() else 7
+	var ahead: Vector3 = -game.cam.global_basis.z
+	_faced = ahead
 	var order := []
 	for c in cars:
 		var st: Dictionary = state[c.id]
 		var d: float = at[c.id].origin.distance_to(cam) / zoom
 		if c.group and c.group.talking or st.door > 0.0:
 			d = 0.0
+		elif game.mode == "ground" and (at[c.id].origin - cam).dot(ahead) < -3.0:
+			d += 14.0  # behind your back it can do with less
 		order.append([d - (1.5 if st.level == 0 else 0.0), c.id])  # what is near stays near a little longer
 	order.sort()
 	var new_ := false
@@ -412,8 +436,9 @@ func _barriers(w: World, a: Border.Area, dt: float) -> void:
 	for i in 3:
 		arms[i].rotation.x = 1.45 * smoothstep(0.0, 1.0, cars.arms[a.key][i])
 		var open: bool = a.open and i < bought
-		signs[i].text = "%d   %s" % [i + 1, "OPEN" if open else "CLOSED"]
-		signs[i].modulate = Color(0.45, 0.95, 0.60) if open else Color(1.0, 0.42, 0.34)
+		signs[i].text = "%d %s" % [i + 1, "OPEN" if open else "CLOSED"]
+		signs[i].modulate = Color(0.50, 1.0, 0.62) if open else Color(1.0, 0.40, 0.30)
+		boards[i].rotation.z = 0.0 if game.mode == "ground" else 0.95  # from above they lean back, so you can read them there too
 	board.visible = bought < 3
 	var leaving := a.cars.any(func(c: Cars.Car) -> bool: return c.mid().y < -30.0 and c.mid().x > -34.0 and c.mid().x < 8.0 and c.dir.x > 0.3)
 	out_gate = move_toward(out_gate, 1.0 if leaving or game.sim.patrol.near(a.key, Vector2(0, -34.3), 14.0) else 0.0, dt * 0.45)

@@ -10,6 +10,7 @@ uniform vec4 axles;  // where the front and the rear one are, the size of a whee
 uniform float wear = 0.3;  // 0 fresh from the wash, 1 twenty years in the desert
 uniform sampler2D sky_t : source_color, repeat_enable, filter_linear_mipmap;  // the sky and the desert, for what shines
 uniform vec3 daylight = vec3(1.0);  // how bright that is now
+uniform vec4 seats = vec4(0.4, 0.6, 0.0, 0.9);  // how far out they are, how high, and where the front and the rear ones are
 
 vec3 around(vec3 r, float blur) {
 	return textureLod(sky_t, vec2(atan(r.x, r.z) * 0.1591549, 0.5 - asin(clamp(r.y, -1.0, 1.0)) * 0.3183099), blur).rgb * daylight;
@@ -67,7 +68,9 @@ void fragment() {
 	if (part == 0.0) {
 		vec4 t = texture(skin, UV);
 		float paint = smoothstep(0.55, 0.9, t.a);
-		vec3 p = paints[int(mod(own.x, 8.0) + 0.5)] * t.rgb * mix(0.55, 1.0, smoothstep(0.25, 0.95, at_.y));  // the ground gives less light than the sky
+		// the picture has old shading in it, a quarter of the light on the doors: keep the gaps and folds, not the gloom
+		vec3 fold = pow(max(t.rgb, vec3(0.0)), vec3(0.28));
+		vec3 p = paints[int(mod(own.x, 8.0) + 0.5)] * fold * mix(0.72, 1.0, smoothstep(0.25, 0.95, at_.y));  // the ground gives less light than the sky
 		if (plate > 31.5) {  // the agency's own: white, with a green band that climbs toward the back
 			float side_ = smoothstep(0.75, 0.6, abs(up_.y)) * smoothstep(0.75, 0.6, abs(up_.z));
 			float band = at_.y - 0.62 - 0.22 * at_.z;
@@ -90,9 +93,10 @@ void fragment() {
 		// clear coat: a sharp picture of the sky over the color, strong where you look along the metal
 		vec3 mirror = around(to, 0.6 + 3.0 * old);
 		mirror *= mirror * 1.25;  // bright sky stays, the haze goes
-		EMISSION = mirror * (gloss * (0.07 + 0.85 * grazing) + chrome * 0.55 * t.r * (0.4 + 0.6 * t.r));
+		EMISSION = mirror * (gloss * (0.055 + 0.85 * grazing) + chrome * 0.80 * t.r * (0.4 + 0.6 * t.r));
 		ALBEDO *= 1.0 - gloss * (0.10 + 0.5 * grazing) - chrome * 0.75;
-		EMISSION += ALBEDO * daylight * (0.36 - 0.10 * up_.y);  // the bright ground and the sky light the side in the shade
+		// in the shade the whole sky and the bright desert light it: bluish from above, warm from below
+		EMISSION += ALBEDO * daylight * mix(vec3(0.62, 0.56, 0.50), vec3(0.42, 0.45, 0.50), clamp(up_.y * 0.5 + 0.5, 0.0, 1.0));
 	} else if (part == 1.0) {
 		vec3 t = texture(parts, UV).rgb;
 		// the glass is clear and the lamp behind it: a dark bowl of mirror with a bulb, moving as you walk past
@@ -144,9 +148,22 @@ void fragment() {
 		ALBEDO = mix(texture(parts, UV).rgb * 0.85, dirt, dust * 0.35);
 		ROUGHNESS = 0.42;
 	} else if (part == 5.0) {
+		// panes of a car farther off: no inside there, so the seats are found along the way you look
+		vec3 in_ = normalize(at_ - eye);
+		float seat = 0.0;
+		for (int i = 0; i < 2; i++) {
+			float t = ((i == 0 ? seats.z : seats.w) + 0.25 - at_.z) / (abs(in_.z) < 0.05 ? 0.05 : in_.z);
+			vec3 q = at_ + in_ * t;
+			float off = abs(abs(q.x) - seats.x);
+			float head = smoothstep(0.14, 0.12, off) * smoothstep(0.53, 0.55, q.y - seats.y) * smoothstep(0.79, 0.76, q.y - seats.y);
+			float back = smoothstep(0.25, 0.22, off) * smoothstep(0.57, 0.53, q.y - seats.y);
+			seat = max(seat, step(0.02, t) * max(head, back));
+		}
 		ALBEDO = mix(vec3(0.006, 0.008, 0.008), dirt, dust * 0.25);
-		ROUGHNESS = 0.4;
-		EMISSION = around(to, 1.0) * (0.06 + 0.8 * grazing) * (1.0 - dust * 0.8);
+		ROUGHNESS = 0.35;
+		vec3 room = mix(vec3(0.075, 0.080, 0.085), vec3(0.018, 0.018, 0.020), seat) * daylight;
+		vec3 shown = min(around(normalize(to + vec3(0.0, 0.25, 0.0)), 1.5), vec3(0.75) * daylight);  // never a white plate, even with the sun in it
+		EMISSION = mix(room, shown, 0.16 + 0.55 * grazing) * (1.0 - dust * 0.6);
 	} else {
 		ALBEDO = COLOR.rgb * (0.8 + 0.4 * fine);
 		EMISSION = (COLOR.rgb + 0.012) * daylight * 0.20;  // light that comes in through the windows from everywhere

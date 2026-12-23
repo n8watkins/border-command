@@ -1770,7 +1770,7 @@ func _drive_test(check: Callable, run: Callable) -> void:
 	check.call(can_use() == "Drive", "at the door of the patrol car you can drive it (%s)" % can_use())
 	_key(KEY_E, true)
 	run.call(20)
-	check.call(drive.on and not you.visible and sim.player.distance_to(c.seat()) < 0.1, "E puts you at the wheel")
+	check.call(drive.on and you.visible and you.body.position.distance_to(world.at(c.seat().x, c.seat().y)) < 1.0 and sim.player.distance_to(c.seat()) < 0.1, "E puts you at the wheel")
 	auto_move = Vector2(0, 1)
 	run.call(60)
 	auto_move = Vector2.ZERO

@@ -491,7 +491,7 @@ func _rehearse(w: World) -> void:
 		_warm.add_child(_again("eyes", eyes, true))
 		_warm.add_child(_again("lane", lane))
 		_warm.add_child(_again("supplies", supplies))
-		for wide: float in [1.0, 2.3]:
+		for wide: float in [1.0, 1.55, 2.3]:
 			_warm.add_child(_again("fence%s" % wide, fence_off.bind(wide)))
 		for broad: float in [0.8, 1.5]:
 			_warm.add_child(_again("poles%s" % broad, scaffold.bind(broad)))

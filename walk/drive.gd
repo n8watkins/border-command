@@ -68,7 +68,6 @@ func use() -> bool:
 	game.last_look = game.look
 	game.look_v = Vector2.ZERO
 	game.vel = Vector2.ZERO
-	game.you.visible = false
 	_cam = Vector3.ZERO
 	door.position = game.pos
 	door.play()
@@ -169,6 +168,13 @@ func camera(dt: float) -> void:
 		var lean := Basis(t.basis.get_rotation_quaternion()) * Basis.from_euler(Vector3(0, -_nose, 0))
 		cam.basis = Basis().slerp(lean.orthonormalized(), 0.7) * Basis.from_euler(Vector3(game.pitch, game.yaw, 0))
 	cam.fov = 74.0
+	# your own hands on the wheel, the way everybody else drives
+	var you: You = game.you
+	you.visible = not behind and game.mode == "ground"
+	if you.visible:
+		Traffic.seat_in(you.body, t, c.size(), 0)
+		game.scenes.bend(you.body, "drive", false)
+		you.body.track(dt, you.body.position, you.body.heading, 0.0, "")
 	game.look = Vector2(game.yaw, game.pitch)
 	game.last_look = game.look
 	game.look_v = Vector2.ZERO
