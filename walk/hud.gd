@@ -333,7 +333,8 @@ func choices(fact: String, list: Array) -> void:
 		r.add_child(l)
 		talk_rows.add_child(r)
 	talk_box.reset_size.call_deferred()
-	get_tree().process_frame.connect(talk_box.reset_size, CONNECT_ONE_SHOT)  # once the words have wrapped
+	if not get_tree().process_frame.is_connected(talk_box.reset_size):
+		get_tree().process_frame.connect(talk_box.reset_size, CONNECT_ONE_SHOT)  # once the words have wrapped
 
 
 ## Words in two rows, about as long as each other.
