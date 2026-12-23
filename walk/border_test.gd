@@ -389,8 +389,9 @@ func _jail() -> void:
 		b.tick(0.1)
 	var w := b.public
 	run(b, Jail.REVIEW - 0.5)
-	b.newsroom = Newsroom.new()
-	b.areas.tx.press_wait = 0
+	b.newsroom = Newsroom.new()  # the news can come, and to nobody else first
+	for k: String in Border.AREAS:
+		b.areas[k].press_wait = 0.0 if k == "tx" else 9999.0
 	run(b, 1)
 	check(b.public < w - 2.5 and t.day.tx.wrong == 1 and b.areas.tx.story == "jail", "holding someone for nothing costs you (%+.1f), and the news asks" % (b.public - w))
 	check("without good reason: 1" in Trouble.summary({"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 1, "wrong": 1, "clip": ""}), "it is in the day's report")
