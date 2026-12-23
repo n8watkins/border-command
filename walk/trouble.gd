@@ -112,6 +112,8 @@ var day := {}  # area -> what today's scenes came to
 var you_down := 0.0  # seconds until you are back on your feet
 var you_blind := 0.0
 var news := {}  # how the last scene of an area ended: area -> {"n", "text", "tone"}
+var jail := Jail.new()
+var facts := {}  # id of a Group -> what they really did, as reasons from Jail.WHY
 var on := true  # the tests of other rules can do without
 var _rng := {}
 var _next := {}
@@ -134,7 +136,7 @@ func _init(seed_ := 0) -> void:
 
 func _wipe() -> void:
 	for k: String in Border.AREAS:
-		day[k] = {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0}
+		day[k] = {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 0, "wrong": 0}
 
 
 # ---------------------------------------------------------------- asking about it
@@ -274,12 +276,65 @@ func send(b: Border, s: Scene, who: Border.Agent, how: String) -> Border.Agent:
 	return who
 
 
-## What happens to the person who was stopped: line, process or back.
+## Handcuffs on, and off to the area's jail. The one way to detain someone, for any part of the game.
+## b: the border. area: "ca", "tx" or "fl". g: who. by: the agent who does it, or null for yourself.
+## why: one of Jail.WHY ("false_papers", "violence", "refused_order"). order: you said so from above, so nobody has to stand there yet.
+## Returns why it was refused, or nothing when they are in handcuffs. A free agent then walks them to a cell.
+## Someone with a child can be arrested, the child never: a care worker stays with it.
+func arrest(b: Border, area: String, g: Border.Group, by: Border.Agent, why: String, order := false) -> String:
+	var no := jail.why_not(b, area, g, by, why, order)
+	if no:
+		return no
+	var s := of(g)
+	if s:
+		_blame(s)
+	jail.take(b, area, g, by, why, proof(g, why), by == null or order)
+	if s:
+		s.act.remove_at(s.who.find(g))
+		s.who.erase(g)
+		s.hold = -1
+		_close(s)
+	return ""
+
+
+## Is there really something against them? Nothing on screen may say so before the jail has looked into it.
+func proof(g: Border.Group, why: String) -> bool:
+	var did: Array = facts.get(g.id, [])
+	match why:
+		"false_papers":
+			return g.papers == "forged" or not g.honest
+		"refused_order":  # whoever was violent did not listen either
+			return not did.is_empty()
+	return why in did
+
+
+## Remember what someone did. Other parts of the game may add to it.
+func blame(g: Border.Group, why: String) -> void:
+	if not why in facts.get_or_add(g.id, []):
+		facts[g.id].append(why)
+
+
+func _blame(s: Scene) -> void:
+	if s.fine:
+		return
+	for g in s.who:
+		blame(g, reason(s))
+
+
+## What someone in this scene would be detained for.
+func reason(s: Scene) -> String:
+	return "violence" if s.worst >= 2 or s.kind == "alarm" else "refused_order"
+
+
+## What happens to the person who was stopped: line, process, back or jail.
 func decide(b: Border, s: Scene, what: String, by_you := true) -> void:
 	if s.stage != "held":
 		return
 	var g := s.who[s.hold]
 	var a: Border.Area = b.areas[s.area]
+	if what == "jail":
+		arrest(b, s.area, g, s.by, reason(s), by_you)
+		return
 	var rough := s.worst >= 2 or s.kind == "alarm"
 	if by_you:
 		if what == "back" and (s.fine or not rough):
@@ -311,6 +366,7 @@ func decide(b: Border, s: Scene, what: String, by_you := true) -> void:
 func step(b: Border, dt: float) -> void:
 	you_down = maxf(0.0, you_down - dt)
 	you_blind = maxf(0.0, you_blind - dt)
+	jail.step(b, dt)
 	if not on:
 		return
 	for k: String in Border.AREAS:
@@ -488,7 +544,9 @@ func _scene(b: Border, a: Border.Area, s: Scene, dt: float) -> void:
 	if s.stage == "held":
 		# whoever you stopped waits for you, unless you walk off
 		if s.t > TAKE and (s.yours <= 0 if s.by else (not near or s.t > 25.0)):
-			decide(b, s, "back" if s.worst >= 2 and not s.fine else "line", false)
+			var rough := s.worst >= 2 and not s.fine
+			var no := jail.why_not(b, s.area, s.who[s.hold], s.by, reason(s)) if rough and s.by else "Nobody there"
+			decide(b, s, ("back" if no else "jail") if rough else "line", false)
 		return
 	if s.doing:
 		s.doing.left -= dt
@@ -807,6 +865,11 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 
 ## Who goes there: whoever you sent, else those who are free to choose. Two when hands are flying. Called from _assign.
 func staff(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
+	_staff(b, a, taken, give)
+	jail.staff(b, a, taken, give)
+
+
+func _staff(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
 	var s: Scene = scenes.get(a.key)
 	if not s:
 		return
@@ -840,7 +903,7 @@ func staff(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
 
 ## What an agent on the scene does this moment: {"to", "face", "fast", "busy"}. Called from _agent.
 func work(b: Border, a: Border.Area, g: Border.Agent, dt: float) -> Dictionary:
-	var out := _work(b, a, g, dt)
+	var out := jail.work(b, g) if g.task == "jail" else _work(b, a, g, dt)
 	# through the gate first, then around the end of the rail
 	if g.pos.x < 0.9 and out.to.x > 0.9 and absf(out.to.y) > 1.5:
 		out.to = Vector2(1.4, clampf(out.to.y, -1.6, 1.6)) if absf(g.pos.y) < 2.4 else Vector2(-1.2, clampf(g.pos.y, -1.8, 1.8))
@@ -951,6 +1014,10 @@ static func summary(d: Dictionary) -> String:
 	out += (", too much of it %d %s." % [d.much, "time" if d.much == 1 else "times"]) if d.much else "."
 	if d.little:
 		out += " Nobody stepped in: %d." % d.little
+	if d.get("jailed", 0):
+		out += "\nTaken to jail: %d." % d.jailed
+	if d.get("wrong", 0):
+		out += ("" if d.jailed else "\n") + " Held without good reason: %d." % d.wrong
 	if d.clip:
 		out += "\nOn camera: " + d.clip
 	return out
@@ -964,7 +1031,7 @@ func set_rule(b: Border, r: String) -> void:
 
 ## What the day's scenes came to, for the report. Starts a new day.
 func day_end(b: Border) -> Dictionary:
-	var out := {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "clip": ""}
+	var out := {"scenes": 0, "words": 0, "force": 0, "much": 0, "little": 0, "jailed": 0, "wrong": 0, "clip": ""}
 	for k: String in day:
 		for c: String in day[k]:
 			out[c] += day[k][c]

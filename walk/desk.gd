@@ -12,11 +12,11 @@ const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(10
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
 const TOP := 118  # where things start under the top bar
-const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "": "thinking"}
+const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "jail": "taking someone in", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
 	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?",
-	"force": Scenes.PRESS.ask_force, "unsafe": Scenes.PRESS.ask_unsafe}
+	"force": Scenes.PRESS.ask_force, "unsafe": Scenes.PRESS.ask_unsafe, "jail": Scenes.PRESS.ask_jail}
 
 var game: Node3D
 var hud: Hud

@@ -29,6 +29,13 @@ You can also be one of the agents: the others carry on without them, and you can
 When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
 Public trust and Washington's trust move with what happens.
 
+There is trouble at the line now and then: someone cuts in, two men grapple, somebody films the agents, runs for the gate, will not move, or shoves an agent.
+Some of it is nothing, and you only find out by looking closer or asking.
+Leave it be, talk them down, grab and hold them, or use pepper spray or the taser; each has its own reach, odds and way of going wrong.
+There are no guns, and no force can be used on a child, by you or by an agent.
+Everything is on camera: too much force costs public trust and brings the news, and calling a real fight fine costs you too.
+When you are not there the agents deal with it by the rule you set for them: words only, words first, or force first.
+
 You can lose.
 Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
 You spend the money on your agents' pay, on shelter and medical help, and on hospitals and towns in each state.
@@ -46,11 +53,12 @@ Each day ends with a report on what happened in every area and what your decisio
 | Where | Controls |
 |---|---|
 | Map | Click an area or scroll in on it, click Washington DC for orders and money |
-| Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
-| On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), scroll out or Tab to go back up |
+| Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, T goes to the trouble, Space pauses |
+| On the ground | WASD walks, Shift jogs, mouse looks, E talks or steps in, 1-6 choose what to say or do, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), scroll out or Tab to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
 `border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
+`trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
@@ -83,6 +91,7 @@ Checks:
 
 - `tools-src/border_test.sh` tests the rules of the border.
 - `godot --headless --path walk -s res://balance.gd -- <style> <first seed> <last seed>` plays whole careers in one style (`let_all_in`, `turn_all_back`, `orders`, `balanced`, `nothing`) to check the balance.
+  `judge`, `rough` and `wave` are `balanced` with trouble in Texas handled in person: with care, with the taser, or by calling everything fine.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
 - `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.
 

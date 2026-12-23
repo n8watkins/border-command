@@ -1171,6 +1171,7 @@ func _shot(q: PackedStringArray) -> void:
 		turn_ = deg_to_rad(float(q[6]))
 		if what == "pick":
 			desk.picked = sim.areas[here].agents[1]
+		desk.rules_box.visible = what == "rules"
 		if what.begins_with("trouble"):
 			await scenes.stage(what, Vector2.ZERO, 0, 0)
 	else:
