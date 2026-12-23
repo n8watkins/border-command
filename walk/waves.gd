@@ -16,8 +16,8 @@ const WEEK := [
 	{"waves": 4, "dark": 2, "groups": [12, 14], "around": [0.2, 0.5]},
 	{"waves": 6, "dark": 3, "groups": [13, 15], "around": [0.2, 0.5]},
 ]
-## between waves this much of the usual number of people comes, everywhere
-const QUIET := 0.66
+## between waves this much of the usual number of people comes, everywhere. With 0.66, detaining on a hunch stops being punished.
+const QUIET := 0.8
 const NIGHT := 12.0  # hours after seven in the morning
 const LONG_WAY := Vector2(24, 42)  # where people cross who go around, in meters along the fence
 const SHORT_WAY := Vector2(-21, -12)

@@ -1440,12 +1440,14 @@ func _smooth() -> void:
 			var n := Time.get_ticks_usec()
 			ms.append((n - last) / 1000.0)
 			if ms[-1] > 25.0:
-				notes.append("%.0f ms at %.1f s%s%s" % [ms[-1], (n - from) / 1e6, " (sky)" if world._sky_at != sky else "", " (new body)" if folk.get_child_count() != bodies else ""])
+				notes.append("%4.0f ms at %.1f s%s%s%s" % [ms[-1], (n - from) / 1e6, " (ways lit)" if routes.visible else ""," (sky)" if world._sky_at != sky else "", " (new body)" if folk.get_child_count() != bodies else ""])
 			sky = world._sky_at
 			bodies = folk.get_child_count()
 			last = n
 		all.append_array(ms)
 		ms.sort()
+		notes.sort()
+		notes.reverse()  # the worst first
 		print("BENCH SMOOTH %s: middle %.1f ms, slowest 1 in 100 %.1f ms, slowest %.1f ms, %d frames over 25 ms: %s" % [part, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1], notes.size(), ", ".join(notes.slice(0, 7))])
 
 
