@@ -69,6 +69,13 @@ If you last seven days, your term is over and you get a summary of how it went.
 A day lasts twelve minutes at normal speed and starts at seven in the morning.
 Around noon the heat makes people in line thirsty faster.
 At night fewer people come to the gate, more of them try the fence, and agents see less far.
+
+The weather changes over the day, in each place its own way, and comes and goes slowly.
+Texas has clear days, heat and dust storms; California has morning sea fog and light rain; Florida has wind, and heavy rain with thunder.
+You see it on the ground, from above and as small clouds, rain and dust on the national map, and you hear it.
+It matters a little: heat makes people thirstier, dust and fog make runners harder to spot, and heavy rain slows the line.
+One short line says so where you are, and the day starts with a forecast.
+Lightning is only a soft glow in the clouds, at least seven seconds apart.
 Each day ends with a report on what happened in every area and what your decisions led to.
 
 | Where | Controls |
@@ -83,6 +90,7 @@ Each day ends with a report on what happened in every area and what your decisio
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
+`weather.gd` decides the weather and what it does, with dice of its own, and `skies.gd` draws it and plays its sounds.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
@@ -98,7 +106,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 |---|---|
 | `world.py` | Ground heights, plant positions and fence line, once per area (`ca`, `tx`, `fl`) |
 | `build_site.py` (Blender) | Gatehouse, gate, tent, water stand, palms, ferry, harbor and the two extra skies |
-| `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds |
+| `surfaces.py` | Boot print, tire tread and cactus textures, and all sounds but the weather |
+| `weather_sounds.py` | Rain, wind and thunder |
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
 | `voices.py` | The spoken lines, from `walk/data/lines.json`, with Kokoro |
@@ -121,6 +130,7 @@ Checks:
   `change` only ever promises the news a change, and `press` does the same but stands by its rule when the tent is full.
 - `godot --headless --path walk -- --selftest` goes through every view and control.
 - `BorderCommandWalk.exe -- --bench` prints the frame rate of every area, from above and on the ground; `--bench=ca` does one area.
+- `-- --smooth=fl,storm:1+wind:1` prints the middle and slowest frame times while walking and rising in one area, with its weather held still (`clear` for none).
 
 ## License
 
@@ -134,4 +144,4 @@ Ground, rust, rock and plant scans and the skies are from [Poly Haven](https://p
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`).
 The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
-Everything else was made for this project.
+Everything else was made for this project, the sounds of rain, wind and thunder too: they are made with code.
