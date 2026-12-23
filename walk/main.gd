@@ -15,6 +15,7 @@ var sim: Border
 var worlds := {}
 var world: World
 var folk: Folk
+var shore: Shore
 var cam: Camera3D
 var post: ShaderMaterial
 var post_rect: ColorRect
@@ -117,6 +118,9 @@ func _ready() -> void:
 	torch.position = Vector3(0.12, -0.08, 0)
 	torch.visible = false
 	cam.add_child(torch)
+	shore = Shore.new()
+	add_child(shore)
+	shore.build(self)
 	# a browser has less memory and one thread, so there the other areas wait until you open them
 	for k: String in (["tx"] if World.simple() else Border.AREAS):
 		await _build(k)
@@ -143,6 +147,7 @@ func _build(k: String) -> void:
 	var w := World.new()
 	add_child(w)
 	w.build(k)
+	shore.furnish(w)
 	worlds[k] = w
 	if World.simple():
 		await _warm(w)
@@ -332,6 +337,8 @@ func _heard(area: String, what: String, _who: RefCounted) -> void:
 		hud.note("New order from Washington. Tab to go up and read it." if what == "order" else "A report needs your answer. Tab to go up and read it.")
 	if area == "":
 		return
+	if what in ["boat", "swim"] and mode == "ground":
+		hud.note(("" if area == here else Border.NAMES[area] + ": ") + ("A boat is adrift, and there are people in the water." if what == "swim" else "A boat is coming in at %s." % Sea.COAST[area].place))
 	if auto or (mode != "map" and area == here and what != "press"):
 		return
 	var key := "%s_%s" % [CHIEF[area], what]
@@ -429,7 +436,7 @@ func land(at := Vector2.INF) -> void:
 	if p.x > -1.2 and p.x < 1.5:
 		p.x = -1.6
 	var far: Array = World.LIMITS[here].land
-	p = world.dry(p.clamp(far[0], far[1]))
+	p = shore.land(p) if here == "fl" and Sea.by_water(here, p) else world.dry(p.clamp(far[0], far[1]))
 	if p.x > -6.8 and p.x < -2 and absf(p.y) < 2.8:
 		p = Vector2(-7.4, p.y)
 	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
@@ -439,6 +446,7 @@ func land(at := Vector2.INF) -> void:
 			if q != sim.driven:
 				p = _apart(p, q.pos, 1.7)
 	pos = world.at(p.x, p.y)
+	pos.y = shore.ground(pos.x, pos.z)
 	yaw = turn_
 	pitch = -0.05
 	look = Vector2(yaw, pitch)
@@ -571,6 +579,9 @@ func ground_at(m: Vector2) -> Vector3:
 # ---------------------------------------------------------------- talking
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
+	var sea := shore.can_use()
+	if sea:
+		return sea
 	var p := folk.aimed(3.4)
 	if not p or p.mouth.playing:
 		return ""
@@ -585,7 +596,7 @@ func can_use() -> String:
 
 
 func use() -> void:
-	if halted() or wheel or talk_with or can_use() == "":
+	if halted() or wheel or talk_with or can_use() == "" or shore.use():
 		return
 	var p := folk.aimed(3.4)
 	if p.tag is Border.Agent:
@@ -602,7 +613,10 @@ func use() -> void:
 	talk_gave = false
 	if talk_with.kind == "press":
 		var a: Border.Area = sim.areas[here]
-		speak_as(folk.body_of(talk_with), "ask_" + a.story)
+		if "ask_" + a.story in lines:
+			speak_as(folk.body_of(talk_with), "ask_" + a.story)
+		else:
+			hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
 		hud.choices("The camera is on you.", [["1", "Stand by it"], ["2", "Change it: " + Border.FIXES[a.story].to_lower()], ["3", "No comment"]])
 		return
 	talk_with.talking = true
@@ -621,8 +635,10 @@ func _tale(g: Border.Group) -> String:
 
 func _reply(key: String) -> void:
 	var p := folk.body_of(talk_with)
-	if p:
+	if p and key in lines:
 		speak_as(p, key)
+	elif p:  # someone who came by sea, and has no recording
+		shore.reply(talk_with, key)
 
 
 func _choices() -> void:
@@ -643,7 +659,7 @@ func _choices() -> void:
 
 func choose(n: int) -> void:
 	var g := talk_with
-	if not g:
+	if not g or shore.choose(g, n):
 		return
 	if g.kind == "press":
 		if n > 3:
@@ -824,7 +840,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			if desk.placing:
 				desk.placing = false
 				var q := world.uv(ground_at(e.position))
-				q.x = minf(q.x, -1.2)
+				if not Sea.by_water(here, q):
+					q.x = minf(q.x, -1.2)
 				command("spot", desk.picked, q)
 			else:
 				desk.picked = desk.agent_at(e.position)
@@ -881,6 +898,7 @@ func _process(dt: float) -> void:
 			you.visible = mode == "ground" and fly > 0.93
 			post_rect.visible = mode == "ground" and fly > 0.5
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		shore.sync(dt)
 		world.set_hour(sim.hour())
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
@@ -948,7 +966,7 @@ func _move(dt: float) -> void:
 		p.x = minf(p.x, l.y - 0.48)
 	elif was.x > 0 and not gateway:
 		p.x = maxf(p.x, l.y + 0.48)
-	p.x = clampf(p.x, l.x - far.left, l.y + far.right)
+	p = shore.hold(p, l, far)
 	p = world.footing(Vector2(pos.x, pos.z), p)
 	for cx in range(-1, 2):
 		for cz in range(-1, 2):
@@ -959,7 +977,7 @@ func _move(dt: float) -> void:
 		p = _apart(p, Vector2(b.position.x, b.position.z), 0.55)
 	pos.x = p.x
 	pos.z = p.y
-	pos.y = lerpf(pos.y, world.ground(p.x, p.y), 1.0 - exp(-dt * 14.0))
+	pos.y = lerpf(pos.y, shore.ground(p.x, p.y), 1.0 - exp(-dt * 14.0))
 	# steps
 	var v := vel.length()
 	var before := stride
@@ -1114,6 +1132,8 @@ func _shot(q: PackedStringArray) -> void:
 		report.open_end()
 	if what == "radio":
 		hud.say(0, "vega_slipped")
+	if what.begins_with("sea"):
+		shore.stage(what, q[1])
 	if q[2] == "map":
 		here = q[1]
 	elif q[2] == "area":
@@ -1148,6 +1168,8 @@ func _shot(q: PackedStringArray) -> void:
 				last_look = look
 				await _frames(2)
 				use()
+		if what.begins_with("sea"):
+			await shore.pose_shot(what, float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 	await _frames(int(args.get("warm", "60")))
 	if OS.has_feature("web"):  # the test page takes the picture itself
 		print("SHOT ", q[0], " people ", folk.people.size())
@@ -1327,6 +1349,8 @@ func _selftest() -> void:
 		go_map()
 		run.call(30)
 		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
+	await shore.test(check, run)
+	restart()
 	# orders by wheel and from above
 	await enter("tx")
 	run.call(40)

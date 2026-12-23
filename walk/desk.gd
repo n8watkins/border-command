@@ -12,10 +12,12 @@ const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(10
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
 const TOP := 118  # where things start under the top bar
-const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "": "thinking"}
+const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand",
+	"rescue": "pulling someone in", "tend": "warming someone up", "mind": "with a child", "shore": "meeting a boat", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
 	"slipped": "Someone got past the fence. Who is watching it?", "collapse": "A person collapsed in line. Did anyone offer them water?",
-	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?"}
+	"closed": "The gate is shut while people wait. When does it open?", "forged": "Forged papers got through. How did your people miss them?",
+	"sea": "People had to be pulled out of the sea by the Coast Guard. Where were your agents?", "split": "A child was taken from a real parent for hours. How did that happen?"}
 
 var game: Node3D
 var hud: Hud
@@ -494,6 +496,9 @@ func _status(k: String) -> String:
 		return "News crew here" if game.sim.press_ready(a) else "News crew coming"
 	if a.groups.any(func(g: Border.Group) -> bool: return g.state == "down" and not g.helped):
 		return "Someone collapsed"
+	var sea: String = game.sim.sea.trouble(k, a)
+	if sea:
+		return sea
 	if not a.open:
 		return "Gate closed"
 	var towns: String = game.sim.stakes.mood_of(k)
@@ -512,7 +517,7 @@ func _draw_tags() -> void:
 	var a: Border.Area = game.sim.areas[game.here]
 	var used: Array[Rect2] = []
 	for g in a.agents:
-		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.05, 0)
+		var w: Vector3 = game.shore.at(g.pos) + Vector3(0, 2.05, 0)
 		if game.cam.is_position_behind(w):
 			continue
 		var p: Vector2 = game.cam.unproject_position(w)
@@ -542,17 +547,27 @@ func _draw_tags() -> void:
 			s = "Thirsty"
 		if not s:
 			continue
-		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.0, 0)
-		if game.cam.is_position_behind(w):
-			continue
-		var size := hud.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
-		var p: Vector2 = game.cam.unproject_position(w) - Vector2(size.x / 2, 8)
-		over.draw_rect(Rect2(p + Vector2(-6, -15), size + Vector2(12, 4)), Color(INK, 0.78))
-		over.draw_string(hud.font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+		_tag(game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.0, 0), s, c, used)
+	for q: Array in game.shore.tags():
+		_tag(q[0], q[1], RED if q[2] else AMBER, used)
 	if placing:
 		var m := over.get_local_mouse_position()
 		over.draw_arc(m, 13, 0, TAU, 32, AMBER, 2.5, true)
 		over.draw_string(hud.font, m + Vector2(20, 5), "Click where %s should go" % (picked.name if picked else "everyone"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER)
+
+
+## A few words over a place, above whatever is written there already.
+func _tag(w: Vector3, s: String, c: Color, used: Array[Rect2]) -> void:
+	if game.cam.is_position_behind(w):
+		return
+	var size := hud.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	var p: Vector2 = game.cam.unproject_position(w)
+	var r := Rect2(p + Vector2(-size.x / 2 - 6, -23), Vector2(size.x + 12, 21))
+	while used.any(func(o: Rect2) -> bool: return o.intersects(r)):
+		r.position.y -= 23
+	used.append(r)
+	over.draw_rect(r, Color(INK, 0.78))
+	over.draw_string(hud.font, r.position + Vector2(6, 15), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 
 
 ## The agent under the mouse in the overhead view.
@@ -561,7 +576,7 @@ func agent_at(p: Vector2) -> Border.Agent:
 	var d := 34.0
 	for g: Border.Agent in game.sim.areas[game.here].agents:
 		for up in [0.9, 2.3]:
-			var q: Vector2 = game.cam.unproject_position(game.world.at(g.pos.x, g.pos.y) + Vector3(0, up, 0))
+			var q: Vector2 = game.cam.unproject_position(game.shore.at(g.pos) + Vector3(0, up, 0))
 			if q.distance_to(p) < d:
 				d = q.distance_to(p)
 				best = g

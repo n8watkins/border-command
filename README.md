@@ -29,6 +29,14 @@ You can also be one of the agents: the others carry on without them, and you can
 When something goes wrong the news shows up and asks you about it, and your answer can change the rules.
 Public trust and Washington's trust move with what happens.
 
+People also arrive by sea, off San Diego and Miami.
+Some boats land people and leave; others are found adrift, with people already swimming.
+Agents wade in or throw a line, and so can you: people in the water get cold and slow, and if nobody comes the Coast Guard has to fetch them.
+Some of the children come with an adult whose story does not quite add up.
+You can ask both of them the same questions, look at the papers, have the child step aside with an agent, and then decide, or leave it to your agents and your rule for families.
+Some really are families, and separating one by mistake costs you trust.
+A child is always safe in the end, with a parent or with a care worker, whatever you do.
+
 You can lose.
 Each morning Washington pays you, more when it trusts you, and sends one order with a reward for keeping it and a cost for not.
 You spend the money on your agents' pay, on shelter and medical help, and on hospitals and towns in each state.
@@ -47,10 +55,11 @@ Each day ends with a report on what happened in every area and what your decisio
 |---|---|
 | Map | Click an area or scroll in on it, click Washington DC for orders and money |
 | Area | Scroll zooms (all the way in to stand there), WASD moves, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, Space pauses |
-| On the ground | WASD walks, Shift jogs, mouse looks, E talks, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), scroll out or Tab to go back up |
+| On the ground | WASD walks, Shift jogs, mouse looks, E talks, throws a line or hands over a blanket, 1-5 choose what to say, hold Q for the order wheel, G gate, F flashlight (at night), scroll out or Tab to go back up |
 | Anywhere | M map, Esc menu (sway, camera effects, picture quality), F11 full screen |
 
-`border.gd` is the simulation of the border and `stakes.gd` holds the orders, money, towns, reports and endings; neither knows anything about the screen.
+`border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
+`shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.

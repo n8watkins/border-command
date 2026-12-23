@@ -309,6 +309,13 @@ func caption(key: String) -> void:
 	note_left = l.stream.get_length() + 0.7
 
 
+## The same for words that have no recording.
+func words(text: String, sec: float) -> void:
+	note_text.text = text
+	note_box.reset_size()
+	note_left = sec
+
+
 ## A line of plain news along the bottom, with no voice to it. It waits while anyone is speaking.
 func note(text: String) -> void:
 	waiting_note = text
@@ -320,6 +327,7 @@ func choices(fact: String, list: Array) -> void:
 	talk_fact.text = fact
 	talk_fact.visible = fact != ""
 	for c in talk_rows.get_children():
+		talk_rows.remove_child(c)  # or the box stays as tall as both lists together
 		c.queue_free()
 	for q in list:
 		var r := HBoxContainer.new()
@@ -397,6 +405,8 @@ func tick(dt: float) -> void:
 		waiting_note = ""
 	note_box.visible = note_left > 0
 	note_box.position.y = note_box.get_viewport_rect().size.y - 40 - note_box.size.y - (radio.size.y + 12 if radio.visible else 0.0)
+	if talk_box.visible:
+		talk_box.reset_size()  # lines that wrap know their height a frame late
 	wheel.visible = game.wheel
 	if game.wheel:
 		wheel.queue_redraw()
