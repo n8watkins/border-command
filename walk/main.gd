@@ -33,6 +33,7 @@ var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
 var meet: Meet  # who you point at
+var kit: Kit  # what is on your belt
 
 var mode := "map"
 var here := "tx"
@@ -153,6 +154,9 @@ func _ready() -> void:
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
+	kit = Kit.new()
+	add_child(kit)
+	kit.build(self)
 	meet = Meet.new()
 	add_child(meet)
 	meet.build(self)
@@ -289,6 +293,7 @@ func restart() -> void:
 func _begin() -> void:
 	hud.reset()
 	scenes.reset()
+	kit.reset()
 	desk.picked = null
 	desk.capital.visible = false
 	desk.rules_box.visible = false
@@ -507,6 +512,9 @@ func _show_chief(dt: float) -> void:
 
 
 func take(g: Border.Agent) -> void:
+	if g.order == "off":  # not after what you did
+		hud.note("%s does not want to talk to you right now." % g.name)
+		return
 	desk.placing = false
 	turn_ = atan2(-g.heading.x, g.heading.y)
 	sim.drive(here, g)
@@ -624,12 +632,16 @@ func gate(on: bool) -> void:
 
 
 func open_wheel() -> void:
+	kit.wheel_on = false
 	if halted() or talk_with:
 		return
 	scenes.shut()
 	wheel = true
 	wheel_pick = Vector2.ZERO
 	if scenes.wheel_open():
+		wheel_who = null
+		return
+	if kit.wheel_open(meet.at().p):
 		wheel_who = null
 		return
 	var p := folk.aimed(16.0)
@@ -644,6 +656,9 @@ func close_wheel() -> void:
 	wheel = false
 	if scenes.wheel_on:
 		scenes.wheel_pick(i)
+		return
+	if kit.wheel_on:
+		kit.wheel_pick(i)
 		return
 	if i < 0:
 		return
@@ -664,6 +679,8 @@ func wheel_choice() -> int:
 func wheel_names() -> Array:
 	if scenes.wheel_on:
 		return scenes.wheel_list().map(func(q: Array) -> String: return q[2])
+	if kit.wheel_on:
+		return kit.wheel_names()
 	return Border.ORDERS.map(func(o: String) -> String: return Border.ORDER_NAMES[o])
 
 
@@ -712,6 +729,9 @@ func use() -> void:
 			hud.hint(desk.flags.hint())
 		return
 	match to.kind:
+		"held":
+			sim.force.let_go()
+			return
 		"scene":
 			scenes.use()
 			return
@@ -814,6 +834,7 @@ func _input(e: InputEvent) -> void:
 	if auto or not ready_:
 		return
 	if mode == "ground" and not halted():
+		var had := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
 		if OS.has_feature("web") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.is_pressed() and (e is InputEventKey and e.physical_keycode != KEY_ESCAPE or e is InputEventMouseButton and e.button_index <= MOUSE_BUTTON_MIDDLE):
 			set_mouse()
@@ -823,8 +844,16 @@ func _input(e: InputEvent) -> void:
 			else:
 				yaw -= e.relative.x * 0.0021 * mouse
 				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
-		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN and _scrolled_out(e.factor):
-			rise()
+		elif e is InputEventMouseButton and e.pressed and not wheel:
+			match e.button_index:
+				MOUSE_BUTTON_WHEEL_UP:
+					kit.scroll(-1, e.factor)
+				MOUSE_BUTTON_WHEEL_DOWN:
+					if not kit.scroll(1, e.factor) and _scrolled_out(e.factor):
+						rise()
+				MOUSE_BUTTON_LEFT:
+					if had:  # the click that only gives the mouse to the game does nothing else
+						kit.click()
 	if e is InputEventKey and not e.echo:
 		_key(e.physical_keycode, e.pressed)
 
@@ -936,12 +965,20 @@ func _key(k: int, down: bool) -> void:
 			scenes.cells.open = mode == "area" and not scenes.cells.open
 		KEY_6, KEY_7, KEY_8, KEY_9:
 			if mode == "ground":
-				choose(n)
+				_number(n)
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			if mode == "ground":
-				choose(n)
+				_number(n)
 			elif mode == "area":
 				desk.give(Border.ORDERS[n - 1])
+
+
+## A number on the ground: an answer while a list is open, else a tool from the belt.
+func _number(n: int) -> void:
+	if talk_with or scenes.menu or scenes.cells.menu:
+		choose(n)
+	else:
+		kit.choose(n - 1)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1054,6 +1091,7 @@ func _process(dt: float) -> void:
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		shore.sync(dt)
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		kit.tick(dt)
 		meet.tick(real)
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
@@ -1091,7 +1129,10 @@ func _trace() -> void:
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
 		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
-		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "talk": talk_with != null, "who": talk_who if talk_with else -1}))
+		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "tool": kit.tool(), "cuffing": sim.force.cuffing.get("stage", ""), "talk": talk_with != null, "who": talk_who if talk_with else -1,
+		"near": folk.people.values().filter(func(p: Person) -> bool: return mode == "ground" and p.tag is Border.Group and p.position.distance_to(pos) < 14.0).map(func(p: Person) -> Array:
+			return [p.tag.id, p.part, p.tag.looks[p.part] if p.part < p.tag.looks.size() else "", p.tag.looks.size(), p.tag.state, snappedf(p.position.x, 0.01), snappedf(p.position.y + (0.95 if p.who.begins_with("child") else 1.4), 0.01), snappedf(p.position.z, 0.01), snappedf(p.tag.speed, 0.1), snappedf(p.tag.stun, 0.1)]),
+		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text}))
 
 
 func _overhead(dt: float) -> void:
@@ -1368,6 +1409,8 @@ func _shot(q: PackedStringArray) -> void:
 			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		elif what.begins_with("jail"):
 			await scenes.cells.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
+		elif what.begins_with("kit"):
+			await kit.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		match what:
 			"note":  # something arrives while you are standing there
 				sim.stakes.ask(sim, "hospital", here)
@@ -1582,6 +1625,7 @@ func _selftest() -> void:
 		run.call(40)
 		await meet.selftest(check, run)
 		await meet.selftest_each(check, run)
+		await kit.selftest(check, run)
 		print("SELFTEST PEOPLE ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 		get_tree().quit(0 if bad.is_empty() else 1)
 		return
@@ -1690,6 +1734,7 @@ func _selftest() -> void:
 	await sheet.selftest_detain(check, run)
 	await meet.selftest(check, run)
 	await meet.selftest_each(check, run)
+	await kit.selftest(check, run)
 	await scenes.selftest(check, run)
 	# the news in person
 	rise()

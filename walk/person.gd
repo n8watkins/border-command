@@ -181,9 +181,12 @@ func track(dt: float, at: Vector3, turn: float, v: float, stand: String) -> void
 		fresh = false
 	else:
 		position = position.lerp(at, 1.0 - exp(-dt * 11.0))
-	heading = lerp_angle(heading, turn, 1.0 - exp(-dt * 6.0))
+	var way := angle_difference(heading, turn)
+	heading += way * (1.0 - exp(-dt * 6.0)) if v > 0.18 else clampf(way * (1.0 - exp(-dt * 6.0)), -dt * 3.4, dt * 3.4)
 	rotation.y = heading
-	if v > 0.18:
+	if v <= 0.18 and absf(way) > 0.55 and stand != "crouch" and dt > 0.0:  # small steps on the spot, or the feet would slide around
+		play(pick("walk"), 0.7)
+	elif v > 0.18:
 		var clip := pick("jog" if v > 1.95 else "walk")
 		play(clip, v / (float(_speed[clip].speed) * sk.motion_scale))
 	elif mouth.playing and stand != "report":

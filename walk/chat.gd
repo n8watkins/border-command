@@ -57,6 +57,8 @@ func start(p: Person) -> void:
 		game.after(you("Hi there. I'm %s." % game.chief_name(game.here)) + 0.2, func() -> void:
 			if game.talk_with == g and game.talk_who == i:
 				say(g, i, "Hi."))
+	elif g.state == "custody":
+		pass
 	else:
 		game.sheet.prepare(g)
 		game.after(game.shout("you_hello") + 0.15, func() -> void:
@@ -117,6 +119,10 @@ func show() -> void:
 		game.shore._choices()
 		return
 	var b: Border = game.sim
+	if g.state == "custody":
+		var h: Jail.Held = b.trouble.jail.find(g)
+		game.hud.choices("In handcuffs, for %s." % Jail.WHY[h.why] if h else "", [["1", "Walk them to the cells yourself"], ["2", "Hand them to an agent"], ["3", "Take the handcuffs off"], ["E", "Not now"]])
+		return
 	var i: int = game.talk_who
 	var kid := child(g, i)
 	var fact: String = {"family": "A family", "asylum": "Asking for asylum", "worker": "Here for work", "visitor": "Visiting"}.get(g.kind, "Someone")
@@ -153,6 +159,7 @@ func show() -> void:
 		list.append(["6", "Ask about something"])
 		if g.looks.has("child") and not g.story_away() and g.state in HOLDING:
 			list.append(["7", "Ask to speak with the child a few steps aside"])
+		list.append(["8", "Take hold of " + pronoun(g.looks[i])])
 	game.hud.choices(fact, list + [["E", "Leave it to your agents" if g.state in HOLDING else "That is all"]])
 
 
@@ -161,6 +168,21 @@ func choose(n: int) -> void:
 	var g: Border.Group = game.talk_with
 	var b: Border = game.sim
 	var i: int = game.talk_who
+	if g.state == "custody":
+		if n > 3:
+			return
+		game.end_talk()
+		match n:
+			1:
+				b.trouble.jail.lead(b, g)
+				you("This way. Walk ahead of me.")
+			2:
+				b.trouble.jail.hand_over(b, g)
+				you("I need someone to take a detainee to the cells.")
+			3:
+				b.trouble.jail.let_go(b, b.trouble.jail.find(g))
+				you("All right. The handcuffs come off.")
+		return
 	if child(g, i) or asking:
 		var qs := b.stories.questions(b, g, i)
 		if n >= 1 and n <= qs.size():
@@ -184,21 +206,32 @@ func choose(n: int) -> void:
 					game.shout("you_ask")
 				game.sheet.open(g)
 		5:
-			if g.thirst > 0.25 and not gave:
+			if not gave and water(g):
 				gave = true
-				g.thirst = 0
-				g.helped = true
-				b.areas[game.here].count.helped += 1
-				b._feel(0.8, 0)
-				game.you.do("right", "palm", 2.2)
-				game.shout("you_water")
 				show()
 		6:
 			asking = true
 			show()
+		8:
+			var p := person(g, i)
+			game.end_talk()
+			game.kit.force("grab", p)
 		7:
 			if g.looks.has("child") and not g.story_away() and g.state in HOLDING:
 				_aside(g)
+
+
+## A bottle from your belt. False when they are not thirsty.
+func water(g: Border.Group) -> bool:
+	if g.thirst <= 0.25 or g.state == "custody":
+		return false
+	g.thirst = 0
+	g.helped = true
+	game.sim.areas[game.here].count.helped += 1
+	game.sim._feel(0.8, 0)
+	game.you.do("right", "palm", 2.2)
+	game.shout("you_water")
+	return true
 
 
 func ask(q: String) -> void:

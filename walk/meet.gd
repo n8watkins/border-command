@@ -46,14 +46,14 @@ func at() -> Dictionary:
 	var out := {"p": null, "do": "", "kind": ""}
 	if game.mode != "ground" or game.scenes.menu or game.scenes.cells.menu:
 		return out
-	var p: Person = game.folk.aimed(FAR)
+	var p: Person = game.folk.aimed(game.kit.far() if not game.talk_with else FAR)
 	if game.talk_with:  # someone else of the same group can join in
 		if game.talk_with.kind != "press" and p and p.tag == game.talk_with and p.part != game.talk_who:
 			return {"p": p, "do": "Talk to " + Chat.pronoun(p.look), "kind": "switch"}
 		out.p = game.folk.person(game.talk_with, game.talk_who)
 		return out
 	var s: Array = game.scenes.aimed()
-	if s and (not p or p.tag is Border.Group and p.tag in s[0].who):
+	if s and (not p or p.tag is Border.Group and p.tag in s[0].who or p.position.distance_to(game.pos) > minf(FAR, s[2].position.distance_to(game.pos))):  # not a bystander behind it
 		return {"p": s[2], "do": "Decide about them" if s[0].stage == "held" else "Step in", "kind": "scene"}
 	if not p or _state(p) == "custody":
 		var cells: String = game.scenes.cells.prompt()
@@ -66,7 +66,11 @@ func at() -> Dictionary:
 		p = game.folk.aimed(SHOUT)
 		return {"p": p, "do": "Shout: stop", "kind": "shout"} if p and _state(p) == "runner" else out
 	out.p = p
-	if p.mouth.playing:
+	if game.sim.force.held.get("g") == p.tag:
+		return {"p": p, "do": "Let go of " + Chat.pronoun(p.look), "kind": "held"}
+	if p.position.distance_to(game.cam.position) > FAR + 1.0 and _state(p) != "runner" or game.sim.force.cuffing:
+		return out  # close enough for the taser, too far to talk
+	if p.mouth.playing or (p.tag.floored > 0 if p.tag is Border.Agent else p.tag.stun > 0):
 		return out
 	if p.tag is Border.Agent:
 		out.do = "Talk to " + p.tag.name
@@ -79,7 +83,7 @@ func at() -> Dictionary:
 	elif g.kind == "press":
 		out.do = "Answer the news" if g.state == "asking" and g.path.is_empty() else ""
 		out.kind = "press"
-	elif g.state in TALK:
+	elif g.state in TALK or g.state == "custody" and p.part == 0 and g.pos.x > Jail.FRONT + 0.4:
 		out.do = "Talk to " + Chat.pronoun(p.look)
 		out.kind = "talk"
 	return out
@@ -124,7 +128,7 @@ func tick(dt: float) -> void:
 		now = {"p": null, "do": "", "kind": ""}
 		return
 	now = at()
-	var p: Person = now.p if game.fly >= 1.0 and not game.wheel and not game.sheet.visible else null
+	var p: Person = now.p if game.fly >= 1.0 and not game.wheel and not game.sheet.visible and not game.sim.force.cuffing else null
 	_light(p)
 	if lit and _much < 1.0:
 		_much = move_toward(_much, 1.0, dt * 7.0)
@@ -162,14 +166,17 @@ func forget() -> void:
 
 # ---------------------------------------------------------------- for tests
 ## Stand this far in front of someone and look them in the face.
-func stand_by(p: Person, far := 1.7, side := 0.0) -> void:
+func stand_by(p: Person, far := 1.7) -> void:
 	var fwd: Vector2 = p.tag.heading.normalized() if p.tag.heading.length() > 0.1 else Vector2(-1, 0)
-	var q: Vector2 = game.world.uv(p.position) + fwd.rotated(side) * far
-	game.pos = game.world.at(q.x, q.y)
-	game.vel = Vector2.ZERO
-	game.sim.player = q
-	game._camera(0.0)
-	look_to(p)
+	for side: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:  # from where nobody stands in between
+		var q: Vector2 = game.world.uv(p.position) + fwd.rotated(side) * far
+		game.pos = game.world.at(q.x, q.y)
+		game.vel = Vector2.ZERO
+		game.sim.player = q
+		game._camera(0.0)
+		look_to(p)
+		if game.folk.aimed(far + 1.0) == p:
+			return
 
 
 func look_to(p: Person) -> void:
@@ -272,7 +279,7 @@ func selftest_each(check: Callable, run: Callable) -> void:
 	r.state = "runner"
 	r.path = [Vector2(-7, -40)] as Array[Vector2]
 	r.pos = Vector2(-6, -10)
-	run.call(1)
+	run.call(12)
 	stand_by(game.folk.person(r, 0), 8.0)
 	check.call(at().kind == "shout", "a runner you can only shout at (%s)" % at().do)
 	var tries := 0

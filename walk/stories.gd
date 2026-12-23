@@ -32,6 +32,7 @@ class Soul:
 
 class Story:
 	var souls: Array[Soul] = []
+	var all: Array[Soul] = []  # also those who are not with the others right now
 	var away := {}  # index -> {"to", "at"}: a child who has stepped aside, or is on the way back
 
 
@@ -57,6 +58,8 @@ func company(g: Border.Group) -> void:
 
 ## Which body someone has, as folk.gd picks it.
 static func body(g: Border.Group, i: int, n: int) -> int:
+	if i < g.bodies.size():
+		return g.bodies[i] % n
 	return (g.skin + (g.skin / 3 if i else 0)) % n
 
 
@@ -64,8 +67,11 @@ static func body(g: Border.Group, i: int, n: int) -> int:
 func of(b: Border, g: Border.Group) -> Story:
 	if g.story and g.story.souls.size() == g.looks.size():
 		return g.story
-	var was: Array[Soul] = g.story.souls if g.story else ([] as Array[Soul])
+	var was: Array[Soul] = g.story.all.duplicate() if g.story else ([] as Array[Soul])
+	var away: Dictionary = g.story.away if g.story else {}
 	g.story = Story.new()
+	g.story.all = was
+	g.story.away = away
 	var r := _rng(g)
 	var kin: Sea.Kin = g.wet.kin if g.wet else null
 	var file := b.checks.of(b, g)
@@ -89,6 +95,7 @@ func of(b: Border, g: Border.Group) -> Story:
 			s.name = file.card.name.get_slice(" ", 0) if file and i == 0 else Papers._one(r, Papers.WOMEN if woman else Papers.MEN)
 			s.age = file.say.age if file and i == 0 else r.randi_range(29, 46)
 		g.story.souls.append(s)
+		g.story.all.append(s)
 	_tell(b, g, r, file, kin)
 	return g.story
 
@@ -224,3 +231,64 @@ func step(dt: float, home: Callable) -> void:
 				w.way = (g.pos - w.at).normalized()
 		if not busy:
 			walking.erase(g)
+
+
+# ---------------------------------------------------------------- when one of them is taken away
+## That one grown-up as a group of their own. An adult alone with a child keeps the child here, and jail.gd sends a care worker.
+## The rest of a family goes to the tent and waits there; the rest of a news crew packs up.
+func single(b: Border, a: Border.Area, g: Border.Group, i: int) -> Border.Group:
+	var adults := range(g.looks.size()).filter(func(k: int) -> bool: return g.looks[k] != "child")
+	if adults.size() < 2:
+		return g
+	of(b, g)
+	var one := Border.Group.new()
+	b._id += 1
+	one.id = b._id
+	one.kind = g.kind
+	one.looks = [g.looks[i]]
+	one.skin = body(g, i, 3)
+	one.papers = g.papers
+	one.honest = g.honest
+	one.state = "asking" if g.kind == "press" else ("line" if g.state == "ashore" else g.state)
+	one.pos = Border.beside(g, i)
+	one.heading = g.heading
+	one.place = g.place
+	one.thirst = g.thirst
+	one.file = g.file
+	one.rest = g
+	one.story = Story.new()
+	one.story.all = g.story.all.duplicate()
+	one.story.souls = [g.story.souls[i]] as Array[Soul]
+	var left := range(g.looks.size()).filter(func(k: int) -> bool: return k != i)
+	left.sort_custom(func(x: int, y: int) -> bool: return g.looks[x] != "child" and g.looks[y] == "child")
+	if i == 0:
+		g.pos = Border.beside(g, left[0])
+	var kid := g.looks.find("child")
+	var bodies: Array = left.map(func(k: int) -> int: return body(g, k, 3))
+	var away: Dictionary = g.story.away
+	var old: Array[Soul] = g.story.souls.duplicate()
+	g.story.away = {}
+	if kid in away:
+		g.story.away[left.find(kid)] = away[kid]
+	g.looks = left.map(func(k: int) -> String: return g.looks[k])
+	g.story.souls = [] as Array[Soul]
+	for k: int in left:
+		g.story.souls.append(old[k])
+	g.bodies = bodies
+	g.acts = {}
+	g.talking = false
+	a.groups.append(one)
+	if g.kind == "press":
+		b._send(g, [Vector2(-9.5, -20), Vector2(-9.5, -60)])
+		g.state = "leaving"
+		if a.press == g:
+			a.press = null
+			a.story = ""
+			a.press_wait = 40.0
+	elif g.state != "tent":
+		back(g)
+		g.state = "tent"
+		g.lane = -1
+		g.t = -240.0  # as long as it takes
+		b._send(g, b._through(g, [Vector2(-9.0, 7), Border.TENT + Vector2(1.5, 1.4)]))
+	return one

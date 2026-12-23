@@ -44,7 +44,7 @@ func clear() -> void:
 ## Everyone keeps the same body for as long as they are around.
 func body(g: Border.Group, i: int) -> String:
 	var set_: Array = BODIES.get(g.looks[i], [g.looks[i]])
-	return set_[(g.skin + (g.skin / 3 if i else 0)) % set_.size()]
+	return set_[Stories.body(g, i, set_.size())]
 
 
 func _give(key: String) -> void:
@@ -77,13 +77,16 @@ func sync(dt: float) -> void:
 		elif g.busy == "help":
 			stand = "crouch" if g.target and g.target.state == "down" else "talk"
 		var act: String = game.scenes.agent_act(g)
+		var turned: Array = game.kit.act_of(g, 0)
+		if turned[0]:
+			act = turned[0]
 		if act:
 			game.scenes.bend(p, act, p.fresh)
 			stand = game.scenes.clip(act)
 		p.look_spot = Vector3.INF
 		if g.target and "g%d_0" % g.target.id in people:
 			p.look_spot = people["g%d_0" % g.target.id].eyes()
-		_show(p, game.shore.at(g.pos), g.heading, g.speed, stand, dt, you)
+		_show(p, game.shore.at(g.pos), g.heading if turned[1] == Vector2.INF else g.pos - turned[1], g.speed, stand, dt, you)
 		game.shore.pose_agent(p, g, dt)
 	for g in a.groups:
 		var fwd := g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
@@ -115,8 +118,6 @@ func sync(dt: float) -> void:
 				stand = q[3]
 				if i == 0:
 					game.scenes.bend(p, game.scenes.act_of(game.sim.trouble.of(g), g), p.fresh)
-			if g.state == "custody" and i == 0 and g.pos.x > Jail.FRONT + 0.3:
-				game.scenes.bend(p, "cuffed", p.fresh)
 			match g.state:
 				"custody":
 					stand = "nervous" if g.pos.x < Jail.FRONT and g.id % 2 == 0 else ""
@@ -128,6 +129,16 @@ func sync(dt: float) -> void:
 					stand = "nervous" if (g.id + i) % 3 == 0 or g.thirst > 0.6 else ""
 				"asking":
 					stand = "report" if i == 0 and p.mouth.playing else ""
+			if g.acts or g.state == "custody" or game.sim.force.cuffing:
+				var act: Array = game.kit.act_of(g, i)
+				if act[0]:
+					game.scenes.bend(p, act[0], p.fresh)
+					stand = game.scenes.clip(act[0])
+					speed = g.speed if act[0] == "cuffed" else 0.0
+				if act[1] != Vector2.INF:
+					face = at - act[1]
+			if g.seat:
+				at = g.seat.get("at", at)
 			p.look_spot = Vector3.INF
 			if i == 1 and g.kind == "press":
 				p.look_spot = you
@@ -143,23 +154,36 @@ func sync(dt: float) -> void:
 
 
 func _show(p: Person, at: Vector3, dir: Vector2, v: float, stand: String, dt: float, you: Vector3) -> void:
-	if you != Vector3.INF and (p.mouth.playing or p.position.distance_to(you) < 3.4):
+	if you != Vector3.INF and (p.mouth.playing or p.position.distance_to(you) < 3.4) and not game.kit.act_of(p.tag, p.part)[0] in ["shocked", "behind", "cuffed"]:
 		p.look_spot = you
 	p.track(dt, at, atan2(-dir.x, dir.y), v, stand)
 
 
-## The person closest to the middle of the picture.
+## The person in the middle of the picture: the first one you look straight at, or else the one closest to it.
 func aimed(far: float) -> Person:
 	var best: Person
-	var top := 0.975
+	var hit := false
+	var top := INF
+	var fwd: Vector3 = -game.cam.global_basis.z
+	var flat := Vector2(fwd.x, fwd.z).normalized()
 	for k in people:
 		var p: Person = people[k]
-		var d: Vector3 = p.position + Vector3(0, 0.9 if p.who.begins_with("child") else 1.35, 0) - game.cam.position
-		if d.length() < far:
-			var f: float = d.normalized().dot(-game.cam.basis.z)
-			if f > (0.90 if d.length() < 2.4 else top) and (not best or f > top):
-				best = p
-				top = f
+		var kid := p.who.begins_with("child")
+		var d: Vector3 = p.position + Vector3(0, 0.9 if kid else 1.35, 0) - game.cam.global_position
+		var long := d.length()
+		if long > far:
+			continue
+		var f := d.normalized().dot(fwd)
+		if f < (0.90 if long < 2.4 else 0.975):
+			continue
+		var side := absf(flat.cross(Vector2(d.x, d.z)))
+		var high: float = game.cam.global_position.y + fwd.y * long - p.position.y  # where you look at them
+		var on := side < (0.17 if kid else 0.23) and high > 0.0 and high < (1.35 if kid else 1.85)
+		var off := long if on else 1.0 - f
+		if on and not hit or on == hit and off < top:
+			best = p
+			top = off
+			hit = on
 	return best
 
 

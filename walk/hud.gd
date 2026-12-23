@@ -428,7 +428,7 @@ func _draw_wheel() -> void:
 			var w := font.get_string_size(rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 			wheel.draw_string(font, c + Vector2.from_angle(a) * 150 + Vector2(-w / 2, -3 + r * 21), rows[r], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK if on else Color(PAPER, 1.0 if game.wheel_can(i) else 0.4))
 	wheel.draw_circle(c, 76, Color(INK, 0.8), true, -1, true)
-	var who: String = "Step in" if game.scenes.wheel_on else (game.wheel_who.name if game.wheel_who else "Everyone")
+	var who: String = "Step in" if game.scenes.wheel_on else ("Belt" if game.kit.wheel_on else "") if game.scenes.wheel_on or game.kit.wheel_on else (game.wheel_who.name if game.wheel_who else "Everyone")
 	var ww := font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	wheel.draw_string(font, c + Vector2(-ww / 2, 7), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, AMBER)
 
