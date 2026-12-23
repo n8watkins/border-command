@@ -1,5 +1,6 @@
 shader_type spatial;
 // Far-off buildings: a box with rows of windows, some of them lit.
+uniform float lit = 0.4;  // how bright the windows are
 varying vec3 lp;
 varying vec3 ln;
 varying flat vec3 tint;
@@ -18,6 +19,6 @@ void fragment() {
 	float win = step(0.18, f.x) * step(f.x, 0.86) * step(0.25, f.y) * step(f.y, 0.8) * step(abs(ln.y), 0.5);
 	float r = fract(sin(dot(cell + tint.xy * 91.0, vec2(12.9898, 78.233))) * 43758.5453);
 	ALBEDO = mix(tint, vec3(0.05, 0.07, 0.09), win);
-	EMISSION = vec3(1.0, 0.72, 0.4) * win * step(0.8, r) * 0.4;
+	EMISSION = vec3(1.0, 0.72, 0.4) * win * step(0.8, r) * lit;
 	ROUGHNESS = mix(0.9, 0.15, win);
 }
