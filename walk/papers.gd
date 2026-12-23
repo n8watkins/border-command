@@ -84,8 +84,14 @@ class File:
 		return marks.filter(func(f: String) -> bool: return mark_state(f) != "proof")
 
 
+## Careful work pays: this many people judged in a day, and this share of them right.
+const ENOUGH := 8
+const SHARE := 0.9
+const BONUS := 30  # thousands of dollars
+
 var seed_ := 0
 var day := {}  # what today's checks came to
+var told := {}  # what you can know about your last judgment at once: {"n", "text", "tone"}
 
 
 func _init(s := 0) -> void:
@@ -94,7 +100,7 @@ func _init(s := 0) -> void:
 
 
 func _wipe() -> void:
-	day = {"looked": 0, "right": 0, "wrong": 0, "stopped": 0, "missed": 0, "delayed": 0}
+	day = {"looked": 0, "right": 0, "wrong": 0, "stopped": 0, "missed": 0, "delayed": 0, "open": 0, "open_right": 0, "open_wrong": 0}
 
 
 # ---------------------------------------------------------------- dates
@@ -460,32 +466,93 @@ func judge(b: Border, area: String, g: Border.Group, v: String) -> void:
 	var ev := f.evidence()
 	if ev:
 		why = ev[0].why
+	var good := sound(b, g, v)
+	day["right" if good else "wrong"] += 1
+	var open := _tell_now(b, f, v, good)
+	var n: int = b.stakes._later.size()
+	_comes_out(b, area, f, v, at, why)
+	if open and b.stakes._later.size() > n:  # what you hear later settles it
+		b.stakes._later[-1].open = "right" if good else "wrong"
+	b.happened.emit("", "judged", g)
+
+
+## What you hear about it later.
+func _comes_out(b: Border, area: String, f: File, v: String, at: String, why: String) -> void:
+	var ev := f.evidence()
 	if f.truth == "false":
 		if v == "in":
-			day.wrong += 1
 			_later(b, area, "Police", "Someone you let in at %s had false papers: %s." % [at, why], -1, -0.4, -1.2, "forged")
 		elif v == "detain" and ev.is_empty():
-			day.wrong += 1
 			_later(b, area, "Records office", "You held someone at %s without writing down a reason. They had to be let go, although %s." % [at, why], -1, 1.0, 0.0)  # the jail takes the trust; this gives some of it back
+		elif v == "detain":
+			_later(b, area, "Records office", "You were right to hold someone at %s: %s." % [at, why], 1, 0.3, 0.0)
+		elif ev:
+			_later(b, area, "Records office", "False papers stopped at %s: %s." % [at, why], 1, 0.2, 0.5)
 		else:
-			day.right += 1
-			if v == "detain":
-				_later(b, area, "Records office", "You were right to hold someone at %s: %s." % [at, why], 1, 0.3, 0.0)
-			elif ev:
-				_later(b, area, "Records office", "False papers stopped at %s: %s." % [at, why], 1, 0.2, 0.5)
+			_later(b, area, "Records office", "You missed something at %s: %s." % [at, why], -1, 0.0, 0.0)
 		return
 	match v:
 		"detain":
-			day.wrong += 1
 			_later(b, area, "Records office", "You held someone at %s whose papers were good%s." % [at, ": " + why if why else ""], -1, 0.0, 0.0)
 		"back":
-			day.wrong += 1
 			if f.truth == "mistake":
 				_later(b, area, "Records office", "Someone you turned away at %s had an honest reason: %s." % [at, why], -1, -0.6, 0.0)
 		"in":
-			day.right += 1
 			if f.truth == "mistake" and f.clues[0].asked:
 				_later(b, area, "Records office", "You asked, and it checks out at %s: %s." % [at, why], 1, 0.4, 0.2)
+			elif f.truth == "mistake":
+				_later(b, area, "Records office", "It checks out at %s, although you did not ask: %s." % [at, why], 0, 0.0, 0.0)
+		"process":
+			if f.truth == "mistake" and not f.clues[0].asked:
+				_later(b, area, "Records office", "Someone you sent on at %s had an honest reason: %s." % [at, why], 0, 0.0, 0.0)
+
+
+## Did you judge the papers right? It is about what you saw in them: a false paper counts when you found what is wrong with it,
+## and it counts the same whether you then sent them on, turned them back or detained them.
+## Letting someone honest through counts exactly as much as that.
+func sound(b: Border, g: Border.Group, v: String) -> bool:
+	var f := g.file
+	if f.truth == "false":
+		return v != "in" and not f.evidence().is_empty()
+	if v == "process":  # their usual way, as long as you hold nothing against them
+		return b.rules[g.kind] == "process" and f.unexplained().is_empty()
+	return v == "in"
+
+
+## What anyone standing there could know, right away and no more: what is on the papers, and what they said when you asked.
+## Something odd that you did not ask about may be a lie or a mistake, and it reads the same for both until the office has looked.
+## Returns whether it is still open.
+func _tell_now(b: Border, f: File, v: String, good: bool) -> bool:
+	var text := ""
+	var tone := 1 if good else -1
+	var unasked := f.clues.any(func(c: Clue) -> bool: return not c.asked)
+	var open := unasked or v == "detain" and f.evidence().is_empty()
+	if open:
+		day.open += 1
+		day["open_right" if good else "open_wrong"] += 1
+		tone = 0
+		text = "Something on those papers did not match, and you did not ask about it. You will hear what it was." if unasked and v != "detain" else "The records office will look into it. You will hear from them."
+	elif f.truth == "good":
+		text = "Good eye. Everything on those papers was in order." if good else ("Everything on those papers was in order%s." % (", what you marked as well" if f.marks else ". The tent only holds them up") if v == "process" else "Everything on those papers was in order. That was someone you could have let in.")
+	elif f.truth == "mistake":
+		text = "Well asked. It was a mistake, and they could prove it." if good else "They had a paper that explained it. That was someone you could have let in."
+	elif good:
+		text = "Good eye. They had nothing to show for what you found."
+	else:
+		text = "They had no proof for something that did not match." if v == "in" else "Something did not match, and you did not write it down."
+	told = {"n": told.get("n", 0) + 1, "tone": tone, "text": "%s\nToday: %s" % [text, tally()]}
+	return open
+
+
+## Right and wrong so far, without the ones you have not heard back about.
+func tally() -> String:
+	return "%d right, %d wrong%s." % [day.right - day.open_right, day.wrong - day.open_wrong, ", %d still open" % day.open if day.open else ""]
+
+
+## Was today's work careful enough for the bonus?
+func careful_day() -> bool:
+	var n: int = day.right + day.wrong
+	return n >= ENOUGH and day.right >= SHARE * n
 
 
 ## It comes out a while later, but always before the day's report.
@@ -498,19 +565,36 @@ func _later(b: Border, area: String, from: String, text: String, tone: int, publ
 func tell(b: Border, q: Dictionary) -> void:
 	b._mood(q.public, q.washington)
 	b.stakes._say(b, q.area, q.from, q.text, q.tone)
+	if q.has("open") and day["open_" + q.open] > 0:
+		day.open -= 1
+		day["open_" + q.open] -= 1
 	if q.press:
 		b._call_press(b.areas[q.area], q.press)
 
 
-func day_end(_b: Border) -> Dictionary:
+func day_end(b: Border) -> Dictionary:
 	var out := day.duplicate()
+	out.bonus = BONUS if careful_day() else 0
+	if out.bonus:
+		b.stakes.reward(b, BONUS, "careful work with papers")
 	_wipe()
 	return out
+
+
+## How good your own eye was today, and what it earned.
+static func accuracy(d: Dictionary) -> String:
+	var n: int = d.right + d.wrong
+	if n == 0:
+		return "You judged no papers yourself today. Judge %d or more in a day and get 9 of 10 right, and careful work puts $%dk in the building fund." % [ENOUGH, BONUS]
+	var out := "Your accuracy: %d of %d right (%d%%), letting honest people in and spotting false papers alike. " % [d.right, n, roundi(100.0 * d.right / n)]
+	if d.get("bonus", 0):
+		return out + "Careful work earned $%dk for the building fund." % d.bonus
+	return out + ("%d or more judged would have earned $%dk." % [ENOUGH, BONUS] if d.right >= SHARE * n else "9 of 10 right earns $%dk." % BONUS)
 
 
 ## The day's paper checks in a sentence or two.
 static func summary(d: Dictionary) -> String:
 	var out := ""
 	if d.looked:
-		out = "Papers you looked at: %d. Judged right: %d, wrong: %d. " % [d.looked, d.right, d.wrong]
+		out = "Papers you looked at: %d. " % d.looked
 	return out + "Your agents stopped %d people with false papers, missed %d and held up %d honest ones." % [d.stopped, d.missed, d.delayed]
