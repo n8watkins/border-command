@@ -7,7 +7,7 @@ from pathlib import Path
 
 import build
 
-HEAD = """<style>#canvas { background: #14100e url(map.jpg) center / cover; }</style>
+HEAD = """<style>#canvas { width: 100vw; height: 100vh; background: #14100e url(map.jpg) center / cover; }</style>
 <script>
 // pretends: 60 MB in six seconds, then a game that needs two to start
 const real = window.fetch.bind(window), size = 59871745;
