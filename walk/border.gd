@@ -140,11 +140,14 @@ var _left := 0.0
 var _id := 0
 var stakes: Stakes
 var trouble: Trouble
+var weather: Weather
+var _said := {}  # area -> the weather last told
 
 signal happened(area: String, what: String, who: RefCounted)
 
 
 func _init(seed_ := 0) -> void:
+	weather = Weather.new(seed_)
 	for k in AREAS:
 		var a := Area.new()
 		a.key = k
@@ -162,6 +165,7 @@ func _init(seed_ := 0) -> void:
 		for i in 3:
 			_arrive(a)
 			a.groups[-1].pos = Vector2(5.0 + i * 5.0, 0.0)
+	_note("", weather.forecast(1), 0)
 	_note("", "Your shift starts. All three areas are open.", 0)
 	_mark()
 	stakes = Stakes.new(seed_)
@@ -206,7 +210,7 @@ func _day_over() -> void:
 		return
 	day += 1
 	_mark()
-	_note("", "Day %d starts." % day, 0)
+	_note("", "Day %d starts. %s" % [day, weather.forecast(day)], 0)
 	stakes.day_start(self)
 
 
@@ -348,6 +352,8 @@ func _promise(a: Area, what: String) -> void:
 # ---------------------------------------------------------------- the world going on
 func _step(dt: float) -> void:
 	clock += dt
+	if fmod(clock, 0.5) < dt:
+		weather.step(clock)
 	if clock >= day * DAY:
 		_day_over()
 		if stakes.over:
@@ -356,6 +362,10 @@ func _step(dt: float) -> void:
 	_mood((55.0 - public) * dt * 0.0002, (55.0 - washington) * dt * 0.0002)
 	for k in AREAS:
 		var a: Area = areas[k]
+		var now := weather.line(k)
+		if now and now != _said.get(k, ""):
+			_note(k, now + ".", 0)
+		_said[k] = now
 		a.next -= dt
 		if a.next <= 0:
 			_arrive(a)
@@ -480,7 +490,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 	_walk(g, dt, RUN if g.state == "runner" else WALK)
 	match g.state:
 		"line", "coming":
-			g.thirst += dt * (0.0035 if a.open else 0.006) * heat() * Stakes.THIRST[stakes.care_now()]
+			g.thirst += dt * (0.0035 if a.open else 0.006) * heat() * weather.thirst(a.key) * Stakes.THIRST[stakes.care_now()]
 			if g.thirst > 1.0 and g.state == "line":
 				g.state = "down"
 				g.t = 0
@@ -501,7 +511,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 			var s := _staff(a, g.lane)
 			if g.path.is_empty() and s and not g.talking:
 				g.t += dt
-				if g.t > Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0):
+				if g.t > (Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0)) * weather.slow(a.key):
 					var v: String = rules[g.kind]
 					if g.papers == "forged" and a.rng.randf() < (0.92 if careful else 0.35):
 						v = "process"
@@ -650,7 +660,7 @@ func _assign(a: Area) -> void:
 
 ## A runner is only noticed when someone is out along the fence, or close by.
 func _seen(a: Area, r: Group) -> bool:
-	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you"] else 13.0) * (0.7 if dark() else 1.0))
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (34.0 if g.task in ["patrol", "you"] else 13.0) * (0.7 if dark() else 1.0) * weather.sight(a.key))
 
 
 func _agent(a: Area, g: Agent, dt: float) -> void:
@@ -729,8 +739,11 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			busy = q.busy
 	var d := to - g.pos
 	# the only way through the fence is the gate
-	if signf(to.x) != signf(g.pos.x) and absf(g.pos.y) > 2.4 and absf(g.pos.x) + absf(to.x) > 0.5:
-		d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+	if signf(to.x) != signf(g.pos.x) and absf(g.pos.x) + absf(to.x) > 0.5:
+		if absf(g.pos.y) > 2.4:
+			d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+		elif absf(to.y) > 2.4:  # all the way through before turning, or they hang on the gatepost
+			d = Vector2(1.2 if g.pos.x < 0 else -1.2, clampf(g.pos.y, -2.0, 2.0)) - g.pos
 	var top := RUN + 0.35 if fast else WALK
 	if d.length() > 0.25:
 		g.speed = move_toward(g.speed, minf(top, 0.4 + d.length() * 1.5), dt * 4)
