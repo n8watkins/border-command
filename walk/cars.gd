@@ -866,7 +866,9 @@ static func walk(a: Border.Area, from: Vector2, go: Vector2, to: Vector2) -> Vec
 	if not has(a.key) or from.y > -8.0 and from.y + go.y > -8.0 or go == Vector2.ZERO:
 		return from + go
 	var n := go.length()
-	var all := solids(a)
+	var all := solids(a, 0.3, from)
+	if all.is_empty():
+		return from + go
 	for q: Array in all:
 		var half: Vector2 = q[2]
 		var x: Vector2 = q[1]
@@ -901,7 +903,7 @@ static func walk(a: Border.Area, from: Vector2, go: Vector2, to: Vector2) -> Vec
 static func reach(a: Border.Area, at: Vector2) -> Vector2:
 	if not has(a.key) or at.y > -8.0:
 		return at
-	for q: Array in solids(a, 0.32):
+	for q: Array in solids(a, 0.32, at):
 		if _inside(q, at):
 			var x: Vector2 = q[1]
 			var y := x.orthogonal()
@@ -959,11 +961,14 @@ static func _cuts(a: Vector2, b: Vector2, half: Vector2) -> bool:
 
 
 ## Everything people walk around: [middle, direction, half its length and width with room for a person].
-static func solids(a: Border.Area, room := 0.3) -> Array:
+## With a place, only what is close to it.
+static func solids(a: Border.Area, room := 0.3, near := Vector2.INF) -> Array:
 	var out := []
 	for c in a.cars:
-		if c.axle.x < 60.0:
+		if c.axle.x < 60.0 and (near == Vector2.INF or near.distance_squared_to(c.axle) < 64.0):
 			out.append([c.mid(), c.dir, Vector2(c.size().len / 2 + room, c.size().wide / 2 + room)])
 	for v: float in AT[a.key].lanes:
+		if near != Vector2.INF and near.distance_squared_to(BOOTH.get_center() + Vector2(0, v)) > 16.0:
+			continue
 		out.append([BOOTH.get_center() + Vector2(0, v), Vector2(-1, 0), BOOTH.size / 2 + Vector2(room, room)])
 	return out
