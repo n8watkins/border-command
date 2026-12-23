@@ -26,6 +26,11 @@ func reset() -> void:
 	_rows = []
 
 
+## Nobody lands inside the walls.
+static func beside(p: Vector2) -> Vector2:
+	return Vector2(Jail.FRONT + 1.3, p.y) if Rect2(BACK - 0.8, -7.2, 4.8, 8.0).has_point(p) else p
+
+
 func jail() -> Jail:
 	return game.sim.trouble.jail
 

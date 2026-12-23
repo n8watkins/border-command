@@ -5,11 +5,16 @@ extends Node3D
 ## In a shot of an area, yaw is the height of the camera and pitch its turn.
 
 const EYE := 1.42  # chest-mounted camera
-const WALK := 1.55
-const JOG := 3.7
+const WALK := 2.0
+const JOG := 4.4
 const NEAR := 13.0  # closer than this and you are standing there
 const FAR := 170.0
-const CHIEF := {"ca": "vega", "tx": "dalton", "fl": "reyes"}
+const CHIEF := {"ca": "vega", "tx": "dalton", "fl": "reyes"}  # who runs each area: at eye level that is you
+var chosen := "tx"  # the area the keys point at on the country map
+var chief: Person  # the area's chief, seen from above
+var chief_at := {}  # area -> where its chief was left standing
+var chief_turn := 0.0
+var _met := {}
 
 var sim: Border
 var worlds := {}
@@ -228,6 +233,7 @@ func _rehearse() -> void:
 
 
 func restart() -> void:
+	chief_at.clear()
 	sim = Border.new()
 	folk.clear()
 	go_map()
@@ -373,6 +379,9 @@ func set_look() -> void:
 
 
 func _show_area(k: String) -> void:
+	chosen = k
+	if chief:
+		chief.fresh = true
 	if world and world.get_parent():
 		folk.clear()
 		remove_child(world)
@@ -419,6 +428,31 @@ func go_map() -> void:
 
 
 ## Be one of the agents: see from their vest, walk where you want, and stop people yourself.
+## The name of whoever runs an area.
+func chief_name(k: String) -> String:
+	return String(CHIEF[k]).capitalize()
+
+
+## Where this area's chief is, or beside the gate at the start of the day.
+func chief_spot() -> Vector2:
+	return chief_at.get(here, Vector2(-4.4, 5.0))
+
+
+## From above you see the chief standing where you left them.
+func _show_chief(dt: float) -> void:
+	var look_: String = "bell" if CHIEF[here] == "vega" else "ortiz"
+	if chief and chief.who != look_:
+		chief.queue_free()
+		chief = null
+	if not chief:
+		chief = Person.new()
+		add_child(chief)
+		chief.setup(look_, look_ == "bell")
+	var at := chief_spot()
+	chief.visible = true
+	chief.track(dt, world.at(at.x, at.y), chief_turn, 0.0, "")
+
+
 func take(g: Border.Agent) -> void:
 	desk.placing = false
 	turn_ = atan2(-g.heading.x, g.heading.y)
@@ -442,6 +476,7 @@ func land(at := Vector2.INF) -> void:
 		p = Vector2(-7.4, p.y)
 	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
 		p = Vector2(-7.4, -5.5)
+	p = Cells.beside(p)
 	for i in 3:  # nor in someone's back
 		for q in sim.areas[here].agents + sim.areas[here].groups:
 			if q != sim.driven:
@@ -456,11 +491,19 @@ func land(at := Vector2.INF) -> void:
 	sim.player_area = here
 	sim.player = p
 	you.visible = true
+	if chief:
+		chief.visible = false
+	if not sim.driven and not here in _met:
+		_met[here] = true
+		hud.note("You are %s, in charge of %s." % [chief_name(here), Border.TOWNS[here]])
 	set_look()
 	set_mouse()
 
 
 func _leave_ground() -> void:
+	if not sim.driven:
+		chief_at[here] = world.uv(pos)
+		chief_turn = yaw
 	end_talk()
 	scenes.shut()
 	wheel = false
@@ -747,10 +790,34 @@ func _input(e: InputEvent) -> void:
 			else:
 				yaw -= e.relative.x * 0.0021 * mouse
 				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse, -1.25, 0.95)
-		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN and _scrolled_out(e.factor):
 			rise()
 	if e is InputEventKey and not e.echo:
 		_key(e.physical_keycode, e.pressed)
+
+
+var _out := 0.0
+var _out_at := 0
+
+
+## Scrolling out takes you up, but only on purpose: standing still, and three notches in a row.
+func _scrolled_out(notch: float) -> bool:
+	var now := Time.get_ticks_msec()
+	if _keys() != Vector2.ZERO or vel.length() > 0.3:
+		_out = 0.0
+		return false
+	_out = (_out if now - _out_at < 700 else 0.0) + (minf(notch, 1.0) if notch > 0.0 else 1.0)  # a browser counts one notch as several
+	_out_at = now
+	if _out < 2.9:
+		return false
+	_out = 0.0
+	return true
+
+
+## Which way the movement keys point: right and forward. The arrow keys work too.
+func _keys() -> Vector2:
+	var on := func(a: int, b: int) -> float: return float(Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b))
+	return Vector2(on.call(KEY_D, KEY_RIGHT) - on.call(KEY_A, KEY_LEFT), on.call(KEY_W, KEY_UP) - on.call(KEY_S, KEY_DOWN))
 
 
 func _key(k: int, down: bool) -> void:
@@ -786,6 +853,14 @@ func _key(k: int, down: bool) -> void:
 		return
 	if not down:
 		return
+	if mode == "map" and not desk.capital.visible:
+		var order: Array = ["ca", "tx", "fl"]
+		if k in [KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT]:
+			chosen = order[clampi(order.find(chosen) + (1 if k in [KEY_D, KEY_RIGHT] else -1), 0, 2)]
+			return
+		if k in [KEY_W, KEY_UP, KEY_E, KEY_ENTER, KEY_TAB]:
+			enter(chosen)
+			return
 	var n := k - KEY_0
 	match k:
 		KEY_M:
@@ -796,7 +871,7 @@ func _key(k: int, down: bool) -> void:
 			if mode == "ground":
 				rise()
 			elif mode == "area" and not zooming:
-				land()
+				land(chief_spot())  # back into the chief's boots, wherever they stand
 		KEY_G:
 			if mode != "map":
 				gate(not sim.areas[here].open)
@@ -876,6 +951,9 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if not ready_ or scenes.frozen:
 		return
+	if args.has("trace"):
+		_trace()
+	var real := minf(dt, 0.35)  # on a slow computer you still walk at full speed, only less smoothly
 	dt = minf(dt, 0.05)
 	if halted():
 		return
@@ -896,7 +974,7 @@ func _process(dt: float) -> void:
 		if q["in"] <= 0:
 			later.erase(q)
 			q.f.call()
-	map_zoom = move_toward(map_zoom, 0.0 if mode == "map" else 1.0, dt / 0.9)
+	map_zoom = move_toward(map_zoom, 0.0 if mode == "map" else 1.0, real / 0.9)
 	if (mode == "map" and map_zoom <= 0.0) or (mode != "map" and map_zoom >= 1.0):
 		zooming = false
 	desk.lay_map(map_zoom, here if map_zoom > 0 else "")
@@ -908,14 +986,17 @@ func _process(dt: float) -> void:
 		if mode == "ground":
 			sim.player = world.uv(pos)
 			sim.player_face = Vector2(-sin(yaw), cos(yaw))
-			_move(dt)
-			_camera(dt)
+			var steps := maxi(1, ceili(real / 0.05))
+			for i in steps:
+				_move(real / steps)
+			_camera(real)
 			scenes.shake(cam)
-			you.tick(dt, 0.0)
+			you.tick(real, 0.0)
 			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
 				end_talk()
 		else:
-			_overhead(dt)
+			_overhead(real)
+			_show_chief(dt)
 		if fly < 1.0:
 			fly = minf(1.0, fly + dt / 0.85)
 			var k := smoothstep(0.0, 1.0, fly)
@@ -943,10 +1024,22 @@ func _process(dt: float) -> void:
 	desk.tick(dt)
 
 
+var _traced := 0
+
+
+## --trace prints where you are ten times a second, so a test that presses real keys can see what they did.
+func _trace() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _traced < 100:
+		return
+	_traced = now
+	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001),
+		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here}))
+
+
 func _overhead(dt: float) -> void:
 	if not auto and not zooming:
-		var w := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+		var w := _keys()
 		# screen directions, laid onto the ground: u points right of the fence, v along it
 		var f := Vector2(-sin(turn_), cos(turn_))
 		var r := Vector2(cos(turn_), sin(turn_))
@@ -969,8 +1062,7 @@ func _move(dt: float) -> void:
 	var want := auto_move
 	var jog := false
 	if not auto:
-		want = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+		want = _keys()
 		jog = Input.is_physical_key_pressed(KEY_SHIFT)
 	if sim.trouble.you_down > 0:
 		want = Vector2.ZERO
@@ -980,7 +1072,7 @@ func _move(dt: float) -> void:
 	if want.y < 0:
 		sp *= 0.7
 	var dir := Vector2(cos(yaw), -sin(yaw)) * want.x + Vector2(-sin(yaw), -cos(yaw)) * want.y
-	vel = vel.lerp(dir * sp, 1.0 - exp(-dt * (5.0 if want != Vector2.ZERO else 8.0)))
+	vel = vel.lerp(dir * sp, 1.0 - exp(-dt * (11.0 if want != Vector2.ZERO else 14.0)))
 	var was := world.uv(pos)
 	var p := Vector2(pos.x, pos.z) + vel * dt
 	# the fence stops you; the open gate is the way through
@@ -1002,7 +1094,7 @@ func _move(dt: float) -> void:
 				p = _apart(p, Vector2(o.x, o.y), o.z + 0.25)
 	for k in folk.people:
 		var b: Person = folk.people[k]
-		p = _apart(p, Vector2(b.position.x, b.position.z), 0.55)
+		p = _around(p, Vector2(b.position.x, b.position.z), 0.5, dir)
 	pos.x = p.x
 	pos.z = p.y
 	pos.y = lerpf(pos.y, world.ground(p.x, p.y), 1.0 - exp(-dt * 14.0))
@@ -1019,6 +1111,17 @@ func _move(dt: float) -> void:
 	breath = lerpf(breath, clampf((v - 1.0) / 2.7, 0.0, 1.0), dt * 0.25)
 	sounds["breath"].volume_db = lerpf(-42, -17, breath)
 	sounds["breath"].pitch_scale = lerpf(0.85, 1.35, breath)
+
+
+## Like _apart, but walking straight into someone slides you past them instead of stopping you dead.
+func _around(p: Vector2, c: Vector2, r: float, way: Vector2) -> Vector2:
+	var d := p - c
+	if d.length() >= r or way.length() < 0.1:
+		return _apart(p, c, r)
+	var side := way.orthogonal().normalized()
+	if side.dot(d) < 0.0:
+		side = -side
+	return c + (d.normalized() + side * 0.06).normalized() * r
 
 
 func _apart(p: Vector2, c: Vector2, r: float) -> Vector2:

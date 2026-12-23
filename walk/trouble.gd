@@ -969,7 +969,7 @@ func _work(b: Border, a: Border.Area, g: Border.Agent, dt: float) -> Dictionary:
 		if not s.asked:
 			ask(b, s, g)
 			s.yours = 14.0  # you hear what they say, and decide
-			b._note(s.area, "%s: %s" % [g.name, s.info().see], 0)
+			b._note(s.area, "%s: Chief, I had a look. %s" % [g.name, s.info().see], 0)
 		s.sent = null
 		return out
 	act(b, s, how, i, g, g == s.sent)
