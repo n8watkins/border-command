@@ -233,13 +233,13 @@ func _events() -> void:
 	sim._call_press(sim.areas.tx, "turned")
 	await _pause(6.0)
 	say("step trouble")
-	sim.trouble.on = false
-	for i in 300:
-		if sim.trouble.start(sim, "tx", "fight", false):
-			break
-		sim.tick(0.1)
-	sim.trouble.on = true
-	say("skip")
+	await _set_up(func() -> void:
+		sim.trouble.on = false
+		for i in 300:
+			if sim.trouble.start(sim, "tx", "fight", false):
+				break
+			sim.tick(0.1)
+		sim.trouble.on = true)
 	await _pause(4.0)
 	say("step dust")
 	game._hold_weather("tx", "dust:1")
@@ -252,12 +252,10 @@ func _events() -> void:
 		sim.clock += get_process_delta_time() * Border.HOUR * 0.8
 		await get_tree().process_frame
 	say("step tower")
-	game.desk.shop.stage("build:towerA3+mastC1")
-	say("skip")
+	await _set_up(func() -> void: game.desk.shop.stage("build:towerA3+mastC1"))
 	await _pause(1.5)
 	say("step hire")
-	game.desk.shop.stage("build:towerA3+mastC1+agentX1+agentX1")
-	say("skip")
+	await _set_up(func() -> void: game.desk.shop.stage("build:towerA3+mastC1+agentX1+agentX1"))
 	await _pause(2.0)
 	_close("events_tx")
 	for k: String in ["fl", "ca"]:
@@ -270,21 +268,25 @@ func _events() -> void:
 		await _pause(1.5)
 		_open("events_" + k)
 		say("step boat")
-		game.shore.stage("sea_boat", k)
-		say("skip")
+		await _set_up(func() -> void: game.shore.stage("sea_boat", k))
 		await _pause(5.0)
 		say("step landed")
-		game.shore.stage("sea_land", k)
-		say("skip")
+		await _set_up(func() -> void: game.shore.stage("sea_land", k))
 		await _pause(4.0)
 		say("step rescue")
-		game.shore.stage("sea_tow", k)
-		say("skip")
+		await _set_up(func() -> void: game.shore.stage("sea_tow", k))
 		await _pause(4.0)
 		say("step storm")
 		game._hold_weather(k, "storm:1+wind:1")
 		await _pause(4.0)
 		_close("events_" + k)
+
+
+## The test's own work goes after the picture is drawn and is left out; what the game then has to build is in the next frame, which counts.
+func _set_up(work: Callable) -> void:
+	await RenderingServer.frame_post_draw
+	work.call()
+	say("skip")
 
 
 ## Ten minutes of play in one minute stretches, for anything that grows.
