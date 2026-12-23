@@ -184,8 +184,8 @@ func sea(b: Border, a: String, what: String) -> void:
 			b._feel(1.5, 0.2)
 			push(a, "media", -2.0)
 		"late":  # in time, but only just: they need a doctor
-			b._feel(0.5, 0.0)
-			push(a, "hospitals", 2.0)
+			b._feel(1.0, 0.0)
+			push(a, "hospitals", 1.0)
 		"guard":  # the Coast Guard had to come, and the hospital took them in
 			b._feel(-2.5, -0.5)
 			push(a, "hospitals", 3.0)
