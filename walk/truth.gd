@@ -49,9 +49,9 @@ const ALL := {
 		"hot": "I told you how! Bus, truck, what does it matter?",
 		"was": ["They had taken a bus and then a truck. Each of them had told you one half.", "A paid driver had brought them, with eleven more people in his truck."]},
 	"notdad": {"for": "couple", "who": "kid", "q": "with", "danger": true,
-		"first": "With Mama and Marco.", "also": ["dad", "you", "I'm the father."],
-		"again": ["Marco. He makes pancakes.", "Marco. He came yesterday."],
-		"then": ["kid", "Marco married Mama. He's nice. He's not my dad dad.", "I don't know him. He says I have to be quiet until we're inside."],
+		"first": "With Mama and Elias.", "also": ["dad", "you", "I'm the father."],
+		"again": ["Elias. He makes pancakes.", "Elias. He came yesterday."],
+		"then": ["kid", "Elias married Mama. He's nice. He's not my dad dad.", "I don't know him. He says I have to be quiet until we're inside."],
 		"hot": "I want to go to Mama.",
 		"was": ["He was the stepfather, and had been for two years. They were afraid you would split them up.", "He had met them on the road the day before, and kept the mother's papers. She and the child are safe now."]},
 	"afraid": {"for": "couple", "who": "par", "q": "okay", "danger": true,
@@ -155,7 +155,7 @@ static func give(st: Stories.Story, g: Border.Group, r: RandomNumberGenerator) -
 	if q.has("also"):
 		st.souls[index(g, q.also[0])].says[q.also[1]] = q.also[2]
 	if st.sit == "notdad":
-		st.souls[index(g, "dad")].name = "Marco"
+		st.souls[index(g, "dad")].name = "Elias"
 	for s in st.souls:  # an odd story is no easier to tell when it is true
 		s.nerve = minf(1.0, s.nerve + 0.12)
 

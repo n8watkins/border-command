@@ -7,6 +7,7 @@ extends "res://people_test.gd"
 func _init() -> void:
 	_written()
 	_balance()
+	_sets()
 	_asking()
 	_turns_out()
 	done = true
@@ -77,6 +78,43 @@ func _balance() -> void:
 	var mean := func(a: Array) -> float: return a.reduce(func(x: float, y: float) -> float: return x + y, 0.0) / a.size()
 	check(absf(mean.call(nerve[0]) - mean.call(nerve[1])) < 0.02, "honest people are as nervous as liars (%.2f and %.2f)" % [mean.call(nerve[0]), mean.call(nerve[1])])
 	check(nerve[0].size() > nerve[1].size() * 1.5, "and most odd stories are honest (%d and %d)" % [nerve[0].size(), nerve[1].size()])
+
+
+## Families look like families, and one that does not is no hint: it is as common among real parents as among others.
+func _sets() -> void:
+	var b := Border.new(8)
+	var n := {"true on land": [0, 0], "not true on land": [0, 0], "real parents at sea": [0, 0], "others at sea": [0, 0]}
+	var names := 0
+	for id in range(1, 24001):
+		var g := made(id, "family", ["mother", "child", "worker"] if id % 3 == 0 else ["mother", "child"], id % 9)
+		var by := "not true on land" if b.stories.of(b, g).lie else "true on land"
+		for i in g.story.souls.size():
+			var s: Stories.Soul = g.story.souls[i]
+			names += int(s.look != "child" and s.name != "Elias" and (s.name in Papers.SCARF) != (Stories.body(g, i, 3) == 1))
+		if id % 2:
+			g = made(id, "family", [["mother", "elder", "youth", "worker"][id / 2 % 4], "child"], id % 9)
+			g.wet = Sea.Wet.new()
+			var r := RandomNumberGenerator.new()
+			r.seed = id
+			n["real parents at sea" if b.sea._kin(r, g).real else "others at sea"][1] += int(_odd_set(g))
+			n["real parents at sea" if b.sea._kin(_same(id), g).real else "others at sea"][0] += 1
+			g = made(id, "family", ["mother", "child"], id % 9)
+		n[by][0] += 1
+		n[by][1] += int(_odd_set(g))
+	var share := n.values().map(func(t: Array) -> float: return float(t[1]) / t[0])
+	check(share.max() < 0.14 and share.min() > 0.06, "about one family in ten does not look alike %s" % str(share.map(func(x: float) -> String: return "%.1f%%" % (x * 100))))
+	check(share.max() - share.min() < 0.025, "and it is as common in true stories as in the others, on land and at sea")
+	check(names == 0, "a mother and a father have names that go together")
+
+
+func _same(id: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = id
+	return r
+
+
+func _odd_set(g: Border.Group) -> bool:
+	return range(1, g.looks.size()).any(func(i: int) -> bool: return Stories.body(g, i, 3) != Stories.KIN[g.looks[0]][g.looks[i]][g.skin % 3])
 
 
 ## A group with that story.

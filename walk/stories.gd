@@ -66,10 +66,21 @@ func company(g: Border.Group, plan := {}) -> void:
 		g.looks.append("worker")
 
 
+## Which bodies look like one family: by who answers for them, then who else, the body that goes with each of theirs.
+const KIN := {"mother": {"child": [0, 2, 0], "worker": [2, 1, 0]}, "worker": {"child": [0, 2, 0]}, "elder": {"child": [2, 0, 0]}, "youth": {"child": [1, 1, 2]}}
+
+
+## One family in ten does not look alike. It comes from their number alone, so it is as common among real parents as among others.
+static func mixed(g: Border.Group) -> bool:
+	return rand_from_seed(g.id * 7919 + 11)[0] % 10 == 0
+
+
 ## Which body someone has, as folk.gd picks it.
 static func body(g: Border.Group, i: int, n: int) -> int:
 	if i < g.bodies.size():
 		return g.bodies[i] % n
+	if i and KIN.get(g.looks[0], {}).has(g.looks[i]):
+		return (KIN[g.looks[0]][g.looks[i]][g.skin % 3] + (1 + g.skin / 3 % 2 if mixed(g) else 0)) % n
 	return (g.skin + (g.skin / 3 if i else 0)) % n
 
 
@@ -103,7 +114,7 @@ func of(b: Border, g: Border.Group) -> Story:
 		else:
 			if g.looks.has("child"):
 				s.role = "mother" if woman else ("father" if not kin else "")
-			s.name = file.card.name.get_slice(" ", 0) if file and i == 0 else Papers._one(r, Papers.WOMEN if woman else Papers.MEN)
+			s.name = file.card.name.get_slice(" ", 0) if file and i == 0 else Papers._one(r, Papers.called(look, body(g, i, 3)))
 			s.age = file.say.age if file and i == 0 else r.randi_range(29, 46)
 		g.story.souls.append(s)
 		g.story.all.append(s)

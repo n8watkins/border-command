@@ -9,7 +9,9 @@ const CAST := {"mother": ["ana", "dora"], "elder": ["fenn"], "youth": ["puck"], 
 const CHIEFS := {"ca": "vega", "tx": "dalton", "fl": "reyes"}
 const NAMES := {"ca": "Chief Vega", "tx": "Chief Dalton", "fl": "Chief Reyes"}
 ## Some begin in their own language, with a voice that speaks it. There is none for Haitian Creole, so nobody pretends to.
-const GREET := {"dora": "Buenos días.", "marco": "Buenas tardes."}
+const GREET := {"you_morning": "Buenos días.", "you_afternoon": "Buenas tardes.", "you_evening": "Buenas noches."}  # by Chat.hello
+const OWN := {"dora": "mother", "marco": "worker"}
+const OWN_BODY := {"mother": 2, "worker": 0}  # two bodies that make a pair in Stories.KIN
 ## Your agents, besides what is in lines.json.
 const AGENTS := {false: "onyx", true: "nova"}
 const AGENT_SAYS := {"water": "I'm good, Chief.", "why": "What was that for, Chief?", "off": "I'm not taking orders from you today."}
@@ -51,7 +53,7 @@ static func of(g: Border.Group, i: int) -> String:
 	if look == "child":
 		return "girl" if (g.wet.kin.girl if g.wet and g.wet.kin else Stories.body(g, i, 3) == 2) else "boy"
 	var two: Array = CAST.get(look, CAST.worker)
-	return two[1 if two.size() > 1 and Stories.body(g, i, 3) == 1 else 0]
+	return two[1 if two.size() > 1 and Stories.body(g, i, 3) == OWN_BODY[look] else 0]
 
 
 func bank(voice: String) -> Dictionary:

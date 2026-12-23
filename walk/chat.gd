@@ -42,6 +42,11 @@ func agent(p: Person, what: String) -> void:
 	game.hud.words("%s: %s" % [p.tag.name.to_upper(), text], game.voices.say(p, Voices.AGENTS[p.tag.woman], text) + 0.8)
 
 
+## How you greet someone at that hour.
+static func hello(hour: float) -> String:
+	return "you_morning" if hour >= 4.0 and hour < 12.0 else ("you_afternoon" if hour >= 12.0 and hour < 18.0 else "you_evening")
+
+
 ## You say something.
 func you(text: String) -> float:
 	var sec: float = game.voices.you(text)
@@ -67,7 +72,7 @@ func start(p: Person) -> void:
 		pass
 	else:
 		game.sheet.prepare(g)
-		game.after(game.shout("you_hello") + 0.15, func() -> void:
+		game.after(game.shout(hello(game.sim.hour())) + 0.15, func() -> void:
 			if game.talk_with == g and game.talk_who == i and not game.sheet.answering() and not asking:
 				_opening(g, i))
 	show()
@@ -76,8 +81,8 @@ func start(p: Person) -> void:
 func _opening(g: Border.Group, i: int) -> void:
 	var p := person(g, i)
 	var voice := Voices.of(g, i)
-	if i == 0 and voice in Voices.GREET and g.id % 3 == 0 and not Papers.by_boat(g):
-		say(g, i, Voices.GREET[voice] + " I speak a little English.")
+	if i == 0 and voice in Voices.OWN and g.id % 3 == 0 and not Papers.by_boat(g):
+		say(g, i, Voices.GREET[hello(game.sim.hour())] + " I speak a little English.")
 		return
 	var key: String = game._tale(g)
 	# the recorded lines are for whoever answers for the group, and speak of two people and a son

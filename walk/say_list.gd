@@ -92,8 +92,9 @@ func collect(seed_: int, many: int) -> void:
 	for t: String in ["I told you already.", "Like I said.", "Ask someone else. I am tired.", "I have told you everything. What more do you want?", "Thank you.", "All right. Go on, it's okay.",
 			"We came by boat. We would like to stay together.", "They are with me. My wife has the papers.", "We have been walking since yesterday. My sister is waiting for us."]:
 		adults(t)
-	for v: String in Voices.GREET:
-		add(v, Voices.GREET[v])
+	for v: String in Voices.OWN:
+		for k: String in Voices.GREET:
+			add(v, Voices.GREET[k])
 		add(v, "I speak a little English.")
 	for k: String in Shore.SAYS:
 		look(k, Shore.SAYS[k])

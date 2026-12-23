@@ -31,9 +31,9 @@ const WARM := 0.2
 const QUESTIONS := ["name", "birthday", "going", "papers"]
 const QUESTION_NAMES := {"name": "What is the child's name?", "birthday": "When is the birthday?", "going": "Where are you going?", "papers": "Show me your papers"}
 const BOYS := ["Leo", "Oscar", "Theo", "Max", "Gabriel", "Adam"]  # none of them a grown-up's name in papers.gd
-const GIRLS := ["Lily", "Nina", "Clara", "Maya", "Sara", "Julia"]
-const DAYS := [3, 8, 12, 17, 21, 26]  # few enough that every date can be spoken
-const MONTHS := ["January", "March", "April", "June", "August", "October", "November"]
+const GIRLS := ["Lina", "Nina", "Salma", "Maya", "Sara", "Mina"]
+const DAYS := [3, 12, 17, 26]  # few enough that every date can be spoken
+const MONTHS := ["January", "March", "April", "June", "August", "October"]
 
 
 class Boat:
@@ -332,7 +332,7 @@ static func _th(n: int) -> String:
 
 ## Which of the three children folk.gd shows for a group.
 static func child_skin(g: Border.Group) -> int:
-	return (g.skin + g.skin / 3) % 3
+	return Stories.body(g, g.looks.find("child"), 3)
 
 
 func _boat(b: Border, a: Border.Area, c: Coast, o: Boat, dt: float) -> void:

@@ -1,6 +1,10 @@
 class_name Start
 extends CanvasLayer
-## Before the first day: how hard it should be. One line for each row of Mode.LEVELS, and the border waits until you choose.
+## Before the first day, right after the start screen and in its lettering: how hard it should be.
+## One line for each row of Mode.LEVELS, and the border waits until you choose.
+
+const LEFT := 84.0  # where the start screen (tools-src/menu/menu.css) has its own left edge
+const DARK := Color(0.07, 0.055, 0.047)
 
 var game: Node3D
 
@@ -9,34 +13,50 @@ func build(g: Node3D) -> void:
 	game = g
 	layer = 4
 	visible = false
-	var shade := ColorRect.new()
-	shade.color = Color(0.0, 0.01, 0.02, 0.80)
+	var shade := TextureRect.new()  # dark on the left, like there, and the country still shows on the right
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	fade.colors = PackedColorArray([Color(DARK, 0.96), Color(DARK, 0.90), Color(DARK, 0.55)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = fade
+	shade.texture = tex
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
-	var mid := CenterContainer.new()
-	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var mid := VBoxContainer.new()
+	mid.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	mid.offset_left = LEFT
+	mid.offset_right = LEFT + 900
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 6)
 	shade.add_child(mid)
-	var box: PanelContainer = game.desk._box(0.96)
-	mid.add_child(box)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 14)
-	box.add_child(rows)
-	rows.add_child(game.desk._title("%d days at the border. How hard should it be?" % Stakes.TERM, 24))
+	var look: PauseMenu = game.hud.pause
+	mid.add_child(look.head("How hard should it be?", 84))
+	mid.add_child(_words("%d days at the border. The first one starts when you choose." % Stakes.TERM))
 	for i in Mode.LEVELS.size():
 		var key: String = Mode.LEVELS.keys()[i]
+		var gap := Control.new()
+		gap.custom_minimum_size.y = 18
+		mid.add_child(gap)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 18)
-		rows.add_child(row)
-		var b: Button = game.desk._button("%d  %s" % [i + 1, Mode.of(key).name], choose.bind(key), 18)
+		row.add_theme_constant_override("separation", 16)
+		mid.add_child(row)
+		var cap: Control = game.hud.key_cap(str(i + 1))
+		cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(cap)
+		var b := look.line(Mode.of(key).name, choose.bind(key), 48)
 		b.name = key
-		b.custom_minimum_size = Vector2(150, 46)
-		game.desk._style(b, key == Mode.FIRST)
+		if key == Mode.FIRST:
+			b.add_theme_color_override("font_color", Hud.AMBER)
 		row.add_child(b)
-		var say: Label = game.hud.label(16)
-		say.text = Mode.of(key).say
-		say.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		say.size_flags_vertical = Control.SIZE_FILL
-		row.add_child(say)
+		mid.add_child(_words(Mode.of(key).say))
+
+
+func _words(text: String) -> Label:
+	var l: Label = game.hud.label(18)
+	l.text = text
+	return l
 
 
 func open() -> void:
