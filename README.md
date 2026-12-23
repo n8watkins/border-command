@@ -70,7 +70,19 @@ After an hour the case has been looked into: holding someone for nothing costs y
 You can let people out from above or by standing in front of the cells.
 Children are never handcuffed, detained or jailed; when a parent is, a care worker stays with the child until the two are back together.
 
-A building fund of its own, $60k at the start and $60k more every morning, builds things and hires people, in each area on its own.
+Before the first day, right after the start screen, you choose how hard it should be.
+Normal is the default and leaves time to look after each area; Hard brings bigger groups, several areas that need you at once from day 3, and less money.
+
+Some people arrive together: a morning shift, a ferry, a group that traveled through the night.
+There is one such group on the first day and four on the last (five in hard mode), they grow through the week, and between them it is quieter.
+Each day is planned the evening before, and the evening report says where the next day's groups are expected and about when.
+Where a camera tower stands you also learn how many come, mostly who, and which way they take.
+A strip along the top shows today's groups, the area's chief calls one hour before, and the ways they will come are lit on the ground.
+Most go to the gate and some around it, about 1 in 5 by day and half at night.
+Afterwards you hear how many were seen, stayed safe and were answered in time; when nearly all were, public trust goes up a little.
+Nobody turned back or detained ever adds to that.
+
+A building fund of its own, $60k at the start and $60k more every morning ($45k in hard mode, where everything also costs two fifths more), builds things and hires people, in each area on its own.
 It buys nothing else, so building never takes money from the towns.
 Press B over an area to see what there is, what it costs, and what a purchase does to tomorrow's fund.
 A camera tower or a light mast goes on a marked spot, and where it stands matters: a tower only sees people going around the gate inside its circle.
@@ -109,13 +121,17 @@ Each day ends with a report on what happened in every area and what your decisio
 
 | Where | Controls |
 |---|---|
-| Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money |
+| First | 1 or Enter for Normal, 2 for Hard |
+| Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money, click a card of Arrivals along the top to go where that group comes |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
 | Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
+`mode.gd` is the one table for how hard the game is: a row for Normal and one for Hard, with every day's groups, what people who get past cost, and the money.
+`waves.gd` plans the groups that arrive together, and `known()` is the one place to ask what is known about a group.
+`strip.gd` shows them along the top and `routes.gd` lights the ways they come.
 `newsroom.gd` decides when the news comes and keeps your promises, and `flags.gd` shows what waits for you.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.

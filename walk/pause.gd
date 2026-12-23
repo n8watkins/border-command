@@ -47,21 +47,21 @@ func back() -> bool:
 	return true
 
 
-func _head(text: String, size_ := 54, col := Hud.PAPER) -> Label:
+func head(text: String, size_ := 54, col := Hud.PAPER) -> Label:
 	var l := hud.label(size_, col)
 	l.add_theme_font_override("font", title_font)
 	l.text = text.to_upper()
 	return l
 
 
-func _line(text: String, f: Callable) -> Button:
+func line(text: String, f: Callable, tall := 36) -> Button:
 	var b := Button.new()
 	b.text = text.to_upper()
 	b.focus_mode = Control.FOCUS_NONE
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(420, 52)
+	b.custom_minimum_size = Vector2(420, tall + 16)
 	b.add_theme_font_override("font", title_font)
-	b.add_theme_font_size_override("font_size", 36)
+	b.add_theme_font_size_override("font_size", tall)
 	b.add_theme_color_override("font_color", Hud.PAPER)
 	for c in ["font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, Hud.AMBER)
@@ -73,7 +73,7 @@ func _line(text: String, f: Callable) -> Button:
 
 func _back() -> Control:
 	var r := HBoxContainer.new()
-	var b := _line("Back", func() -> void: turn("menu"))
+	var b := line("Back", func() -> void: turn("menu"))
 	b.custom_minimum_size.x = 120
 	r.add_child(b)
 	return r
@@ -82,15 +82,15 @@ func _back() -> Control:
 func _first() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
-	v.add_child(_head("Paused", 84))
-	v.add_child(_line("Back to work", func() -> void: hud.menu(false)))
-	v.add_child(_line("How to play", func() -> void: turn("how")))
-	v.add_child(_line("Settings", func() -> void: turn("settings")))
-	v.add_child(_line("Start a new shift", func() -> void:
+	v.add_child(head("Paused", 84))
+	v.add_child(line("Back to work", func() -> void: hud.menu(false)))
+	v.add_child(line("How to play", func() -> void: turn("how")))
+	v.add_child(line("Settings", func() -> void: turn("settings")))
+	v.add_child(line("Start a new shift", func() -> void:
 		hud.menu(false)
 		game.restart()))
 	if not OS.has_feature("web"):  # there you close the tab
-		v.add_child(_line("Quit", func() -> void: get_tree().quit()))
+		v.add_child(line("Quit", func() -> void: get_tree().quit()))
 	return v
 
 
@@ -148,7 +148,7 @@ func _how() -> Control:
 	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/howto.json"))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
-	v.add_child(_head("How to play"))
+	v.add_child(head("How to play"))
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 44)
 	v.add_child(cols)
@@ -156,7 +156,7 @@ func _how() -> Control:
 		var q := VBoxContainer.new()
 		q.add_theme_constant_override("separation", 8)
 		cols.add_child(q)
-		q.add_child(_head(c.title, 28, Hud.AMBER))
+		q.add_child(head(c.title, 28, Hud.AMBER))
 		var about := _text(c.about, 440, Color(Hud.PAPER, 0.75))
 		about.custom_minimum_size.y = 44  # two lines, so the keys start level
 		q.add_child(about)
@@ -188,7 +188,7 @@ func _how() -> Control:
 func _settings() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
-	v.add_child(_head("Settings"))
+	v.add_child(head("Settings"))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 34)

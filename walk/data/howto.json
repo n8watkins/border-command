@@ -4,6 +4,7 @@
       [["A", "D"], "Choose a place"],
       [["W"], "Go in"],
       [["click"], "Go in, or open Washington DC for orders and money"],
+      [["click"], "On a card of Arrivals, along the top: go where that group comes"],
       [["N"], "Read what is waiting: news and reports"]
     ]},
     {"title": "From above", "about": "The whole crossing, and every agent on it.", "keys": [
@@ -34,7 +35,7 @@
   ],
   "tips": [
     "You set the rules, your agents follow them. Change them any time on the map.",
-    "Fly down whenever you like: walk up to someone in line and press E.",
+    "Arrivals, along the top, says who comes today and where. Be ready before they are.",
     "Washington sends one order each morning. Read it before you make promises.",
     "Nothing waits for you. While you are in Texas, California and Florida go on."
   ]

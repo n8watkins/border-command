@@ -7,7 +7,9 @@ const COLS := [["in", "Let in"], ["process", "Processed"], ["back", "Turned back
 
 var game: Node3D
 var box: PanelContainer
+var page: ScrollContainer
 var rows: VBoxContainer
+var foot: VBoxContainer
 
 
 func build(g: Node3D) -> void:
@@ -23,16 +25,33 @@ func build(g: Node3D) -> void:
 	shade.add_child(mid)
 	box = game.desk._box(0.96)
 	mid.add_child(box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	box.add_child(col)
+	page = ScrollContainer.new()
+	page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(page)
 	rows = VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 9)
+	rows.add_theme_constant_override("separation", 5)
 	rows.custom_minimum_size = Vector2(980, 0)
-	box.add_child(rows)
+	rows.minimum_size_changed.connect(_fit)
+	page.add_child(rows)
+	foot = VBoxContainer.new()  # the button is always on the screen, however much there is to tell
+	col.add_child(foot)
+
+
+## As tall as the text, and on a very full day as tall as the screen, with the rest to scroll to.
+func _fit() -> void:
+	var need := rows.get_combined_minimum_size()
+	var room := game.get_viewport().get_visible_rect().size.y - 104.0
+	page.custom_minimum_size = Vector2(need.x + (14.0 if need.y > room else 0.0), minf(need.y, room))
+	box.reset_size()
 
 
 func open(r: Dictionary) -> void:
 	_clear()
 	var books: Dictionary = r.books
-	rows.add_child(game.desk._title("Day %d of %d is over" % [r.day, Stakes.TERM], 28))
+	rows.add_child(game.desk._title("Day %d of %d is over, %s mode" % [r.day, Stakes.TERM, game.sim.level.name.to_lower()], 28))
 	rows.add_child(_line(_verdict(r), 17))
 	var trust := HBoxContainer.new()
 	trust.add_theme_constant_override("separation", 40)
@@ -66,6 +85,10 @@ func open(r: Dictionary) -> void:
 	for k: String in Border.AREAS:
 		if books.strain[k]:
 			rows.add_child(_wrap("%s's towns were overwhelmed this evening: %d of %d in a row." % [Border.NAMES[k], books.strain[k], Stakes.STRAIN_DAYS], 16, Desk.RED))
+	if r.has("waves"):
+		if r.waves.today:
+			rows.add_child(game.desk._title("Groups that came today", 17))
+		_columns(Waves.summary(r.waves.today).split("\n"))
 	var sea := {"boats": 0, "guard": 0, "care": 0}
 	for k in r.count:
 		for c in sea:
@@ -74,7 +97,7 @@ func open(r: Dictionary) -> void:
 		rows.add_child(_wrap("At sea: %s.%s%s" % [_n(sea.boats, "boat"), " The Coast Guard had to fetch %s of people." % _n(sea.guard, "group") if sea.guard else "", " %s safe with a care worker." % _n(sea.care, "child", "children") if sea.care else ""], 15))
 	# the worst of the day's reports, in the order they came
 	var said: Array = books.reports.duplicate()
-	while said.size() > 3:
+	while said.size() > 2:
 		var at := 0
 		for i in said.size():
 			if said[i].tone > said[at].tone:
@@ -89,7 +112,13 @@ func open(r: Dictionary) -> void:
 		rows.add_child(game.desk._title("What it led to", 17))
 		for q: Dictionary in led:
 			rows.add_child(_wrap("%s%s%s" % [Border.NAMES[q.area] + ": " if q.area else "", q.text, "  (%d times)" % q.n if q.n > 1 else ""], 14, Desk.PAPER if q.tone > 0 else Color(1.0, 0.72, 0.64)))
-	rows.add_child(_wrap("Tomorrow. " + game.sim.weather.forecast(r.day + 1), 14, Desk.AMBER))
+	var ahead: Array = r.get("waves", {}).get("tomorrow", [])
+	rows.add_child(game.desk._title("Tomorrow: " + Waves.count_text(ahead.size()), 17))
+	if ahead:
+		_columns(ahead)
+		if r.day < 4 and Border.AREAS.any(func(k: String) -> bool: return not game.sim.waves.watched.get(k, false)):
+			rows.add_child(_line("Where a camera tower stands, you also learn how many come and which way.", 14, Desk.TEAL))
+	rows.add_child(_wrap(game.sim.weather.forecast(r.day + 1), 14))
 	_end_with("Start day %d" % (r.day + 1), close)
 
 
@@ -103,7 +132,7 @@ func open_end() -> void:
 	var history: Array = game.sim.stakes.history
 	rows.add_child(game.desk._title(over.title, 30))
 	rows.add_child(_wrap(over.why, 17, Desk.PAPER if over.good else Color(1.0, 0.72, 0.64)))
-	rows.add_child(_line("In the job %d %s.  Trust when it ended: the public %d, Washington %d." % [game.sim.day, "day" if game.sim.day == 1 else "days", roundi(game.sim.public), roundi(game.sim.washington)], 16))
+	rows.add_child(_line("In the job %d %s, %s mode.  Trust when it ended: the public %d, Washington %d." % [game.sim.day, "day" if game.sim.day == 1 else "days", game.sim.level.name.to_lower(),roundi(game.sim.public), roundi(game.sim.washington)], 16))
 	if history:
 		var g := _table(["Public", "Washington", "Order", "California", "Texas", "Florida"], "Evening")
 		for h: Dictionary in history:
@@ -130,9 +159,11 @@ func _n(n: int, one: String, many := "") -> String:
 
 func _clear() -> void:
 	rows.remove_meta("end")
-	for c in rows.get_children():
-		rows.remove_child(c)
-		c.queue_free()
+	page.scroll_vertical = 0
+	for all: Node in [rows, foot]:
+		for c in all.get_children():
+			all.remove_child(c)
+			c.queue_free()
 
 
 func _table(head: Array, first := "") -> GridContainer:
@@ -160,12 +191,28 @@ func _wrap(s: String, size: int, tone := Desk.PAPER) -> Label:
 	return l
 
 
+## A few lines below each other, or in two columns when there are many: the day's report has to fit on the screen.
+func _columns(lines: Array) -> void:
+	if lines.size() < 4:
+		rows.add_child(_wrap("\n".join(lines), 15))
+		return
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 2)
+	rows.add_child(g)
+	for s: String in lines:
+		var l := _line(s, 15)
+		l.custom_minimum_size = Vector2(480, 0)
+		g.add_child(l)
+
+
 func _end_with(text: String, f: Callable) -> void:
 	var b: Button = game.desk._button(text, f, 18)
 	game.desk._style(b, true)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(0, 46)
-	rows.add_child(b)
+	foot.add_child(b)
 	visible = true
 	game.hush(true)
 	game.set_mouse()

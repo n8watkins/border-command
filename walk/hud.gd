@@ -237,6 +237,16 @@ func radio_small(on: bool) -> void:
 	radio.reset_size()
 
 
+## How big the radio card is either way, worked out from the words: the card itself only wraps them a frame later.
+func radio_size(small: bool) -> Vector2:
+	var wide := 860.0 if small else 500.0
+	var size_ := 15 if small else 19
+	var many := roundf(font.get_multiline_string_size(radio_text.text, HORIZONTAL_ALIGNMENT_LEFT, wide, size_).y / font.get_height(size_))
+	var words := many * (font.get_height(size_) + radio_text.get_theme_constant("line_spacing"))
+	var tall := maxf(20.0, font.get_height(16)) + 5.0 + words
+	return Vector2(wide + 32.0, tall + 22.0) if small else Vector2(wide + 132.0, maxf(84.0, tall) + 22.0)
+
+
 func menu(open: bool) -> void:
 	if not open and pause.back():
 		return
@@ -264,6 +274,11 @@ func reset() -> void:
 func say(after: float, key: String) -> void:
 	if queue.size() < 3 and not queue.any(func(q: Dictionary) -> bool: return q.key == key):
 		queue.append({"in": after, "key": key})
+
+
+## A radio call that was never recorded: only the words. It goes ahead of whatever else is waiting.
+func tell(who: String, text: String) -> void:
+	queue.push_front({"in": 0.3, "key": "", "who": who, "text": text})
 
 
 ## Show the words of a line someone nearby is saying.
@@ -382,18 +397,20 @@ func tick(dt: float) -> void:
 	rec.queue_redraw()
 	ground.visible = game.mode == "ground"
 	var sky: String = game.sim.weather.line(game.here) if game.here else ""
-	place.text = "%s  %s%s" % [Border.NAMES[game.here], Border.TOWNS[game.here], "\n" + sky if sky else ""] if game.here else ""
+	place.text = "%s  %s%s\n%s" % [Border.NAMES[game.here], Border.TOWNS[game.here], "\n" + sky if sky else "", game.desk.strip.line()] if game.here else ""
 	for q in queue:
 		q["in"] -= dt
 	if not queue.is_empty() and queue[0]["in"] <= 0 and talk_left <= 0 and note_left <= 0 and not game.voice.playing:
 		var q: Dictionary = queue.pop_front()
-		var l: Dictionary = game.lines[q.key]
+		var l: Dictionary = game.lines[q.key] if q.key else q
 		radio_text.text = l.text
 		radio_who.text = FACES[l.who]
 		radio_face.texture = load("res://tex/%s.jpg" % l.who)
 		radio.reset_size()
-		talk_left = game.speak(q.key) + 0.45
+		talk_left = (game.speak(q.key) if q.key else 2.5 + l.text.length() * 0.045) + 0.45
+		wave.visible = q.key != ""  # nothing to hear
 		radio.visible = true
+		game.desk._slow = 0.0  # finds it a free place in this same frame
 		game.glitch = 0.5
 		game.play("radio_on", -13)
 	if talk_left > 0:

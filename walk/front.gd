@@ -55,7 +55,7 @@ func _open() -> void:
 
 
 func tick() -> void:
-	var level := LOUD if game.mode == "map" else 0.0
+	var level := 1.0 if game.start.visible else LOUD if game.mode == "map" else 0.0
 	if _bed:
 		var want: float = level * 0.8 if game.options.now.music else 0.0
 		_bed.volume_db = linear_to_db(maxf(0.001, lerpf(db_to_linear(_bed.volume_db), want, 0.02)))
