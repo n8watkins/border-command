@@ -481,6 +481,8 @@ func _draw_pins() -> void:
 		var p := pin(k)
 		var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.6) / 1.6
 		pins.draw_circle(p, 9, Color(c, 0.95), true, -1, true)
+		if k == game.chosen:  # what the keys point at
+			pins.draw_arc(p, 22, 0, TAU, 48, AMBER, 3.5, true)
 		pins.draw_arc(p, 14, 0, TAU, 40, INK, 3, true)
 		if game.sim.state(k) != "calm":
 			pins.draw_arc(p, 14 + beat * 26, 0, TAU, 48, Color(c, 1.0 - beat), 3, true)
@@ -511,6 +513,17 @@ func _draw_tags() -> void:
 		return
 	var a: Border.Area = game.sim.areas[game.here]
 	var used: Array[Rect2] = []
+	var spot: Vector2 = game.chief_spot()  # you
+	var top: Vector3 = game.world.at(spot.x, spot.y) + Vector3(0, 2.1, 0)
+	if not game.cam.is_position_behind(top):
+		var p: Vector2 = game.cam.unproject_position(top)
+		var s := "You: %s" % game.chief_name(game.here)
+		var size := hud.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+		var r := Rect2(p + Vector2(-size.x / 2 - 8, -27), Vector2(size.x + 16, 23))
+		used.append(r)
+		over.draw_rect(r, Color(PAPER, 0.95))
+		over.draw_string(hud.font, r.position + Vector2(8, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
+		over.draw_arc(game.cam.unproject_position(top - Vector3(0, 2.1, 0)), 19, 0, TAU, 32, PAPER, 2.5, true)
 	for g in a.agents:
 		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.05, 0)
 		if game.cam.is_position_behind(w):
@@ -637,7 +650,7 @@ func tick(dt: float) -> void:
 			break
 		lines.pop_front()
 	_lay()
-	help.text = "Click an area or Washington DC" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Scroll to zoom, all the way in to stand there    WASD moves    Middle-drag looks around    M map"
+	help.text = "A D choose    W go in" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Tab  Be %s    Scroll to zoom    WASD moves" % game.chief_name(game.here) + "    Middle-drag looks around    M map"
 	# the news wants an answer
 	ask_area = ""
 	for k: String in Border.AREAS:
