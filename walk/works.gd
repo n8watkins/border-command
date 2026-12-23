@@ -48,8 +48,8 @@ const SPOTS := {
 		{"at": Vector2(-5.0, -16.0), "say": "On the short way around the gate."},
 		{"at": Vector2(-5.0, 33.0), "say": "By the road down, on the long way around the gate."},
 		{"at": Vector2(-15.0, 24.0), "say": "On top of the bluff. Sees far, but not under its edge."},
-		{"at": Vector2(-14.0, 120.0), "say": "On the beach. Sees the sand and nothing up on the bluff.", "later": "Nobody lands on the beach yet"},
-		{"at": Vector2(-95.0, -44.0), "say": "At the far way up from the beach.", "later": "Nobody comes up this way yet"},
+		{"at": Vector2(-14.0, 120.0), "say": "On the beach. Sees the sand and nothing up on the bluff."},
+		{"at": Vector2(-95.0, -44.0), "say": "At the far way up from the beach."},
 	],
 	"fl": [
 		{"at": Vector2(-5.0, -16.0), "say": "On the short way around the gate."},

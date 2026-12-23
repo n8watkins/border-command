@@ -83,7 +83,8 @@ func sync(dt: float) -> void:
 		p.look_spot = Vector3.INF
 		if g.target and "g%d_0" % g.target.id in people:
 			p.look_spot = people["g%d_0" % g.target.id].eyes()
-		_show(p, w.at(g.pos.x, g.pos.y), g.heading, g.speed, stand, dt, you)
+		_show(p, game.shore.at(g.pos), g.heading, g.speed, stand, dt, you)
+		game.shore.pose_agent(p, g, dt)
 	for g in a.groups:
 		var fwd := g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
 		for i in g.looks.size():
@@ -122,7 +123,12 @@ func sync(dt: float) -> void:
 			p.look_spot = Vector3.INF
 			if i == 1 and g.kind == "press":
 				p.look_spot = you
-			_show(p, w.at(at.x, at.y), face, speed, stand, dt, you)
+			if g.wet and not g.state in ["trouble", "custody"]:  # came by sea: see shore.gd
+				var spot: Vector3 = game.shore.where(g, i, at, fwd, dt)
+				_show(p, spot, fwd, game.shore.speed, game.shore.stand(g, i, stand), dt, you)
+				game.shore.pose(p, g, i, spot, dt)
+			else:
+				_show(p, w.at(at.x, at.y), face, speed, stand, dt, you)
 	for k in people.keys():
 		if not k in seen:
 			_give(k)

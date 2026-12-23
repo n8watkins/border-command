@@ -53,6 +53,8 @@ const FIXES := {
 	"collapse": "Have two agents here help people first",
 	"closed": "Open the gate",
 	"forged": "Check papers carefully",
+	"sea": "Keep two agents at the water",
+	"split": "Check papers carefully",
 	"force": "Agents use less force from now on",
 	"unsafe": "Agents step in sooner from now on",
 	"jail": "Let go everyone held without good reason",
@@ -98,6 +100,7 @@ class Group:
 	var verdict := ""
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
+	var wet: Sea.Wet  # set when they came by sea
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
 
@@ -116,7 +119,7 @@ class Area:
 	var promise := 0.0  # seconds left of an order you promised the news
 	var promised := ""
 	var skins := {}  # part -> how many came so far
-	var count := {"in": 0, "process": 0, "back": 0, "slipped": 0, "helped": 0, "caught": 0, "down": 0}
+	var count := {"in": 0, "process": 0, "back": 0, "slipped": 0, "helped": 0, "caught": 0, "down": 0, "boats": 0, "rescued": 0, "guard": 0, "care": 0}
 
 	func line() -> Array[Group]:
 		return groups.filter(func(g: Group) -> bool: return g.state == "line" or g.state == "coming" and g.pos.x < 26.0)
@@ -146,6 +149,7 @@ var _led := {}  # what your decisions led to today
 var _left := 0.0
 var _id := 0
 var stakes: Stakes
+var sea: Sea
 var trouble: Trouble
 var works: Works
 var weather: Weather
@@ -178,6 +182,7 @@ func _init(seed_ := 0) -> void:
 	_note("", weather.forecast(1), 0)
 	_note("", "Your shift starts. All three areas are open.", 0)
 	_mark()
+	sea = Sea.new(seed_)
 	stakes = Stakes.new(seed_)
 	trouble = Trouble.new(seed_)
 	works = Works.new()
@@ -276,7 +281,7 @@ func catch_(a: Area, r: Group, by: Agent) -> void:
 	r.state = "caught"
 	a.count.caught += 1
 	_send(r, [Vector2(3, 4)] if r.pos.x > 0 else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
-	_note(a.key, "%s stopped someone at the fence and is bringing them to the gate." % by.name, 1)
+	_note(a.key, "%s stopped someone %s and is bringing them to the gate." % [by.name, "off a boat" if r.wet else "at the fence"], 1)
 	happened.emit(a.key, "caught", by)
 
 
@@ -306,7 +311,7 @@ func set_careful(on: bool) -> void:
 
 ## You decide about someone yourself.
 func decide(area: String, g: Group, verdict: String) -> void:
-	if g.state in ["line", "check", "coming"]:
+	if g.state in ["line", "check", "coming", "ashore"]:
 		g.talking = false
 		_settle(areas[area], g, verdict, true)
 		checks.judge(self, area, g, verdict)
@@ -384,6 +389,7 @@ func _step(dt: float) -> void:
 				for o in a.agents:
 					if o.order == a.promised and not newsroom.post(o):
 						order(a.key, o, "auto")
+		sea.step(self, a, dt)
 		_line_up(a)
 		for g in a.groups.duplicate():
 			_group(a, g, dt)
@@ -489,6 +495,8 @@ func _group(a: Area, g: Group, dt: float) -> void:
 	if g.state in ["custody", "care"]:
 		trouble.jail.move(self, g, dt)
 		return
+	if g.wet and sea.group(self, a, g, dt):
+		return
 	_walk(g, dt, RUN if g.state == "runner" else WALK)
 	match g.state:
 		"line", "coming":
@@ -509,6 +517,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 				if g.t > 9:
 					g.state = "line"
 					g.t = 0
+					g.thirst = minf(g.thirst, 0.85)  # up again, even if whoever helped was called away
 		"check":
 			var s := _staff(a, g.lane)
 			if g.path.is_empty() and s and not g.talking:
@@ -523,10 +532,10 @@ func _group(a: Area, g: Group, dt: float) -> void:
 		"tent":
 			if g.path.is_empty():
 				g.t += dt
-				if g.t > 70:
+				if g.t > (sea.tent_time(g) if g.wet else 70.0) and not (g.wet and sea.checked(self, a, g)):
 					g.state = "leaving"
 					if g.honest:
-						stakes.released(a.key)
+						stakes.released(a.key, Stakes.SEA_SHARE if g.wet else 1.0)
 					_send(g, [Vector2(-9.5, 20), Vector2(-9.5, 70)] if g.honest else [Vector2(-3, 0), Vector2(3, -3), Vector2(30, -1), COME[a.key]])
 		"leaving":
 			if g.path.is_empty():
@@ -547,6 +556,8 @@ func _group(a: Area, g: Group, dt: float) -> void:
 
 
 func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
+	if g.wet:
+		v = sea.settled(self, a, g, v)
 	g.verdict = v
 	g.lane = -1
 	g.t = 0
@@ -635,6 +646,7 @@ func _assign(a: Area) -> void:
 	for g in a.groups:
 		if g.state == "down" and not g.helped:
 			pick.call("help", "help", g)
+	sea.assign(self, a, taken, give)  # people in the water come first
 	trouble.staff(self, a, taken, give)
 	for g in a.groups:
 		if g.state == "runner" and _seen(a, g):
@@ -672,14 +684,14 @@ func _seen(a: Area, r: Group) -> bool:
 	var clear := weather.sight(a.key)
 	if dark() and works.lit(a.key, r.pos) and a.agents.any(func(g: Agent) -> bool: return g.pos.distance_to(r.pos) < Works.LIT * clear):
 		return true
-	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (SIGHT if g.task in ["patrol", "you"] else BUSY_SIGHT) * (0.7 if dark() else 1.0) * clear)
+	return a.agents.any(func(g: Agent) -> bool: return g.target == r or g.pos.distance_to(r.pos) < (SIGHT if g.task in ["patrol", "you", "shore"] else BUSY_SIGHT) * (0.7 if dark() else 1.0) * clear)
 
 
 ## Where to stop a runner. With a camera on them you know where they are heading, and can be there first.
 func _cut_off(r: Group) -> Vector2:
 	if r.pos.x < -0.8:
 		return r.pos
-	if r.spotted:
+	if r.spotted and r.pos.y < 60:  # there is no fence on the beach
 		for p in r.path:
 			if p.x < 1.0:
 				return Vector2(-1.4, p.y)
@@ -718,7 +730,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 				g.task = ""
 			else:
 				fast = true
-				to = _cut_off(r)
+				to = r.pos if r.pos.x < -0.8 or r.wet and g.pos.x > 0.8 else _cut_off(r)
 				if g.pos.distance_to(r.pos) < 2.6:
 					catch_(a, r, g)
 					g.task = ""
@@ -741,6 +753,12 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 						a.count.helped += 1
 						_feel(0.8, 0)
 						g.task = ""
+		"rescue", "tend", "mind", "shore":
+			var o := sea.act(self, a, g, dt)
+			to = o[0]
+			fast = o[1]
+			face = o[2]
+			busy = o[3]
 		"wait":
 			to = WATER + Vector2(-1.1, (g.id - 1.5) * 1.1)
 		"spot":
@@ -760,6 +778,8 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			face = q.face
 			fast = q.fast
 			busy = q.busy
+	var last := to
+	to = Sea.toward(a.key, g.pos, to)
 	var d := to - g.pos
 	# the only way through the fence is the gate
 	if signf(to.x) != signf(g.pos.x) and absf(g.pos.x) + absf(to.x) > 0.5:
@@ -767,7 +787,11 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
 		elif absf(to.y) > 2.4:  # all the way through before turning, or they hang on the gatepost
 			d = Vector2(1.2 if g.pos.x < 0 else -1.2, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+	if g.task != "patrol" and last.distance_to(g.pos) > 30:
+		fast = true  # a long way to go
 	var top := RUN + 0.35 if fast else WALK
+	if a.key in Sea.COAST and g.pos.y > 80:
+		top = Sea.pace(a.key, g.pos, top)
 	if d.length() > 0.25:
 		g.speed = move_toward(g.speed, minf(top, 0.4 + d.length() * 1.5), dt * 4)
 		g.pos += d.normalized() * minf(g.speed * dt, d.length())
@@ -808,7 +832,11 @@ func press_ready(a: Area) -> bool:
 # ---------------------------------------------------------------- small things
 func _send(g: Group, way: Array) -> void:
 	g.path.clear()
+	var from := g.pos
 	for p: Vector2 in way:
+		if g.wet:
+			g.path.append_array(Sea.way(g.wet.area, from, p))
+			from = p
 		g.path.append(p)
 
 
@@ -860,12 +888,14 @@ func _note(area: String, text: String, tone: int) -> void:
 
 
 func _is_report(text: String) -> bool:
-	return ["Police:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "Records office:", "President:", "Washington:", "News:"].any(func(p: String) -> bool: return text.begins_with(p))
+	return ["Police:", "Care worker:", "Sheriff", "Hospital", "Mayor", "Bodycam", "Jail:", "Records office:", "President:", "Washington:", "News:"].any(func(p: String) -> bool: return text.begins_with(p))
 
 
 ## One word for how an area is doing, for the map: calm, busy, trouble.
 func state(area: String) -> String:
 	var a: Area = areas[area]
+	if sea.trouble(area, a):
+		return "trouble"
 	if a.press or not a.open or stakes.pressure(area) >= Stakes.OVERWHELMED or a.groups.any(func(g: Group) -> bool: return g.state == "down" and not g.helped) or a.waiting() > 9 or (trouble.here(area) and trouble.here(area).heat >= 2):
 		return "trouble"
 	return "busy" if a.waiting() > 5 or a.in_tent() >= stakes.tent_room() or stakes.pressure(area) >= Stakes.STRAINED else "calm"
