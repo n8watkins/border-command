@@ -147,6 +147,8 @@ func _ready() -> void:
 	ready_ = true
 	if auto:
 		_run_auto()
+	elif args.has("meet"):
+		sheet.meet()
 
 
 func _build(k: String) -> void:

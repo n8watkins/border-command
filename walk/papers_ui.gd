@@ -75,6 +75,7 @@ func open(who: Border.Group) -> void:
 	_says(f.words.age.replace("Here.", "Here, %s." % ("officer" if game.sim.driven else "Chief")))
 	photo(body())
 	game.hud.visible = false
+	game.scenes.layer_.visible = false  # the signs over trouble would show through
 	game.you.visible = false
 	game.set_mouse()
 
@@ -87,6 +88,7 @@ func close() -> void:
 	visible = false
 	said = ""
 	game.hud.visible = true
+	game.scenes.layer_.visible = true
 	game.you.visible = game.mode == "ground"
 	var p: Person = game.folk.body_of(g)
 	if p and game.mode == "ground":
@@ -173,6 +175,9 @@ func _process(dt: float) -> void:
 	if game.talk_with != g or not g.state in ["line", "check", "coming"]:
 		close()
 		return
+	# a browser may only now hand over the mouse that was asked for before the papers came out
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		game.set_mouse()
 	# their story, when they are still telling it as you open the papers
 	var line: String = game.hud.note_text.text
 	if line != _heard:
@@ -363,7 +368,7 @@ func _draw() -> void:
 	for i in f.proofs.size():
 		put.call(Vector2(44 + i * 14, 392 + i * 16), 0.006 - i * 0.02)
 		_proof(f.proofs[i])
-	if f.proofs.is_empty():
+	if f.proofs.is_empty() and not sure:
 		put.call(Vector2(44, 430), 0.0)
 		_text(Vector2(0, 20), "Point at anything that looks wrong and click it.", 16, Hud.PAPER)
 		_text(Vector2(0, 46), "Then ask about it. Honest people can explain.", 16, Color(Hud.PAPER, 0.75))
@@ -596,7 +601,7 @@ func _sure() -> void:
 	# below the card, so you can still compare it with the person
 	page.draw_rect(Rect2(1180, -page.size.y, page.size.x, page.size.y * 3), Color(0, 0, 0, 0.6))
 	var r := Rect2(40, 440, 846, 428)
-	page.draw_rect(r, Color(Hud.INK, 0.97))
+	page.draw_rect(r, Color(Hud.INK, 1.0))
 	page.draw_rect(Rect2(r.position, Vector2(r.size.x, 5)), Color(1.0, 0.36, 0.28))
 	var x := r.position.x + 34
 	_text(Vector2(x, 494), "Detain them?", 26, Hud.PAPER)
@@ -632,6 +637,23 @@ func dress(kind: String, truth: String, odd: String) -> void:
 	g.file = f
 
 
+## --meet starts in front of someone in line in Texas with a wrong stamp, for tests that press real keys.
+func meet() -> void:
+	var fits := func(x: Border.Group) -> bool: return x.state == "line" and x.kind in Papers.MISTAKE and not Trouble.child(x)
+	while not game.sim.areas.tx.line().any(fits):
+		game.sim.tick(0.1)
+	var who: Border.Group = game.sim.areas.tx.line().filter(fits)[0]
+	who.talking = true
+	await game._stand("tx", who.pos.x - 1.4, who.pos.y + 0.4, -90, -4)
+	await game._frames(5)
+	game.pos = game.world.at(who.pos.x - 1.4, who.pos.y + 0.4)
+	game.talk_with = who
+	prepare(who)
+	dress(who.kind, "false", "stamp")
+	game._choices()
+	print("MEET ", f.clues[0].fields[0])
+
+
 ## A picture of the sheet: papers:<truth>:<oddity>:<step>[:<kind>]. Steps: open, ask, marked, detain.
 func stage(what: String) -> void:
 	var q := what.split(":")
@@ -652,9 +674,13 @@ func stage(what: String) -> void:
 				x.talking = true
 				g = x
 				game.talk_with = x
+				for i in x.looks.size():  # and no walking over
+					var p: Person = game.folk.people.get("g%d_%d" % [x.id, i])
+					if p:
+						p.position = game.world.at(spot.x, spot.y)
+						p.fresh = true
 				break
-	game.after(0.0, func() -> void: pass)
-	dress(kind if Trouble.child(g) == (kind == "family") else g.kind, q[1], q[2])
+	dress(kind if g.looks[0] == {"worker": "worker", "family": "mother"}.get(kind, g.looks[0]) and Trouble.child(g) == (kind == "family") else g.kind, q[1], q[2])
 	for i in 10:
 		await get_tree().process_frame
 	open(g)
