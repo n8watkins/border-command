@@ -247,7 +247,7 @@ func _others(dt: float) -> void:
 func selftest(check: Callable, run: Callable) -> void:
 	watching = true
 	# [area, surface, start (u or x from the road, v), turned to, wet]: yaw 0 walks toward +v, -PI / 2 toward +u
-	for q: Array in [["tx", "dirt", "road", -30.0, 0.0, 0.0], ["tx", "gravel", "off", -30.0, 0.0, 0.0], ["tx", "hard", -9.5, -5.0, 0.0, 0.0],
+	for q: Array in [["tx", "dirt", "road", 40.0, 0.0, 0.0], ["tx", "gravel", "off", 40.0, 0.0, 0.0], ["tx", "hard", -9.5, -5.0, 0.0, 0.0],
 			["tx", "wet", "road", -30.0, 0.0, 1.0], ["ca", "water", "sea", 0.0, 0.0, 0.0], ["fl", "hard", "road", -20.0, 0.0, 0.0],
 			["fl", "metal", 35.6, 38.0, -PI / 2, 0.0], ["fl", "wood", 40.4, 34.0, 0.0, 0.0], ["fl", "wood", 40.4, 34.0, 0.0, 1.0]]:
 		var k: String = q[0]
