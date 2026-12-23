@@ -745,11 +745,12 @@ func _lay() -> void:
 		choice.position = Vector2(24, TOP + 14 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, TOP)
 	else:
 		news_box.position = Vector2(24, win.y - 24 - news_box.size.y)
-		ask.position = Vector2((win.x - ask.size.x) / 2, win.y - 52 - ask.size.y - (hud.radio.size.y if hud.radio.visible else 0.0) - (hud.note_box.size.y if hud.note_box.visible else 0.0))
-		hud.radio.position = Vector2(24, win.y - 40 - hud.radio.size.y)
+		ask.position = Vector2((win.x - ask.size.x) / 2, win.y - 52 - ask.size.y - (hud.radio.size.y + 10 if hud.radio.visible else 0.0) - (hud.note_box.size.y if hud.note_box.visible else 0.0))
+		# beside the order list, which reaches too far down for a card under it, and above the line with the keys
+		hud.radio.position = Vector2(side.position.x + side.size.x + 14 if side.visible else 24.0, win.y - 52 - hud.radio.size.y)
 		# a report sits where the news question would, never on the news feed
 		ask.position.x = maxf(ask.position.x, news_box.position.x + news_box.size.x + 12)
-		choice.position = Vector2(maxf((win.x - choice.size.x) / 2, news_box.position.x + news_box.size.x + 12), win.y - 52 - choice.size.y - (hud.radio.size.y if hud.radio.visible else 0.0))
+		choice.position = Vector2(maxf((win.x - choice.size.x) / 2, news_box.position.x + news_box.size.x + 12), win.y - 52 - choice.size.y - (hud.radio.size.y + 10 if hud.radio.visible else 0.0))
 
 
 func _area(a: Border.Area) -> void:
