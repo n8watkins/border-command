@@ -646,7 +646,7 @@ func use() -> void:
 	var g := talk_with
 	sheet.prepare(g)
 	after(shout("you_hello") + 0.15, func() -> void:
-		if talk_with == g:
+		if talk_with == g and not sheet.answering():
 			_reply(_tale(g)))
 	_choices()
 

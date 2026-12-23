@@ -101,6 +101,11 @@ func _says(text: String, child := false) -> void:
 		p.say(Scenes.hush(text))
 
 
+## You have asked them something about the papers, so they do not start on their story any more.
+func answering() -> bool:
+	return on and (f.heard.size() > 1 or not f.asked.is_empty())
+
+
 ## Whose picture is on the card: their own body, or someone else's.
 func body(right := false) -> String:
 	var own: String = game.folk.body(g, 0)
@@ -172,7 +177,7 @@ func _process(dt: float) -> void:
 	var line: String = game.hud.note_text.text
 	if line != _heard:
 		_heard = line
-		if ": " in line:
+		if ": " in line and not answering():
 			said = line.get_slice(": ", 1)
 	var p: Person = game.folk.body_of(g)
 	if p:
@@ -348,7 +353,7 @@ func _draw() -> void:
 	# everything but the person in front of you goes darker
 	_to(Transform2D())
 	page.draw_rect(Rect2(0, 0, o.x + 905, page.size.y), Color(0.01, 0.015, 0.02, 0.66))
-	page.draw_rect(Rect2(o.x + 1180, 0, page.size.x - o.x - 1180, page.size.y), Color(0.01, 0.015, 0.02, 0.80))
+	page.draw_rect(Rect2(o.x + 1180, 0, page.size.x - o.x - 1180, page.size.y), Color(0.01, 0.015, 0.02, 0.94))
 	var up := pow(1.0 - clampf(t / 0.22, 0.0, 1.0), 3.0) * 700.0  # they are handed to you from below
 	var put := func(p: Vector2, turn: float) -> void: _to(Transform2D(turn, o + p + Vector2(0, up)))
 	put.call(Vector2(40, 44), -0.012)
@@ -361,8 +366,8 @@ func _draw() -> void:
 	if f.proofs.is_empty():
 		put.call(Vector2(44, 430), 0.0)
 		_text(Vector2(0, 20), "Point at anything that looks wrong and click it.", 16, Hud.PAPER)
-		_text(Vector2(0, 46), "Then ask about it. An honest mistake can be explained.", 16, Color(Hud.PAPER, 0.7))
-		_text(Vector2(0, 72), "Keys: Tab moves, Space marks.", 14, Color(Hud.PAPER, 0.5))
+		_text(Vector2(0, 46), "Then ask about it. Honest people can explain.", 16, Color(Hud.PAPER, 0.75))
+		_text(Vector2(0, 74), "Keys: Tab moves, Space marks.", 14, Color(Hud.PAPER, 0.6))
 	_to(Transform2D(0.0, o))
 	_guide()
 	_speech()
@@ -512,9 +517,9 @@ func _guide() -> void:
 		_text(Vector2(x, 740), k.title, 18, Hud.PAPER)
 		_text(Vector2(x, 772), "Number like " + ("AB-123456" if kind == "card" else k.form[0] + "-26-1234"), 16, Color(Hud.PAPER, 0.85))
 		_text(Vector2(x, 800), "Issued by " + k.office, 16, Color(Hud.PAPER, 0.85))
-		_text(Vector2(x, 828), "Its stamp:", 16, Color(Hud.PAPER, 0.85))
-		var c := Vector2(x + 140, 830)
-		page.draw_circle(c, 27, PAPER, true, -1, true)
+		_text(Vector2(x, 840), "Its stamp:", 16, Color(Hud.PAPER, 0.85))
+		var c := Vector2(x + 134, 835)
+		page.draw_circle(c, 26, PAPER, true, -1, true)
 		_stamp(c, 20, k.stamp, "", 0.0)
 		x += 420
 
@@ -587,28 +592,30 @@ func _answers() -> void:
 
 ## Before the handcuffs: what you have against them.
 func _sure() -> void:
-	page.draw_rect(Rect2(-page.size, page.size * 3), Color(0, 0, 0, 0.55))
 	hits.clear()
-	var r := Rect2(500, 236, 600, 428)
+	# below the card, so you can still compare it with the person
+	page.draw_rect(Rect2(1180, -page.size.y, page.size.x, page.size.y * 3), Color(0, 0, 0, 0.6))
+	var r := Rect2(40, 440, 846, 428)
 	page.draw_rect(r, Color(Hud.INK, 0.97))
 	page.draw_rect(Rect2(r.position, Vector2(r.size.x, 5)), Color(1.0, 0.36, 0.28))
 	var x := r.position.x + 34
-	_text(Vector2(x, 290), "Detain them?", 26, Hud.PAPER)
+	_text(Vector2(x, 494), "Detain them?", 26, Hud.PAPER)
 	var list := f.unexplained()
 	if list:
-		_text(Vector2(x, 328), "What you write down as the reason:", 16, Color(Hud.PAPER, 0.75))
+		_text(Vector2(x, 536), "What you write down as the reason:", 16, Color(Hud.PAPER, 0.75))
 	else:
-		page.draw_multiline_string(type, Vector2(x, 330), "You have nothing against them that they did not explain. Holding someone without a reason costs trust.", HORIZONTAL_ALIGNMENT_LEFT, 532, 17, -1, Color(1.0, 0.62, 0.55))
-	var y := 360.0
+		page.draw_multiline_string(type, Vector2(x, 540), "You have nothing against them that they did not explain.\nHolding someone without a reason costs trust.", HORIZONTAL_ALIGNMENT_LEFT, 778, 17, -1, Color(1.0, 0.62, 0.55))
+	var y := 574.0
 	for m in list.slice(0, 4):
 		_text(Vector2(x, y), called(m), 17, Hud.PAPER, null, 240)
-		_text(Vector2(x + 250, y), {"photo": "not the same face", "stamp": "wrong stamp"}.get(m.get_slice(".", 1), value(m)), 17, Hud.AMBER, null, 282)
-		y += 29
+		_text(Vector2(x + 250, y), {"photo": "not the same face", "stamp": "wrong stamp"}.get(m.get_slice(".", 1), value(m)), 17, Hud.AMBER, null, 300)
+		_text(Vector2(x, y), "no proof" if f.mark_state(m) == "none" else "not asked", 16, Color(1.0, 0.5, 0.42) if f.mark_state(m) == "none" else Color(Hud.PAPER, 0.6), null, 778, HORIZONTAL_ALIGNMENT_RIGHT)
+		y += 32
 	if list.any(func(m: String) -> bool: return f.mark_state(m) == "open"):
-		page.draw_multiline_string(type, Vector2(x, 496), "You have not asked about all of it. It may be an honest mistake.", HORIZONTAL_ALIGNMENT_LEFT, 532, 16, -1, Color(1.0, 0.62, 0.55))
+		_text(Vector2(x, 726), "You have not asked about all of it. It may be an honest mistake.", 16, Color(1.0, 0.62, 0.55))
 	sure = false  # so these two light up under the mouse
-	_button("do", "cuff", "9", "Put the handcuffs on", Rect2(x, 546, 532, 44), true, Color(1.0, 0.62, 0.55))
-	_button("do", "wait", "Esc", "Not yet", Rect2(x, 598, 532, 44))
+	_button("do", "cuff", "9", "Put the handcuffs on", Rect2(x, 752, 778, 44), true, Color(1.0, 0.62, 0.55))
+	_button("do", "wait", "Esc", "Not yet", Rect2(x, 802, 778, 44))
 	sure = true
 
 
