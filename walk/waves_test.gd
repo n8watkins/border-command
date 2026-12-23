@@ -172,7 +172,10 @@ func _week() -> void:
 		slipped = n
 	print("     by themselves %s, with others %s, went around the gate %s, got past %s" % [usual, many, around, past])
 	check(b.stakes.over.good, "a sensible player lasts the week (%s)" % b.stakes.over.title)
-	check(many[6] > many[0] * 6 and usual[6] + many[6] > (usual[0] + many[0]) * 1.3 and around[5] + around[6] > (around[0] + around[1]) * 1.3, "pressure rises: %d arrivals on the first day, %d on the last" % [usual[0] + many[0], usual[6] + many[6]])
+	# one day has its own luck, so the start of the week against its end
+	var start: int = usual[0] + many[0] + usual[1] + many[1]
+	var finish: int = usual[5] + many[5] + usual[6] + many[6]
+	check(many[6] > many[0] * 6 and finish > start * 1.1 and around[4] + around[5] + around[6] > (around[0] + around[1] + around[2]) * 1.2, "pressure rises: %d arrivals on the first two days, %d on the last two" % [start, finish])
 	var ok := promised.size() == Stakes.TERM - 1
 	var told := 0
 	var silent := 0

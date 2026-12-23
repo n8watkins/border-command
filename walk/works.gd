@@ -28,7 +28,7 @@ const ITEMS := {
 			"does": "A third desk at the gate, so a long line gets shorter. An agent has to work it."},
 	]},
 	"agent": {"name": "New agent", "at": "crew", "most": 3, "levels": [
-		{"name": "Agent", "price": 20, "a_day": 6, "hours": 1.0,
+		{"name": "Agent", "price": 20, "a_day": 8, "hours": 1.0,
 			"does": "Works like your others. Give them orders or step into their boots."},
 	]},
 }
@@ -84,7 +84,7 @@ class Thing:
 
 
 var every_morning := 0  # what the fund gets each day; how much depends on how hard the game is, see mode.gd
-var fund := 0.0  #thousands of dollars, for building, upgrades and hiring only
+var fund := 0.0  # thousands of dollars, for building, upgrades and hiring only
 var rate := 1.0  # what the times make of prices; a president can change it
 var things := {}  # area -> Array of Thing
 var coming := {}  # area -> [{"name", "woman", "left"}] hired and on the way

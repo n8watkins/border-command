@@ -65,7 +65,7 @@ Before the first day you choose how hard it should be.
 Normal is the default and leaves time to look after each area; Hard brings bigger groups, several areas that need you at once from day 3, and less money.
 
 Some people arrive together: a morning shift, a ferry, a group that traveled through the night.
-There is one such group on the first day and five on the last (six in hard mode), they grow through the week, and between them it is quieter.
+There is one such group on the first day and four on the last (five in hard mode), they grow through the week, and between them it is quieter.
 Each day is planned the evening before, and the evening report says where the next day's groups are expected and about when.
 Where a camera tower stands you also learn how many come, mostly who, and which way they take.
 A strip along the top shows today's groups, the area's chief calls one hour before, and the ways they will come are lit on the ground.

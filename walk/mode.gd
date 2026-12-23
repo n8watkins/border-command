@@ -34,10 +34,10 @@ const LEVELS := {
 			{"waves": 3, "dark": 1, "together": 1, "groups": [9, 11], "around": [0.2, 0.35]},
 			{"waves": 4, "dark": 1, "together": 1, "groups": [9, 11], "around": [0.2, 0.35]},
 			{"waves": 4, "dark": 1, "together": 1, "groups": [10, 12], "around": [0.2, 0.35]},
-			{"waves": 5, "dark": 2, "together": 2, "groups": [10, 12], "around": [0.2, 0.35]},
-			{"waves": 6, "dark": 3, "together": 3, "groups": [11, 13], "around": [0.2, 0.35]},
+			{"waves": 5, "dark": 2, "together": 2, "groups": [10, 12], "around": [0.2, 0.3]},
+			{"waves": 5, "dark": 2, "together": 2, "groups": [11, 13], "around": [0.2, 0.3]},
 		],
-		"slip": Vector2(0.4, 0.5), "budget": 105.0, "fund": 50, "prices": 1.1,
+		"slip": Vector2(0.4, 0.4), "budget": 105.0, "fund": 45, "prices": 1.4,
 	},
 }
 
