@@ -1561,12 +1561,14 @@ func _bench() -> void:
 		var a := Time.get_ticks_usec()
 		var worst := 0
 		var last := a
+		var script := 0.0
 		for i in 240:
 			await get_tree().process_frame
 			var n := Time.get_ticks_usec()
 			worst = maxi(worst, n - last)
+			script += Performance.get_monitor(Performance.TIME_PROCESS)
 			last = n
-		print("BENCH %s %s fps=%.1f worst_ms=%.1f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0,
+		print("BENCH %s %s fps=%.1f worst_ms=%.1f script_ms=%.2f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0, script / 0.24,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
 
 
