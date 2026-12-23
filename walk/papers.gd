@@ -24,6 +24,7 @@ const KINDS := {
 }
 const ASK := ["where", "who", "stay", "what", "child"]
 const QUESTIONS := {"where": "Where are you going?", "who": "Who is waiting for you?", "stay": "How long will you stay?", "what": "What are you coming for?", "child": "Ask the child who is waiting"}
+const FINE := ["What about it? It is right.", "That is how it should be, no?", "I do not see anything wrong with it."]  # nothing wrong there
 const SAID := {"age": "Age", "where": "Going to", "who": "Waiting", "stay": "Staying", "what": "Comes for", "child": "The child says"}
 ## which kind of oddity comes how often. The same for honest mistakes and for false papers, so the kind itself says nothing.
 const ODD := {"photo": 1.4, "expired": 1.2, "born": 1.2, "name": 1.4, "number": 1.0, "office": 0.8, "stamp": 1.0, "where": 0.7, "who": 0.7, "stay": 0.7, "what": 0.6, "alone": 0.8, "child": 1.6}
@@ -408,7 +409,7 @@ func explain(f: File, field: String) -> String:
 	if not c:
 		if not field in f.asked:
 			f.asked.append(field)
-		return ["What about it? It is right.", "That is how it should be, no?", "I do not see anything wrong with it."][f.asked.size() % 3]
+		return FINE[f.asked.size() % 3]
 	for x in c.fields:
 		if not x in f.asked:
 			f.asked.append(x)

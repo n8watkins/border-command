@@ -667,10 +667,12 @@ func _speak(s: Trouble.Scene) -> void:
 		if game.sim.player.distance_to(s.middle()) < 18.0:
 			tell(WHO.get(s.who[s.said.i].looks[0], ""), s.said.text)
 			if p:
-				p.say(hush(s.said.text))
+				game.voices.say(p, Voices.of(s.who[s.said.i], 0), s.said.text)
 
 
 func tell(who: String, text: String) -> void:
+	if not who:
+		game.voices.you(text)
 	game.hud.note_text.text = "%s: %s" % [who, text] if who else text
 	game.hud.note_box.reset_size()
 	game.hud.note_left = 1.8 + text.length() * 0.05

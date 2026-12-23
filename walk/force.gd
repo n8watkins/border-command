@@ -330,6 +330,8 @@ func detain(b: Border, area: String, g: Border.Group, i: int) -> Border.Group:
 	var a: Border.Area = b.areas[area]
 	var why := "violence" if "violence" in b.trouble.facts.get(g.id, []) else ("false_papers" if g.file and g.file.shown else ("refused_order" if not b.trouble.facts.get(g.id, []).is_empty() else "doubt"))
 	var press := g.kind == "press"
+	if g.looks.size() > 2:  # before they are two groups
+		Truth.judge(b, area, g, "detain")
 	var one := b.stories.single(b, a, g, i)
 	if b.trouble.arrest(b, area, one, null, why):
 		return null

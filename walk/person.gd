@@ -21,6 +21,7 @@ var heading := 0.0
 var idle := "idle"
 var _playing := ""
 var _env := 0.0
+var speech := ""  # how loud what they say is, twenty digits a second; see voices.gd
 var _tick := 0
 
 
@@ -143,6 +144,7 @@ func play(n: String, rate := 1.0) -> void:
 
 
 func say(stream: AudioStream) -> float:
+	speech = ""
 	mouth.stream = stream
 	mouth.volume_db = 2.0
 	mouth.play()
@@ -213,6 +215,8 @@ func track(dt: float, at: Vector3, turn: float, v: float, stand: String) -> void
 
 ## How loud the voice is right now, read straight from the 16-bit sound.
 func loud(t: float) -> float:
+	if speech:
+		return int(speech[mini(int(t * 20.0), speech.length() - 1)]) / 9.0
 	var s := mouth.stream as AudioStreamWAV
 	if not s or s.format != AudioStreamWAV.FORMAT_16_BITS:
 		return 0.7

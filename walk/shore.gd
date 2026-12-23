@@ -523,12 +523,12 @@ func use() -> bool:
 	if g and g.state == "swim":
 		game.you.do("right", "point", 1.2)
 		game.sim.sea.throw_line(game.sim, game.here, g)
-		game.hud.words("YOU: Grab the line! I've got you.", 2.5)
+		game.chat.you("Grab the line! I've got you.")
 		return true
 	var p: Person = game.folk.aimed(3.4)
 	if p and _cold(p.tag):
 		_warm(p.tag)
-		game.hud.words("YOU: Here, take this. You are safe now.", 3.0)
+		game.chat.you("Here, take this. You are safe now.")
 		return true
 	if not p or not _settled(p.tag):
 		return false
@@ -629,7 +629,7 @@ func choose(g: Border.Group, n: int) -> bool:
 		var q: String = Sea.QUESTIONS[n - 4]
 		sea.ask(g, q, kid)
 		if q == "papers":
-			game.hud.words(k.says[q][0], 3.4)
+			game.chat.say(g, 0, k.says[q][0])
 		else:
 			_says(g, 1 if kid else 0, k.says[q][1 if kid else 0])
 		_choices()

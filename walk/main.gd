@@ -93,6 +93,7 @@ var auto := false
 var args := {}
 var sounds := {}
 var lines := {}
+var voices: Voices  # what people say to you in person
 var voice: AudioStreamPlayer
 var steps: Steps
 var _quiet := {}  # radio line -> when it may play again
@@ -367,14 +368,21 @@ func _audio() -> void:
 		sounds[k].volume_db = -60
 		sounds[k].play()
 	lines = JSON.parse_string(FileAccess.get_file_as_string("res://data/lines.json"))
-	for k in lines:
-		lines[k].stream = load("res://audio/voice/%s.wav" % k)
+	voices = Voices.new(self)
+	for k in lines:  # the others are read when somebody says them
+		if not in_person(k):
+			lines[k].stream = load("res://audio/voice/%s.wav" % k)
 	lines.merge(Scenes.press_lines())
 	voice = AudioStreamPlayer.new()
 	add_child(voice)
 	steps = Steps.new()  # boots, yours and theirs
 	add_child(steps)
 	steps.build(self)
+
+
+## Lines you or people in front of you say. They are in data/voices, once for each voice.
+func in_person(key: String) -> bool:
+	return lines[key].who == "seven" or Voices.CAST.has(lines[key].who)
 
 
 ## Says a line out loud and returns how long it takes.
@@ -387,12 +395,20 @@ func speak(key: String) -> float:
 
 ## You say something: an order, a question.
 func shout(key: String) -> float:
+	if in_person(key):
+		var sec := voices.you(lines[key].text)
+		hud.words(lines[key].text, sec + 0.7)
+		return sec
 	hud.caption(key)
 	return speak(key)
 
 
 ## Someone in front of you says a line.
 func speak_as(p: Person, key: String) -> float:
+	if in_person(key):
+		var sec := voices.say(p, Voices.of(p.tag, p.part) if p.tag is Border.Group else "eko", lines[key].text)
+		hud.words("%s: %s" % [Chat.CAPTION.get(lines[key].who, ""), lines[key].text], sec + 0.7)
+		return sec
 	hud.caption(key)
 	return p.say(lines[key].stream)
 
@@ -647,7 +663,10 @@ func command(what: String, who: Border.Agent, at: Vector2) -> void:
 	after(said + 0.2, func() -> void:
 		var p := folk.body_of(g)
 		if p and mode == "ground" and here == area:
-			speak_as(p, key)
+			if g.order == "off":
+				chat.agent(p, "off")
+			else:
+				speak_as(p, key)
 		elif mode == "area" and here == area:
 			shout(key))
 
@@ -795,7 +814,7 @@ func use() -> void:
 	if "ask_" + a.story in lines:
 		speak_as(folk.body_of(talk_with), "ask_" + a.story)
 	else:
-		hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
+		chat.say(talk_with, 0, Desk.ASKS[a.story])
 	hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
 
 
@@ -1074,6 +1093,7 @@ func _process(dt: float) -> void:
 	if halted():
 		return
 	clock += dt
+	voices.tick(dt)
 	sim.tick(dt * (1.0 if mode == "ground" else pace))
 	if sim.stakes.over:  # the career is over, whatever you were doing
 		if talk_with:
@@ -1655,7 +1675,7 @@ func _selftest() -> void:
 		for i in n:
 			_process(0.05)
 	for l in lines:
-		if not lines[l].stream:
+		if not in_person(l) and not lines[l].stream:
 			check.call(false, "voice for " + l)
 	for k: String in Border.KINDS:  # nobody may be left without words
 		for look_: String in {"family": ["mother"], "asylum": ["elder", "youth"], "worker": ["worker"], "visitor": ["youth", "elder", "mother"]}[k]:

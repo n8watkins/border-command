@@ -193,7 +193,7 @@ func _water(p: Person) -> void:
 	if p.position.distance_to(game.pos) > Meet.FAR:
 		game.hud.hint("Too far away.")
 	elif p.tag is Border.Agent:
-		game.hud.words("%s: I'm good, Chief." % p.tag.name.to_upper(), 1.8)
+		game.chat.agent(p, "water")
 	elif not game.chat.water(p.tag):
 		game.hud.hint("They have had enough for now.")
 
@@ -223,6 +223,8 @@ func _radio(p: Person) -> void:
 func _cry(tag: RefCounted, p: Person, what: String) -> void:
 	if tag is Border.Group and p.tag == tag:
 		game.chat.say(tag, p.part, CRY[what][tag.id % CRY[what].size()])
+	elif tag is Border.Agent and p.tag == tag:
+		game.chat.agent(p, "why")
 
 
 # ---------------------------------------------------------------- the circle

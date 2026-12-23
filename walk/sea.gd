@@ -30,8 +30,9 @@ const ASK_TIME := 12.0
 const WARM := 0.2
 const QUESTIONS := ["name", "birthday", "going", "papers"]
 const QUESTION_NAMES := {"name": "What is the child's name?", "birthday": "When is the birthday?", "going": "Where are you going?", "papers": "Show me your papers"}
-const BOYS := ["Leo", "Daniel", "Samuel", "Max", "Gabriel", "Adam"]
-const GIRLS := ["Ana", "Nina", "Elena", "Maya", "Sara", "Julia"]
+const BOYS := ["Leo", "Oscar", "Theo", "Max", "Gabriel", "Adam"]  # none of them a grown-up's name in papers.gd
+const GIRLS := ["Lily", "Nina", "Clara", "Maya", "Sara", "Julia"]
+const DAYS := [3, 8, 12, 17, 21, 26]  # few enough that every date can be spoken
 const MONTHS := ["January", "March", "April", "June", "August", "October", "November"]
 
 
@@ -312,7 +313,7 @@ func _kin(rng: RandomNumberGenerator, g: Border.Group) -> Kin:
 	k.child = names[n]
 	var other: String = names[(n + 1 + rng.randi() % (names.size() - 1)) % names.size()]
 	var month: String = MONTHS[rng.randi() % MONTHS.size()]
-	var day := rng.randi_range(3, 26)
+	var day: int = DAYS[rng.randi_range(3, 26) % DAYS.size()]
 	var age := rng.randi_range(7, 9)
 	var they := "She" if k.girl else "He"
 	k.says.name = [["%s." % k.child, "%s." % other, 0], ["%s. At home we say Bibi." % k.child, "Bibi.", 1], ["%s." % k.child, "%s." % k.child, 2]][fits.name]
