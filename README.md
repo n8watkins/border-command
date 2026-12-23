@@ -61,7 +61,19 @@ After an hour the case has been looked into: holding someone for nothing costs y
 You can let people out from above or by standing in front of the cells.
 Children are never handcuffed, detained or jailed; when a parent is, a care worker stays with the child until the two are back together.
 
-A building fund of its own, $60k at the start and $60k more every morning, builds things and hires people, in each area on its own.
+Before the first day you choose how hard it should be.
+Normal is the default and leaves time to look after each area; Hard brings bigger groups, several areas that need you at once from day 3, and less money.
+
+Some people arrive together: a morning shift, a ferry, a group that traveled through the night.
+There is one such group on the first day and four on the last (five in hard mode), they grow through the week, and between them it is quieter.
+Each day is planned the evening before, and the evening report says where the next day's groups are expected and about when.
+Where a camera tower stands you also learn how many come, mostly who, and which way they take.
+A strip along the top shows today's groups, the area's chief calls one hour before, and the ways they will come are lit on the ground.
+Most go to the gate and some around it, about 1 in 5 by day and half at night.
+Afterwards you hear how many were seen, stayed safe and were answered in time; when nearly all were, public trust goes up a little.
+Nobody turned back or detained ever adds to that.
+
+A building fund of its own, $60k at the start and $60k more every morning ($40k in hard mode, where everything also costs a quarter more), builds things and hires people, in each area on its own.
 It buys nothing else, so building never takes money from the towns.
 Press B over an area to see what there is, what it costs, and what a purchase does to tomorrow's fund.
 A camera tower or a light mast goes on a marked spot, and where it stands matters: a tower only sees people going around the gate inside its circle.
@@ -107,6 +119,9 @@ Each day ends with a report on what happened in every area and what your decisio
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
+`mode.gd` is the one table for how hard the game is: a row for Normal and one for Hard, with every day's groups, what people who get past cost, and the money.
+`waves.gd` plans the groups that arrive together, and `known()` is the one place to ask what is known about a group.
+`strip.gd` shows them along the top and `routes.gd` lights the ways they come.
 `newsroom.gd` decides when the news comes and keeps your promises, and `flags.gd` shows what waits for you.
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.

@@ -11,7 +11,7 @@ const TONE := {"calm": TEAL, "busy": AMBER, "trouble": RED}
 const PIN := {"ca": Vector2(250, 497), "tx": Vector2(478, 541), "fl": Vector2(1099, 670)}  # on the 1400 x 737 map
 const CARD := {"ca": Vector2(-150, 34), "tx": Vector2(26, 26), "fl": Vector2(-316, -70)}  # card corner, from the pin
 const DC := Vector2(1146, 370)
-const TOP := 118  # where things start under the top bar
+const TOP := 151  # where things start under the top bar and the strip of arrivals
 const TASKS := {"gate": "at the gate", "patrol": "on the fence", "chase": "chasing someone", "help": "helping", "spot": "holding a spot", "follow": "with you", "wait": "at the water stand", "trouble": "stepping in", "jail": "taking someone in",
 	"rescue": "pulling someone in", "tend": "warming someone up", "mind": "with a child", "shore": "meeting a boat", "": "thinking"}
 const ASKS := {"turned": "People asking for protection were turned around. Is that your policy?", "crowded": "The tent is over capacity. How long will families be held?",
@@ -27,6 +27,7 @@ var map_pic: TextureRect
 var pins: Control
 var cards := {}
 var over: Control  # name tags over the area
+var strip: Strip  # what is coming today
 var side: PanelContainer
 var side_title: Label
 var side_sky: Label  # the weather, when there is any
@@ -172,6 +173,9 @@ func build() -> void:
 	help.offset_right = -28
 	help.offset_bottom = -20
 	add_child(help)
+	strip = Strip.new()
+	add_child(strip)
+	strip.build(game)
 	flags = Flags.new()
 	add_child(flags)
 	flags.build(self)
@@ -702,6 +706,7 @@ func tick(dt: float) -> void:
 	if not up:
 		capital.visible = false
 	help.visible = up
+	strip.tick(dt)
 	over.queue_redraw()
 	pins.queue_redraw()
 	for k in bars:
@@ -818,7 +823,7 @@ func _lay() -> void:
 ## Every panel that is open now. Nothing else may be drawn over these.
 func panels() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for c: Control in [get_node("top"), side, get_node("others"), rules_box, ask, choice, news_box, help, capital, shop, flags, game.scenes.box if game.scenes else null, hud.radio, hud.note_box]:
+	for c: Control in [get_node("top"), side, get_node("others"), rules_box, ask, choice, news_box, help, capital, shop, flags, strip.bar, strip.brief, game.scenes.box if game.scenes else null, hud.radio, hud.note_box]:
 		if c and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	return out
@@ -838,14 +843,16 @@ func _place_radio(win: Vector2) -> void:
 			busy.append(cards[k].get_global_rect())
 		busy.append(dc_card.get_global_rect())
 	for small in [false, true]:
-		hud.radio_small(small)
-		var z: Vector2 = hud.radio.size
+		var z: Vector2 = hud.radio_size(small)
 		var low := win.y - 40 - z.y
 		var spots := [Vector2(24, TOP), Vector2(24, low), Vector2((win.x - z.x) / 2, low), Vector2(win.x - 24 - z.x, TOP)]
 		if game.mode == "area":
-			spots = [Vector2(24, low), Vector2(side.position.x + side.size.x + 14, low), Vector2(side.position.x + side.size.x + 14, win.y - 10 - z.y), Vector2(side.position.x + side.size.x + 14, TOP)]
+			var x := side.position.x + side.size.x + 14
+			spots = [Vector2(24, low), Vector2(x, low), Vector2(x, win.y - 10 - z.y), Vector2(x, win.y - 60 - z.y), Vector2(x, TOP), Vector2(x, TOP + 64)]
 		for p: Vector2 in spots:
 			if not busy.any(func(r: Rect2) -> bool: return r.grow(4).intersects(Rect2(p, z))):
+				hud.radio_small(small)
+				hud.radio.size = z
 				hud.radio.position = p
 				hud.radio.modulate.a = 1.0
 				return
