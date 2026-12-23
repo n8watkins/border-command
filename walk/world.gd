@@ -225,7 +225,9 @@ func set_hour(h: float) -> void:
 		sun.transform = Transform3D().looking_at(-moon)
 		sun.light_color = Color(0.58, 0.70, 1.0)
 		sun.light_energy = (0.34 if simple() else 0.22) * (1.0 - smoothstep(-10.0, -4.0, el))
-	sun.visible = sun.light_energy > 0.005
+	if simple():  # with no sun at all every surface needs another shader, and preparing those stopped the game for three seconds at dusk
+		sun.light_energy = maxf(sun.light_energy, 0.002)
+	sun.visible = sun.light_energy > 0.001 if simple() else sun.light_energy > 0.005
 	env.ambient_light_energy = _base.ambient * lerpf(1.0, 1.2, high)
 	env.ambient_light_sky_contribution = 1.0 - 0.75 * dark
 	env.fog_light_color = (lk.haze as Color).lerp(Color(0.62, 0.70, 0.80), high * 0.6).lerp(Color(0.055, 0.075, 0.13), dark)
