@@ -55,8 +55,11 @@ var _card_shown := {}
 var town_chip: Button
 var ask: PanelContainer
 var ask_text: Label
+var ask_stand: Button
 var ask_change: Button
 var ask_area := ""
+var flags: Flags
+var vow_text: Label  # what you promised the news today
 var loading: ColorRect
 var help: Label
 var picked: Border.Agent
@@ -157,6 +160,9 @@ func build() -> void:
 	help.offset_right = -28
 	help.offset_bottom = -20
 	add_child(help)
+	flags = Flags.new()
+	add_child(flags)
+	flags.build(self)
 	capital = Capital.new()
 	add_child(capital)
 	capital.build(game)
@@ -345,6 +351,10 @@ func _rules() -> void:
 		var b := _button(Trouble.RULE_NAMES[r], func() -> void: game.sim.trouble.set_rule(game.sim, r))
 		force_buttons[r] = b
 		g.add_child(b)
+	vow_text = hud.label(14, AMBER)
+	vow_text.custom_minimum_size = Vector2(440, 0)
+	vow_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(vow_text)
 
 
 func _ask() -> void:
@@ -357,11 +367,30 @@ func _ask() -> void:
 	ask_text.custom_minimum_size = Vector2(540, 0)
 	ask_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(ask_text)
-	v.add_child(_button("Stand by it", func() -> void: _answer("stand")))
+	ask_stand = _button("", func() -> void: _answer("stand"))
+	v.add_child(ask_stand)
 	ask_change = _button("", func() -> void: _answer("change"))
+	ask_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(ask_change)
-	v.add_child(_button("No comment", func() -> void: _answer("none")))
+	v.add_child(_button(_plain("No comment", Newsroom.NONE), func() -> void: _answer("none")))
 	v.add_child(_button("Go there and answer in person", func() -> void: game.meet_press(ask_area)))
+	v.add_child(_button("Later", flags_close))
+
+
+func flags_close() -> void:
+	flags.close()
+
+
+## An answer without a promise, and what it does.
+static func _plain(text: String, w: Array) -> String:
+	return "%s  (public %s, Washington %s)" % [text, Newsroom.signed(w[0]), Newsroom.signed(w[1])]
+
+
+## The question, and whether they have asked it before today.
+func question(k: String) -> String:
+	var a: Border.Area = game.sim.areas[k]
+	var n: int = game.sim.newsroom.more.get(k + a.story, 0)
+	return "The news in %s asks: %s%s" % [Border.NAMES[k], ASKS[a.story], "\nIt has happened %d more %s since you last answered." % [n, "time" if n == 1 else "times"] if n else ""]
 
 
 ## Washington on the map: the star, today's order in short, and the way in.
@@ -384,6 +413,7 @@ func _dc_card() -> void:
 func open_capital(on: bool) -> void:
 	capital.visible = on
 	if on:
+		flags.close()
 		rules_box.visible = false
 		placing = false
 		capital.refresh()
@@ -405,6 +435,7 @@ func _choice() -> void:
 	choice_rows = VBoxContainer.new()
 	choice_rows.add_theme_constant_override("separation", 7)
 	v.add_child(choice_rows)
+	v.add_child(_button("Later", flags_close))
 
 
 func _choice_tick() -> void:
@@ -527,17 +558,19 @@ func _draw_tags() -> void:
 	if game.mode != "area" or game.zooming:
 		return
 	var a: Border.Area = game.sim.areas[game.here]
-	var used: Array[Rect2] = []
+	var used := panels()  # a name never covers a button, a panel, a sign or another name
+	if game.scenes.sign_at.has_area():
+		used.append(game.scenes.sign_at)
 	var spot: Vector2 = game.chief_spot()  # you
 	var top: Vector3 = game.world.at(spot.x, spot.y) + Vector3(0, 2.1, 0)
 	if not game.cam.is_position_behind(top):
 		var p: Vector2 = game.cam.unproject_position(top)
 		var s := "You: %s" % game.chief_name(game.here)
 		var size := hud.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
-		var r := Rect2(p + Vector2(-size.x / 2 - 8, -27), Vector2(size.x + 16, 23))
-		used.append(r)
-		over.draw_rect(r, Color(PAPER, 0.95))
-		over.draw_string(hud.font, r.position + Vector2(8, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
+		var r := _free(Rect2(p + Vector2(-size.x / 2 - 8, -27), Vector2(size.x + 16, 23)), used)
+		if r.has_area():
+			over.draw_rect(r, Color(PAPER, 0.95))
+			over.draw_string(hud.font, r.position + Vector2(8, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
 		over.draw_arc(game.cam.unproject_position(top - Vector3(0, 2.1, 0)), 19, 0, TAU, 32, PAPER, 2.5, true)
 	for g in a.agents:
 		var w: Vector3 = game.world.at(g.pos.x, g.pos.y) + Vector3(0, 2.05, 0)
@@ -546,12 +579,9 @@ func _draw_tags() -> void:
 		var p: Vector2 = game.cam.unproject_position(w)
 		var on := g == picked
 		var size := hud.font.get_string_size(g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
-		var r := Rect2(p + Vector2(-size.x / 2 - 7, -25), Vector2(size.x + 14, 21))
-		while used.any(func(o: Rect2) -> bool: return o.intersects(r)):
-			r.position.y -= 23  # agents standing together get a stack of names
-		if game.scenes.box.visible and r.intersects(game.scenes.box.get_rect()):
-			continue  # not over the words of an open panel
-		used.append(r)
+		var r := _free(Rect2(p + Vector2(-size.x / 2 - 7, -25), Vector2(size.x + 14, 21)), used)
+		if not r.has_area():
+			continue
 		over.draw_rect(r, Color(AMBER, 0.95) if on else Color(INK, 0.78))
 		over.draw_string(hud.font, r.position + Vector2(7, 15), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK if on else TEAL)
 		if on:
@@ -579,12 +609,25 @@ func _draw_tags() -> void:
 			continue
 		var size := hud.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		var p: Vector2 = game.cam.unproject_position(w) - Vector2(size.x / 2, 8)
-		over.draw_rect(Rect2(p + Vector2(-6, -15), size + Vector2(12, 4)), Color(INK, 0.78))
-		over.draw_string(hud.font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+		var r := _free(Rect2(p + Vector2(-6, -15), size + Vector2(12, 4)), used)
+		if not r.has_area():
+			continue
+		over.draw_rect(r, Color(INK, 0.78))
+		over.draw_string(hud.font, r.position + Vector2(6, 15), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 	if placing:
 		var m := over.get_local_mouse_position()
 		over.draw_arc(m, 13, 0, TAU, 32, AMBER, 2.5, true)
 		over.draw_string(hud.font, m + Vector2(20, 5), "Click where %s should go" % (picked.name if picked else "everyone"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER)
+
+
+## The nearest free place at or above r, which is then taken. Nothing when it would end up too far from whoever it belongs to.
+func _free(r: Rect2, used: Array[Rect2]) -> Rect2:
+	for i in 5:
+		if not used.any(func(o: Rect2) -> bool: return o.intersects(r)):
+			used.append(r)
+			return r
+		r.position.y -= 23
+	return Rect2()
 
 
 ## The agent under the mouse in the overhead view.
@@ -606,7 +649,7 @@ func tick(dt: float) -> void:
 	map.visible = game.mode == "map" or game.map_zoom < 1.0
 	var area: bool = game.mode == "area" and not game.zooming
 	side.visible = area
-	get_node("others").visible = area
+	get_node("others").visible = area and not capital.visible
 	over.visible = area
 	get_node("top").visible = up
 	news_box.visible = up and not hud.radio.visible and not capital.visible
@@ -619,6 +662,8 @@ func tick(dt: float) -> void:
 		bars[k].queue_redraw()
 	_slow -= dt
 	if not visible:
+		hud.radio_small(false)
+		hud.radio.modulate.a = 1.0
 		hud.radio.position = Vector2(44, map.get_viewport_rect().size.y - 40 - hud.radio.size.y)
 	if _slow > 0 or not visible:
 		return
@@ -628,15 +673,21 @@ func tick(dt: float) -> void:
 	clock.text = "Day %d of %d  %02d:%02d" % [sim.day, Stakes.TERM, int(h), int(h * 60) % 60]
 	var st := sim.stakes
 	money_button.text = "Washington  $%dk" % ceili(st.money)
-	order_line.text = "Washington's order: %s  (%s)" % [st.order.text, st.progress()]
+	var bad := st.way_back()
+	order_line.text = "Washington's order: %s  (%s)" % [st.order.text, st.progress()] if not bad else ("Today's order is broken: %s." % st.snag.what if st.snag.has("gone") else "Order in trouble: %s. For half the reward, %s  (%s)" % [st.snag.what, st.order.back, bad])
+	order_line.add_theme_color_override("font_color", RED if bad else PAPER)
 	warn_line.text = st.warning(sim)
-	dc_text.text = "%s: %s\n$%dk in hand" % [st.order.short, st.progress(), ceili(st.money)]
+	dc_text.text = "%s: %s\n$%dk in hand" % [st.order.short, bad if bad else st.progress(), ceili(st.money)]
 	town_chip.text = "%s: %s" % [Border.TOWNS[game.here] if game.here else "", st.mood_of(game.here) if game.here else ""]
 	if game.here:
 		for s in ["font_color", "font_hover_color"]:
 			town_chip.add_theme_color_override(s, Capital.town_tone(st.mood_of(game.here)))
 	if capital.visible:
 		capital.refresh()
+	vow_text.visible = not sim.newsroom.vows.is_empty()
+	vow_text.text = "Promised until 07:00. Breaking it costs double:\n" + sim.newsroom.summary()
+	if rules_box.visible:
+		rules_box.reset_size()
 	_choice_tick()
 	for i in 3:
 		_style(speed_buttons[i], game.pace == [0.0, 1.0, 3.0][i])
@@ -673,16 +724,20 @@ func tick(dt: float) -> void:
 	_lay()
 	help.text = "A D choose    W go in" if game.mode == "map" else ("E  Be %s    " % picked.name if picked else "") + "Tab  Be %s    Scroll to zoom    WASD moves" % game.chief_name(game.here) + "    Middle-drag looks around    M map"
 	# the news wants an answer
-	ask_area = ""
-	for k: String in Border.AREAS:
-		if sim.press_ready(sim.areas[k]) and (k == game.here or not ask_area):
-			ask_area = k
-	ask.visible = up and ask_area != "" and not game.zooming and not capital.visible
-	choice.visible = up and not sim.stakes.card.is_empty() and not ask.visible and not game.zooming and not capital.visible
+	var clear: bool = up and not game.zooming and not capital.visible
+	if game.zooming:
+		flags.close()
+	flags.tick(up and not game.zooming)
+	ask_area = flags.opened.area if flags.is_open("news") else ""
+	ask.visible = clear and ask_area != ""
+	choice.visible = clear and flags.is_open("report")
 	if ask_area:
 		var a: Border.Area = sim.areas[ask_area]
-		ask_text.text = "The news in %s asks: %s" % [Border.NAMES[ask_area], ASKS[a.story]]
-		ask_change.text = "Change it: " + Border.FIXES[a.story].to_lower()
+		ask_text.text = question(ask_area)
+		ask_stand.text = _plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])
+		ask_change.text = sim.newsroom.terms(sim, a)
+		ask_change.disabled = not sim.newsroom.can_promise(sim, a)
+		ask_change.modulate.a = 0.45 if ask_change.disabled else 1.0
 
 
 func _feed_height() -> float:
@@ -698,19 +753,53 @@ func _lay() -> void:
 	capital.reset_size()
 	# clear of the order list over an area
 	var left := side.position.x + side.size.x + 14 if game.mode == "area" else 24.0
-	capital.position = Vector2(maxf(left, (win.x - capital.size.x) / 2), TOP + (58 if game.mode == "area" else 0))
+	# it takes the place of the three buttons for the other areas
+	capital.position = Vector2(maxf(left, (win.x - capital.size.x) / 2), TOP)
+	flags.position = Vector2(win.x - 24 - flags.size.x, win.y - 64 - flags.size.y)
+	for b: Control in [ask, choice]:
+		if game.mode == "map":
+			b.position = Vector2(38 + news_box.size.x, TOP)
+		else:  # beside the news feed, never on it
+			b.position = Vector2(maxf((win.x - b.size.x) / 2, 24 + news_box.size.x + 12), win.y - 64 - b.size.y - (hud.note_box.size.y if hud.note_box.visible else 0.0))
+	news_box.position = Vector2(24, TOP if game.mode == "map" else win.y - 24 - news_box.size.y)
+	_place_radio(win)
+
+
+## Every panel that is open now. Nothing else may be drawn over these.
+func panels() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for c: Control in [get_node("top"), side, get_node("others"), rules_box, ask, choice, news_box, help, capital, flags, game.scenes.box if game.scenes else null, hud.radio, hud.note_box]:
+		if c and c.is_visible_in_tree():
+			out.append(c.get_global_rect())
+	return out
+
+
+## The radio takes the first free place, and leaves out the picture when only a narrow one is left.
+## With no place at all you only hear it.
+func _place_radio(win: Vector2) -> void:
+	if not hud.radio.visible:
+		return
+	var busy: Array[Rect2] = []
+	for r in panels():
+		if r != hud.radio.get_global_rect():
+			busy.append(r)
 	if game.mode == "map":
-		news_box.position = Vector2(24, TOP)
-		hud.radio.position = Vector2(24, TOP)
-		ask.position = Vector2(24, TOP + 14 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, TOP)
-		choice.position = Vector2(24, TOP + 14 + hud.radio.size.y) if hud.radio.visible else Vector2(38 + news_box.size.x, TOP)
-	else:
-		news_box.position = Vector2(24, win.y - 24 - news_box.size.y)
-		ask.position = Vector2((win.x - ask.size.x) / 2, win.y - 52 - ask.size.y - (hud.radio.size.y if hud.radio.visible else 0.0) - (hud.note_box.size.y if hud.note_box.visible else 0.0))
-		hud.radio.position = Vector2(24, win.y - 40 - hud.radio.size.y)
-		# a report sits where the news question would, never on the news feed
-		ask.position.x = maxf(ask.position.x, news_box.position.x + news_box.size.x + 12)
-		choice.position = Vector2(maxf((win.x - choice.size.x) / 2, news_box.position.x + news_box.size.x + 12), win.y - 52 - choice.size.y - (hud.radio.size.y if hud.radio.visible else 0.0))
+		for k in cards:
+			busy.append(cards[k].get_global_rect())
+		busy.append(dc_card.get_global_rect())
+	for small in [false, true]:
+		hud.radio_small(small)
+		var z: Vector2 = hud.radio.size
+		var low := win.y - 40 - z.y
+		var spots := [Vector2(24, TOP), Vector2(24, low), Vector2((win.x - z.x) / 2, low), Vector2(win.x - 24 - z.x, TOP)]
+		if game.mode == "area":
+			spots = [Vector2(24, low), Vector2(side.position.x + side.size.x + 14, low), Vector2(side.position.x + side.size.x + 14, win.y - 10 - z.y), Vector2(side.position.x + side.size.x + 14, TOP)]
+		for p: Vector2 in spots:
+			if not busy.any(func(r: Rect2) -> bool: return r.grow(4).intersects(Rect2(p, z))):
+				hud.radio.position = p
+				hud.radio.modulate.a = 1.0
+				return
+	hud.radio.modulate.a = 0.0
 
 
 func _area(a: Border.Area) -> void:
@@ -730,7 +819,7 @@ func _area(a: Border.Area) -> void:
 	for i in 5:
 		var same: bool = picked != null or a.agents.all(func(g: Border.Agent) -> bool: return g.order == now)
 		_style(order_rows.get_child(i), (placing and i == 4) or (not placing and same and Border.ORDERS[i] == now))
-	gate_button.text = "G  Close the gate" if a.open else "G  Open the gate"
+	gate_button.text = ("G  Close the gate" + (" (breaks a promise)" if game.sim.newsroom.breaks(a.key, "closed") else "")) if a.open else "G  Open the gate"
 	_style(gate_button, not a.open, RED)
 	jail_button.text = "J  Jail: %d of %d" % [game.sim.trouble.jail.of_area(game.here).size(), Jail.PLACES]
 	_style(jail_button, game.scenes.cells.open)

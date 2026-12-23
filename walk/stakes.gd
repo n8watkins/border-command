@@ -21,14 +21,19 @@ const TENT_ROOMS := [4, 6, 9]  # by shelter and medical
 const THIRST := [1.25, 1.0, 0.8]
 
 ## Washington sends one of these each morning. "trust" is what Washington adds or takes, "money" what it pays on top.
+## "back" is the way to make up for a broken one by the end of the day, for half of both.
+## Turning people back is never paid in money, only in Washington's trust.
 const ORDERS := {
-	"forged": {"short": "Stop forged papers", "text": "No more than 4 forged papers get through today.", "trust": 6, "money": 20},
-	"fence": {"short": "Hold the fence", "text": "No more than 7 people get past the fence today.", "trust": 6, "money": 25},
-	"turnback": {"short": "Turn more back", "text": "Turn back at least 25 people today.", "trust": 8, "money": 35},
-	"shut": {"short": "Shut a gate at noon", "text": "Keep the %s gate shut from noon to three.", "trust": 7, "money": 35},
-	"shelter": {"short": "No shelter spending", "text": "Spend nothing on shelter and medical help today, from nine o'clock on.", "trust": 7, "money": 45},
-	"workers": {"short": "Let farm workers in", "text": "Farms are short of hands. Let in at least 28 workers today.", "trust": 6, "money": 30},
+	"forged": {"short": "Stop forged papers", "text": "No more than 4 forged papers get through today.", "trust": 10, "money": 20, "back": "let no more than 3 others through before the day is over"},
+	"fence": {"short": "Hold the fence", "text": "No more than 7 people get past the fence today.", "trust": 10, "money": 25, "back": "let no more than 3 others past before the day is over"},
+	"turnback": {"short": "Turn more back", "text": "Turn back at least 25 people today.", "trust": 12, "money": 0, "back": "reach 19 before the day is over"},
+	"shut": {"short": "Shut a gate at noon", "text": "Keep the %s gate shut from noon to three.", "trust": 11, "money": 35, "back": "keep it shut for three hours before the day is over"},
+	"shelter": {"short": "No shelter spending", "text": "Spend nothing on shelter and medical help today, from nine o'clock on.", "trust": 11, "money": 45, "back": "stop the spending within the hour and keep it stopped"},
+	"workers": {"short": "Let farm workers in", "text": "Farms are short of hands. Let in at least 28 workers today.", "trust": 10, "money": 30, "back": "reach 21 before the day is over"},
 }
+const MORE := 3  # how many others may still get through after a limit was broken
+const SHUT := 0.8 * 3 * Border.HOUR  # seconds of three hours that count as three hours
+const ROW := 3  # what every further day in a row without a kept order costs on top
 
 var money := 50.0
 var pay := 1
@@ -37,6 +42,8 @@ var support := {"ca": 1, "tx": 1, "fl": 1}
 var towns := {}  # area -> {"hospitals", "costs", "media"}, each 0 to 100
 var strain := {"ca": 0, "tx": 0, "fl": 0}  # mornings in a row overwhelmed
 var order := {}  # today's: {"id", "text", "trust", "money", "area"}
+var snag := {}  # set the moment today's order breaks: {"what", "from"}: what broke it, and the count at that moment
+var row := 0  # days in a row without a kept order
 var today := {}  # what has happened since seven this morning
 var reports: Array[Dictionary] = []  # today's: {"from", "area", "text", "tone"}
 var card := {}  # a report that wants a decision: {"id", "area", "from", "text", "choices": [{"text", "cost"}], "left"}
@@ -67,6 +74,13 @@ func _init(seed_ := 0) -> void:
 ## What Washington pays each morning.
 func income(b: Border) -> int:
 	return roundi(85.0 + b.washington)
+
+
+## Extra money for work well done. The one place it is paid, so a building fund only has to take it over here.
+## Never call this for people stopped, turned back or detained.
+func reward(b: Border, amount: int, why: String) -> void:
+	money += amount
+	b._note("", "$%dk extra: %s." % [amount, why], 1)
 
 
 func daily_cost() -> int:
@@ -223,6 +237,7 @@ func step(b: Border, dt: float) -> void:
 	# from nine, so there is time to read the order and act on it
 	if order.get("id", "") == "shelter" and care_now() > 0 and (b.hour() >= 9.0 or b.hour() < Border.DAWN):
 		count("sheltered", dt)
+	_order_step(b, dt)
 	_trust_gone(b)
 
 
@@ -404,6 +419,7 @@ func new_order(b: Border) -> void:
 	order = ORDERS[id].duplicate()
 	order.id = id
 	order.area = k
+	snag = {}
 	if id == "shut":
 		order.text = order.text % Border.NAMES[k]
 	b._note("", "Washington's order: %s" % order.text, 0)
@@ -420,12 +436,106 @@ func kept() -> bool:
 		"turnback":
 			return today.get("back", 0.0) >= 25
 		"shut":
-			return today.get("shut", 0.0) >= 0.8 * 3 * Border.HOUR
+			return today.get("shut", 0.0) >= SHUT
 		"shelter":
 			return today.get("sheltered", 0.0) < 10.0
 		"workers":
 			return today.get("workers", 0.0) >= 28
 	return false
+
+
+## Watches today's order. It says so the moment it breaks, and what would still make up for half of it.
+func _order_step(b: Border, dt: float) -> void:
+	var id: String = order.get("id", "")
+	if snag:
+		if id == "shut" and not b.areas[order.area].open:
+			count("shut_late", dt)
+		if not snag.has("gone") and _too_late(b):
+			snag.gone = true
+			_say(b, "", "Washington", "That was the way back, too. Today's order stays broken.", -1)
+		return
+	var what := ""
+	var h := fmod(b.clock, Border.DAY) / Border.HOUR + Border.DAWN  # 7 to 31, so that the night comes after the evening
+	match id:
+		"forged":
+			if not kept():
+				what = "%d forged papers got through" % today.forged
+		"fence":
+			if not kept():
+				what = "%d people got past the fence" % today.slipped
+		"shelter":
+			if not kept():
+				what = "there is still money going to shelter and medical help"
+		"shut":  # the hours that are left cannot make three any more
+			if h >= 12.0 and not kept() and today.get("shut", 0.0) + maxf(0.0, 15.0 - h) * Border.HOUR < SHUT:
+				what = "the %s gate is open" % Border.NAMES[order.area]
+		"turnback", "workers":  # at seven in the evening half the day is over, and most people have come
+			var now: float = today.get("back" if id == "turnback" else "workers", 0.0)
+			if h >= 19.0 and now < 0.6 * _goal():
+				what = "only %d of %d so far, and most people have come and gone" % [now, _goal()]
+	if what:
+		snag = {"what": what, "from": today.get(id_count(), 0.0)}
+		_say(b, "", "Washington", "Today's order is %s: %s. For half the reward, %s." % ["about to fail" if id in ["turnback", "workers"] else "broken", what, order.back], -1)
+		b.happened.emit("", "broken", null)
+
+
+func _goal() -> int:
+	return 25 if order.id == "turnback" else 28
+
+
+## What today's order counts.
+func id_count() -> String:
+	return {"forged": "forged", "fence": "slipped", "turnback": "back", "workers": "workers", "shut": "shut", "shelter": "sheltered"}[order.id]
+
+
+func _since() -> float:
+	return today.get(id_count(), 0.0) - snag.get("from", 0.0)
+
+
+func _too_late(b: Border) -> bool:
+	match order.id:
+		"forged", "fence":
+			return _since() > MORE
+		"shelter":
+			return _since() > Border.HOUR
+		"shut":
+			return today.get("shut_late", 0.0) + Border.DAY - fmod(b.clock, Border.DAY) < SHUT
+	return false
+
+
+## What today's order came to if the day ended now: kept, half (broken, and made up for) or broken.
+func result() -> String:
+	if kept():
+		return "kept"
+	if snag.is_empty() or snag.has("gone"):
+		return "broken"
+	match order.id:
+		"turnback", "workers":
+			return "half" if today.get(id_count(), 0.0) >= {"turnback": 19, "workers": 21}[order.id] else "broken"
+		"shut":
+			return "half" if today.get("shut_late", 0.0) >= SHUT else "broken"
+	return "half"
+
+
+## What is still to do to make up for a broken order, in a few words for the top of the screen. Empty when it is not broken.
+func way_back() -> String:
+	if snag.is_empty():
+		return ""
+	if snag.has("gone"):
+		return "broken for good"
+	match order.id:
+		"forged", "fence":
+			return "%d of %d others since" % [_since(), MORE]
+		"shut":
+			return "%d of 3 hours since" % mini(3, roundi(today.get("shut_late", 0.0) / Border.HOUR))
+		"shelter":
+			return "stop it now" if care_now() > 0 else "stopped"
+	return "%d so far" % today.get(id_count(), 0.0)
+
+
+## What not keeping today's order costs: more with every day in a row.
+func price() -> int:
+	return order.trust + ROW * mini(row, 2)
 
 
 ## Where the order stands, in a few words.
@@ -456,15 +566,25 @@ func day_start(b: Border) -> void:
 
 ## Closes the books on a day. Returns what the report needs.
 func day_end(b: Border) -> Dictionary:
-	var did := kept()
-	var out := {"order": order.text, "kept": did, "trust": order.trust, "bonus": order.money, "towns": {}, "strain": {}}
-	if did:
-		money += order.money
-		b._mood(0, order.trust)
-		president = "The President thanked your office for carrying out yesterday's order."
-	else:
-		b._mood(0, -order.trust)
-		president = "The President asked why yesterday's order was not carried out."
+	var how := result()
+	var did := how == "kept"
+	var out := {"order": order.text, "kept": did, "result": how, "trust": order.trust, "bonus": order.money, "towns": {}, "strain": {}}
+	match how:
+		"kept":
+			money += order.money
+			b._mood(0, order.trust)
+			president = "The President thanked your office for carrying out yesterday's order."
+		"half":
+			out.trust = order.trust / 2
+			out.bonus = order.money / 2
+			money += out.bonus
+			b._mood(0, out.trust)
+			president = "The President noticed that yesterday's order broke, and that you made up for it."
+		_:
+			out.trust = price()
+			b._mood(0, -out.trust)
+			president = "The President asked why yesterday's order was not carried out."
+	row = row + 1 if how == "broken" else 0
 	var lost := ""
 	for k: String in Border.AREAS:
 		strain[k] = strain[k] + 1 if pressure(k) >= OVERWHELMED else 0
@@ -474,15 +594,17 @@ func day_end(b: Border) -> Dictionary:
 			lost = k
 	out.reports = reports.duplicate()
 	out.money = roundi(money)
-	history.append({"day": b.day, "public": roundi(b.public), "washington": roundi(b.washington), "kept": did, "towns": out.towns.duplicate(), "count": {}})
+	history.append({"day": b.day, "public": roundi(b.public), "washington": roundi(b.washington), "kept": did, "result": how, "towns": out.towns.duplicate(), "count": {}})
 	_trust_gone(b)
 	if lost:
 		end(false, "The towns could not carry it", "The towns of %s were overwhelmed %d evenings in a row. More people came in than the money for hospitals and housing could support." % [Border.NAMES[lost], STRAIN_DAYS])
 	elif b.day >= TERM:
 		var kept_n: int = history.filter(func(h: Dictionary) -> bool: return h.kept).size()
+		var half_n: int = history.filter(func(h: Dictionary) -> bool: return h.result == "half").size()
+		var orders := "You kept %d of %d orders%s." % [kept_n, TERM, " and made up for %d more" % half_n if half_n else ""]
 		var hard := Border.AREAS.filter(func(k: String) -> bool: return pressure(k) >= STRAINED)
 		if b.public >= 50 and b.washington >= 50 and hard.is_empty():
-			end(true, "You served your term well", "%d days at the border. The public and Washington both still trust you, and the towns are coping. You kept %d of %d orders." % [TERM, kept_n, TERM])
+			end(true, "You served your term well", "%d days at the border. The public and Washington both still trust you, and the towns are coping. %s" % [TERM, orders])
 		else:
 			var weak: Array[String] = []
 			if b.public < 50:
@@ -491,7 +613,7 @@ func day_end(b: Border) -> Dictionary:
 				weak.append("Washington doubts you")
 			for k: String in hard:
 				weak.append("%s's towns are under strain" % Border.NAMES[k])
-			end(true, "You lasted your term", "%d days at the border, and you are still in the job, but %s. You kept %d of %d orders." % [TERM, " and ".join(weak), kept_n, TERM])
+			end(true, "You lasted your term", "%d days at the border, and you are still in the job, but %s. %s" % [TERM, " and ".join(weak), orders])
 	return out
 
 

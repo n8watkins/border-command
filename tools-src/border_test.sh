@@ -9,5 +9,8 @@ part() {  # name, script, arguments; a part that runs out of time has failed
 for p in rules stakes ends trouble 1 2 3; do
 	part $p border_test.gd $p &
 done
+for p in news orders papers repeats yours; do
+	part loop-$p loop_test.gd $p &
+done
 part papers papers_test.gd &
 wait

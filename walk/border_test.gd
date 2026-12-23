@@ -78,10 +78,10 @@ func _stakes() -> void:
 	var w := b.washington
 	had = s.money
 	var out := s.day_end(b)
-	check(out.kept and b.washington == w + 8 and s.money == had + 35, "an order kept is rewarded")
+	check(out.kept and b.washington == w + 12 and s.money == had, "an order kept is rewarded, and turning people back never in money")
 	s.today = {"back": 3.0}
 	w = b.washington
-	check(not s.day_end(b).kept and b.washington == w - 8, "an order not kept costs trust")
+	check(not s.day_end(b).kept and b.washington == w - 12, "an order not kept costs trust")
 	# the towns
 	var open := Border.new(13)
 	var funded := Border.new(13)
@@ -139,8 +139,8 @@ func _stakes() -> void:
 	n._call_press(n.areas.tx, "collapse")
 	n.answer("tx", "change")
 	check(n.areas.tx.agents.filter(func(g: Border.Agent) -> bool: return g.order == "help").size() == 2, "two agents help")
-	run(n, Border.PROMISE + 1)
-	check(n.areas.tx.agents.all(func(g: Border.Agent) -> bool: return g.order == "auto"), "and after a while use their own judgment again")
+	run(n, Border.DAY)
+	check(n.areas.tx.agents.all(func(g: Border.Agent) -> bool: return g.order == "auto"), "and the next morning use their own judgment again")
 
 	done = true
 
@@ -387,6 +387,7 @@ func _jail() -> void:
 		b.tick(0.1)
 	var w := b.public
 	run(b, Jail.REVIEW - 0.5)
+	b.newsroom = Newsroom.new()
 	b.areas.tx.press_wait = 0
 	run(b, 1)
 	check(b.public < w - 2.5 and t.day.tx.wrong == 1 and b.areas.tx.story == "jail", "holding someone for nothing costs you (%+.1f), and the news asks" % (b.public - w))

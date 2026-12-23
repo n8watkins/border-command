@@ -96,6 +96,7 @@ var _asked_n := -1
 var _said_n := 0
 var _shot_n := 0
 var _news_n := {}
+var sign_at := Rect2()  # where the sign over the trouble is, seen from above
 var _toast := ""
 var _toast_left := 0.0
 var _slow := 0.0
@@ -811,7 +812,7 @@ func options(s: Trouble.Scene, i: int) -> Array:
 	if s.stage == "held":
 		return [["1", "line", "Back in line", true], ["2", "process", "Send to processing", true], ["3", "back", "Turn them back", true], ["4", "jail"] + _jail_row(s)]
 	var kid := Trouble.child(s.who[i])
-	var out := [["1", "ask", "Ask what is going on", not s.asked], ["2", "leave", "It's fine, leave them be", true]]
+	var out := [["1", "ask", "Ask what is behind it" if s.asked else "Ask what is going on", not s.heard], ["2", "leave", "It's fine, leave them be", true]]
 	for how: String in (["talk"] if kid else Trouble.HOW.keys()):
 		var no := t.why_not(game.sim, s, how, i)
 		var c := t.chance(game.sim, s, how, i)
@@ -836,7 +837,7 @@ func facts(s: Trouble.Scene) -> String:
 		f += "\nSomeone is on the ground."
 	f += "\nYou see: " + s.info().see if s.seen else "\nLook closer, or ask."
 	if s.asked:
-		f += "\nThey say: " + s.info().say
+		f += "\nThey say: " + s.info().say + (" " + s.more()[0] if s.heard else "")
 	if s.who.any(func(g: Border.Group) -> bool: return Trouble.child(g)):
 		f += "\nNever use force on a child."
 	if s.stage == "held":
@@ -1022,6 +1023,8 @@ func visit() -> void:
 	var s: Trouble.Scene = game.sim.trouble.here(game.here)
 	if not s or game.mode != "area" or game.zooming:
 		return
+	if s.stage == "on" and not s.claimed:
+		game.sim.trouble.claim(s)
 	var m := s.middle()
 	game.land(m + (Vector2(-2.4, 3.0) if m.x > 2.0 else Vector2(-3.0, 2.2)))
 	look_at_scene(s)
@@ -1041,6 +1044,7 @@ func tone(s: Trouble.Scene) -> Color:
 
 ## A tag over it. On the ground it sticks to the edge of the picture while you look elsewhere.
 func _draw_marks() -> void:
+	sign_at = Rect2()
 	var s: Trouble.Scene = game.sim.trouble.here(game.here) if game.here else null
 	if not s or menu or cells.menu or game.wheel or game.fly < 1.0:
 		return
@@ -1069,8 +1073,10 @@ func _draw_marks() -> void:
 	elif cam.is_position_behind(w):
 		return
 	var r := Rect2(p + Vector2(-size.x / 2 - 9, -44 if not ground else -28), Vector2(size.x + 18, 26))
-	if not ground and (r.intersects(game.desk.side.get_rect()) or box.visible and r.intersects(box.get_rect())):
-		return
+	if not ground:
+		if game.desk.panels().any(func(o: Rect2) -> bool: return o.intersects(r)):
+			return
+		sign_at = r.grow_side(SIDE_BOTTOM, 7)
 	marks.draw_rect(r, Color(Desk.INK, 0.80))
 	marks.draw_rect(Rect2(r.position, Vector2(3, r.size.y)), c)
 	marks.draw_string(font, r.position + Vector2(10, 19), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, c)

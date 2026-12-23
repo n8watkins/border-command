@@ -363,6 +363,10 @@ func _heard(area: String, what: String, _who: RefCounted) -> void:
 	# on the ground the screen stays clear: one line says that something is waiting upstairs
 	if what in ["report", "order"] and mode == "ground" and (what == "order" or not sim.stakes.card.is_empty()):
 		hud.note("New order from Washington. Tab to go up and read it." if what == "order" else "A report needs your answer. Tab to go up and read it.")
+	if what == "judged":  # whether you read someone's papers right, as far as anyone can know now
+		hud.note(sim.checks.told.text, [Color(1.0, 0.72, 0.64), Hud.PAPER, Desk.TEAL][sim.checks.told.tone + 1])
+	elif what == "broken" and mode == "ground":
+		hud.note("Washington's order: %s. For half the reward, %s." % [sim.stakes.snag.what, sim.stakes.order.back], Desk.RED)
 	if area == "":
 		return
 	if auto or (mode != "map" and area == here and what != "press"):
@@ -486,6 +490,7 @@ func land(at := Vector2.INF) -> void:
 	fly_fov = cam.fov
 	fly = 0.0
 	mode = "ground"
+	desk.flags.close()
 	# nobody lands beyond the fence, inside the booth or on a desk
 	if p.x > -1.2 and p.x < 1.5:
 		p.x = -1.6
@@ -678,7 +683,11 @@ func can_use() -> String:
 
 
 func use() -> void:
-	if halted() or wheel or talk_with or scenes.use() or can_use() == "":
+	if halted() or wheel or talk_with or scenes.use():
+		return
+	if can_use() == "":
+		if not folk.aimed(3.4) or not folk.aimed(3.4).mouth.playing:
+			hud.hint(desk.flags.hint())
 		return
 	var p := folk.aimed(3.4)
 	if p.tag is Border.Agent:
@@ -696,7 +705,7 @@ func use() -> void:
 	if talk_with.kind == "press":
 		var a: Border.Area = sim.areas[here]
 		speak_as(folk.body_of(talk_with), "ask_" + a.story)
-		hud.choices("The camera is on you.", [["1", "Stand by it"], ["2", "Change it: " + Border.FIXES[a.story].to_lower()], ["3", "No comment"]])
+		hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
 		return
 	talk_with.talking = true
 	you.do("right", "palm", 1.6)
@@ -742,7 +751,7 @@ func choose(n: int) -> void:
 	if not g:
 		return
 	if g.kind == "press":
-		if n > 3:
+		if n > 3 or n == 2 and not sim.newsroom.can_promise(sim, sim.areas[here]):
 			return
 		var c: String = ["stand", "change", "none"][n - 1]
 		var p := folk.body_of(g)
@@ -855,6 +864,8 @@ func _key(k: int, down: bool) -> void:
 			desk.placing = false
 		elif desk.capital.visible:
 			desk.capital.visible = false
+		elif desk.flags.opened:
+			desk.flags.close()
 		else:
 			hud.menu(not hud.menu_open)
 		return
@@ -881,6 +892,9 @@ func _key(k: int, down: bool) -> void:
 			return
 	var n := k - KEY_0
 	match k:
+		KEY_N:
+			if mode != "ground" and not zooming:
+				desk.flags.key()
 		KEY_M:
 			go_map()
 		KEY_F:
@@ -1621,6 +1635,7 @@ func _selftest() -> void:
 	sim.set_rule("family", "back")
 	sim.answer("fl", "none")
 	sim.areas.fl.press_wait = 0
+	sim.newsroom = Newsroom.new()
 	sim._call_press(sim.areas.fl, "turned")
 	run.call(900)
 	await meet_press("fl")
@@ -1668,6 +1683,9 @@ func _selftest() -> void:
 	run.call(10)
 	check.call(not desk.capital.visible and not hud.menu_open, "Esc closes it")
 	sim.stakes.ask(sim, "hospital", "tx")
+	run.call(10)
+	check.call(not desk.choice.visible and desk.flags.visible and desk.flags.get_child_count() == 1, "a report waits as a flag and opens nothing by itself")
+	_key(KEY_N, true)
 	run.call(10)
 	check.call(desk.choice.visible and desk.choice_rows.get_child_count() == 3, "a report asks for a decision")
 	var had := sim.stakes.money

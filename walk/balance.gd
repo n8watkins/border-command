@@ -4,8 +4,10 @@ extends SceneTree
 ## Styles: let_all_in, turn_all_back, orders, balanced, nothing. "days" prints every evening.
 ## judge, rough and wave are balanced, and deal with trouble in Texas in person: with care, with the taser, or not at all.
 ## papers and hunch are balanced too, and look through papers at the Texas gate in person: asking about what is odd, or detaining for it at once.
+## change does nothing at all except promise the news a change every time it asks.
+## press is the same with a little sense: it stands by its rule when the tent is full, which is the one change that ruins the towns.
 
-const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch"]
+const STYLES := ["let_all_in", "turn_all_back", "orders", "balanced", "nothing", "judge", "rough", "wave", "papers", "hunch", "change", "press"]
 
 
 func _init() -> void:
@@ -63,7 +65,11 @@ static func act(b: Border, style: String) -> void:
 			"orders":
 				b.answer(k, "change" if a.story in ["slipped", "forged"] else "stand")
 			"balanced":
+				b.answer(k, "change" if _bears(b, a) else "stand")
+			"press":
 				b.answer(k, "stand" if a.story == "crowded" else "change")
+			"change":
+				b.answer(k, "change")
 	match style:
 		"let_all_in":
 			for k in Border.KINDS:
@@ -75,6 +81,19 @@ static func act(b: Border, style: String) -> void:
 			_orders(b)
 		"balanced":
 			_balanced(b)
+
+
+## Reads the price before promising: slow checks and agents tied to a post do not go together, and more families are too much for the towns.
+static func _bears(b: Border, a: Border.Area) -> bool:
+	var tied := b.newsroom.vows.any(func(v: Newsroom.Vow) -> bool: return not v.who.is_empty())
+	match a.story:
+		"crowded":
+			return b.newsroom.offer(b, a).money > 0
+		"forged":
+			return b.careful or not tied
+		"slipped", "collapse":
+			return not b.newsroom.breaks("", "forged")
+	return true
 
 
 ## Someone who is always there in Texas when there is trouble.
@@ -155,7 +174,7 @@ static func _balanced(b: Border) -> void:
 	b.set_rule("family", "process")
 	b.set_rule("asylum", "process")
 	# careful checks only while the lines are short
-	b.set_careful(id == "forged" and Border.AREAS.all(func(k: String) -> bool: return b.areas[k].waiting() < 5))
+	b.set_careful(b.newsroom.breaks("", "forged") or id == "forged" and Border.AREAS.all(func(k: String) -> bool: return b.areas[k].waiting() < 5))
 	_fence(b, id == "fence")
 	for k in Border.AREAS:
 		var p: float = maxf(s.towns[k].costs, s.towns[k].hospitals)
@@ -180,6 +199,8 @@ static func _balanced(b: Border) -> void:
 static func _fence(b: Border, on: bool) -> void:
 	for k in Border.AREAS:
 		var g: Border.Agent = b.areas[k].agents[2]
+		if b.newsroom.post(g):  # promised to the news today
+			continue
 		if on and g.order == "auto":
 			b.order(k, g, "fence")
 		elif not on and g.order == "fence":
