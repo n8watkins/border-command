@@ -101,6 +101,9 @@ func build(area_: String) -> void:
 	if area == "ca":
 		_bay()
 	_dust()
+	if simple():
+		_one_site()
+		_one_shadow()
 
 
 ## True in a browser, where Godot has only its simpler renderer: no lit air, no automatic exposure.
@@ -292,7 +295,7 @@ func _ground() -> void:
 				g.h[i] = raw[i * 6]
 			grids.push_front(g)
 		var gone: float = info.get("low", -INF)  # ground nobody sees is left out
-		var cs := 50
+		var cs := 100 if simple() else 50
 		for cz in range(0, ns - 1, cs):
 			for cx in range(0, nx - 1, cs):
 				var w := mini(cs, nx - 1 - cx) + 1
@@ -595,7 +598,7 @@ func _scatter() -> void:
 			cells[key] = []
 		var xf := Transform3D(b, Vector3(p[1], p[2], p[3]))
 		cells[key].append(xf)
-		if wide and close and key[0].get_slice("_", 0) in PATCHED:
+		if wide and close and not simple() and key[0].get_slice("_", 0) in PATCHED:
 			var pk := _patch(key)
 			if not pk in patches:
 				patches[pk] = []
@@ -605,16 +608,17 @@ func _scatter() -> void:
 			if not c in solids:
 				solids[c] = []
 			solids[c].append(Vector3(p[1], p[3], SOLID[p[0]] * p[5]))
+	if simple():
+		_scatter_simple(cells)
+		return
 	var over := {}
 	for pk in patches:
 		var r: Array = RANGE[pk[0].get_slice("_", 0)]
 		_kind = pk[0].get_slice("_", 0)
 		var o := Vector3((pk[1] + 0.5) * CELL * 3, patches[pk][0].origin.y, (pk[2] + 0.5) * CELL * 3)
-		over[pk] = _multi(_pick(model(pk[0]), "far_"), patches[pk], 95.0, r[1] * (0.7 if simple() else 1.0), false, o)
+		over[pk] = _multi(_pick(model(pk[0]), "far_"), patches[pk], 95.0, r[1], false, o)
 	for key in cells:
 		var r: Array = RANGE[key[0].get_slice("_", 0)]
-		if simple():  # detail closer in, and only what is near throws a shadow
-			r = [r[0] * 0.55, r[1] * 0.7, r[2] and r[0] > 26.0, false]
 		_kind = key[0].get_slice("_", 0)
 		var m := model(key[0])
 		var size: float = key[3]
@@ -626,6 +630,138 @@ func _scatter() -> void:
 					n.visibility_parent = n.get_path_to(over[_patch(key)])  # shown only while the patch is not
 		else:
 			_multi(_pick(m, "far_"), xf, 0, r[1] + 300, false, o)
+
+
+## The browser spends its time on the number of draws, not on what is in them. So there, detail starts closer in, only what is near
+## throws a shadow, and the farther away plants are the more of them share one draw: every shape by itself up close, then one shape
+## per kind and cell, then patches of three by three cells, then of nine by nine. Of each place only one of these shows at a time.
+func _scatter_simple(cells: Dictionary) -> void:
+	const EXACT := 45.0  # from here all bushes of a kind have the same shape
+	var tiers := {}  # [model, cells across, x, z] -> where they stand
+	for key: Array in cells:
+		var kind: String = key[0].get_slice("_", 0)
+		var name_: String = "rooibos_a" if kind == "rooibos" else PATCHED.get(kind, key[0])
+		var many: Array = [3, 9] if key[3] == CELL else [0]
+		if RANGE[kind][1] < 150.0 and key[3] == CELL:
+			continue
+		if name_ != key[0] or kind in PATCHED or kind == "rooibos":
+			many.push_front(1)
+		for k: int in many if key[3] == CELL else [0]:
+			var t: Array = [name_, k, floori(key[1] / float(k)), floori(key[2] / float(k))] if k else [name_, 0, key[1], key[2]]
+			tiers.get_or_add(t, []).append_array(cells[key])
+	var shown := {}
+	for t: Array in tiers:
+		var kind: String = t[0].get_slice("_", 0)
+		_kind = kind
+		var size: float = CELL * (t[1] if t[1] else 4)
+		var o := Vector3((t[2] + 0.5) * size, tiers[t][0].origin.y, (t[3] + 0.5) * size)
+		var end: float = RANGE[kind][1] * 0.7 if t[1] else RANGE[kind][1] + 300.0
+		shown[t] = _multi(_joined(_pick(model(t[0]), "far_"), true), tiers[t], {0: 0.0, 1: EXACT, 3: 95.0, 9: 250.0}[t[1]], end, false, o)
+	for t: Array in tiers:
+		if t[1] in [1, 3]:
+			_under(shown[t], shown, t[0], t[1] * 3, t[2] / 3.0, t[3] / 3.0)
+	for key: Array in cells:
+		if key[3] != CELL:
+			continue
+		var kind: String = key[0].get_slice("_", 0)
+		_kind = kind
+		var r: Array = RANGE[kind]
+		var name_: String = "rooibos_a" if kind == "rooibos" else PATCHED.get(kind, key[0])
+		var xf: Array = cells[key]
+		var o := Vector3((key[1] + 0.5) * CELL, xf[0].origin.y, (key[2] + 0.5) * CELL)
+		var m := model(key[0])
+		var alone: bool = not [name_, 1, key[1], key[2]] in shown
+		for n: MultiMeshInstance3D in [_multi(_joined(_pick(m, "near_"), false), xf, 0, r[0] * 0.55, r[2] and r[0] > 26.0, o),
+				_multi(_joined(_pick(m, "far_"), true), xf, r[0] * 0.55, r[1] * 0.7 if alone else EXACT, false, o)]:
+			_under(n, shown, name_, 3, key[1] / 3.0, key[2] / 3.0)
+
+
+## Shows n only while the bigger patch it belongs to is too close to show itself.
+func _under(n: GeometryInstance3D, shown: Dictionary, name_: String, k: int, x: float, z: float) -> void:
+	var t := [name_, k, floori(x), floori(z)]
+	if n and t in shown:
+		n.visibility_parent = n.get_path_to(shown[t])
+
+
+var _join := {}
+
+
+## The same model with fewer materials, for fewer draws: leaves and twigs in one, and with all of it the stems too.
+func _joined(mesh: Mesh, all: bool) -> Mesh:
+	if mesh == null:
+		return null
+	var leafy := func(i: int) -> bool: return mesh.surface_get_material(i) is ShaderMaterial
+	var count := range(mesh.get_surface_count()).filter(leafy).size()
+	if count == 0 or mesh.get_surface_count() == 1:
+		return mesh
+	if [mesh, all] in _join:
+		return _join[[mesh, all]]
+	var out := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leaf: Material
+	for i in mesh.get_surface_count():
+		if all or leafy.call(i):
+			st.append_from(mesh, i, Transform3D.IDENTITY)
+			if leafy.call(i):
+				leaf = mesh.surface_get_material(i)
+	st.set_material(leaf)
+	st.commit(out)
+	for i in mesh.get_surface_count():
+		if not all and not leafy.call(i):
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+			out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(i))
+	_join[[mesh, all]] = out
+	return out
+
+
+## Puts everything that never moves around the crossing into one model for each stretch, with one draw for each color.
+func _one_site() -> void:
+	var still := {}  # stretch -> what stands there
+	for n: MeshInstance3D in find_children("*", "MeshInstance3D", false, false):
+		if n.has_meta("prop") and not n in lids and not n in leaves and n.get_surface_override_material_count() > 0 and n.get_surface_override_material(0) == null:
+			still.get_or_add(floori(n.position.z / 60.0), []).append(n)
+	for k: int in still:
+		var by := {}  # material name -> SurfaceTool
+		for n: MeshInstance3D in still[k]:
+			for i in n.mesh.get_surface_count():
+				var m := n.mesh.surface_get_material(i)
+				if not m.resource_name in by:
+					var st := SurfaceTool.new()
+					st.begin(Mesh.PRIMITIVE_TRIANGLES)
+					st.set_material(m)
+					by[m.resource_name] = st
+				by[m.resource_name].append_from(n.mesh, i, n.transform)
+			n.free()
+		var out := ArrayMesh.new()
+		for name_: String in by:
+			by[name_].commit(out)
+		var one := MeshInstance3D.new()
+		one.mesh = out
+		add_child(one)
+
+
+## Everything of many materials throws its shadow as one piece, which is one draw instead of one for each material.
+func _one_shadow() -> void:
+	var plain := StandardMaterial3D.new()
+	plain.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var done := {}
+	for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or n.mesh == null or n.mesh.get_surface_count() < 2:
+			continue
+		if not n.mesh in done:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for i in n.mesh.get_surface_count():
+				st.append_from(n.mesh, i, Transform3D.IDENTITY)
+			st.set_material(plain)
+			done[n.mesh] = st.commit()
+		var shade := MeshInstance3D.new()
+		shade.name = "Shade"
+		shade.mesh = done[n.mesh]
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		n.add_child(shade)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _fence() -> void:
@@ -642,7 +778,8 @@ func _fence() -> void:
 			xf.append(t)
 			mid = t.origin
 		_multi(m["near_mesh" if mesh else "near_fence"], xf, 0, 45 if mesh else 75, true, mid)
-		_multi(m["far_mesh" if mesh else "far_fence"], xf, 45 if mesh else 75, 1200, true, mid)
+		var far := m["far_mesh" if mesh else "far_fence"] as Mesh
+		_multi(_joined(far, true) if simple() else far, xf, 45 if mesh else 75, 1200, true, mid)
 
 
 func _place(file: String, name_: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:
@@ -657,6 +794,8 @@ func _place(file: String, name_: String, pos: Vector3, yaw := 0.0) -> MeshInstan
 func _set_pieces() -> void:
 	for t in data.towers:
 		_place("tower", "tower", Vector3(t[0], t[1], t[2]), 0.4)
+		if simple():  # a lamp of another type would double the number of shaders to prepare, for a glow 18 m up
+			continue
 		var l := OmniLight3D.new()
 		l.light_color = Color(1, 0.1, 0.05)
 		l.omni_range = 7
@@ -719,7 +858,9 @@ func _solid(u: float, v: float, r: float) -> void:
 
 
 func _put(file: String, name_: String, u: float, v: float, yaw := 0.0) -> MeshInstance3D:
-	return _place(file, name_, at(u, v), yaw)
+	var n := _place(file, name_, at(u, v), yaw)
+	n.set_meta("prop", true)
+	return n
 
 
 func _site() -> void:
@@ -743,12 +884,28 @@ func _site() -> void:
 		l.transform = Transform3D(Basis(), from).looking_at(at(-3.0 if p.x < 0 else p.x - 3.0, p.y * 0.3))
 		add_child(l)
 	for v in [-1.7, 1.7]:  # under the canopy
-		var o := OmniLight3D.new()
+		var o: Light3D
+		if simple():  # the same type as the lamps on the masts, so no extra shaders
+			o = SpotLight3D.new()
+			o.spot_range = 7
+			o.spot_angle = 75
+			o.rotation.x = -PI / 2
+		else:
+			o = OmniLight3D.new()
+			o.omni_range = 7
 		o.light_color = Color(1.0, 0.86, 0.66)
 		o.light_energy = 1.6
-		o.omni_range = 7
 		o.position = at(-3.6, v) + Vector3(0, 3.3, 0)
 		add_child(o)
+	if simple():  # and one for the ceiling, which those now miss
+		var up := SpotLight3D.new()
+		up.spot_range = 5
+		up.spot_angle = 72
+		up.rotation.x = PI / 2
+		up.light_color = Color(1.0, 0.86, 0.66)
+		up.light_energy = 1.3
+		up.position = at(-3.6, 0) + Vector3(0, 1.9, 0)
+		add_child(up)
 	var rail := []
 	for i in 8:
 		for v in [-1.15, 1.6, 4.7]:
@@ -944,7 +1101,16 @@ func _dust() -> void:
 	q.material = m
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
+	if simple():  # the shaders of the other kind take a browser more than two seconds to prepare
+		var c := CPUParticles3D.new()
+		c.convert_from_particles(p)
+		c.mesh = q
+		c.name = "Motes"
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.free()
+		add_child(c)
+	else:
+		add_child(p)
 
 
 ## From above you look through the roofs at the people under them.
@@ -952,7 +1118,8 @@ func see_through(on: bool) -> void:
 	for m in lids:
 		m.visible = not (on and simple())  # the simple renderer cannot fade a model
 		m.transparency = 0.93 if on else 0.0
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if not simple():  # there the roof is hidden, and its shadow with it
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 func animate(t: float, open := true, dt := 0.0) -> void:
