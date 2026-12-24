@@ -2,6 +2,7 @@
 
 Every recording here is in the public domain (Creative Commons CC0 1.0, <https://creativecommons.org/publicdomain/zero/1.0/>), as stated on its own page.
 `tools-src/steps.py` fetched the high quality preview of each, turned down its background noise, cut single steps out of it and leveled them.
+The echo under a roof and in the jail is added by the script to the steps on hard floor.
 The license was read on 2026-12-23. Dates are the upload dates on the pages.
 
 | Recording | Author | Address | Uploaded | Used for |
@@ -19,11 +20,13 @@ The license was read on 2026-12-23. Dates are the upload dates on the pages.
 | footsteps boots wood planks loose.wav | alec_mackay | <https://freesound.org/people/alec_mackay/sounds/463669/> | 2019-03-16 | B wood |
 | Footsteps_Boots_Gritty_Ground_(Gravel).wav | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/530589/> | 2020-08-14 | C gravel |
 | Footsteps_Wood_Walk_Mono.wav | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/543685/> | 2020-11-09 | A wood |
+| Soft sand steps.wav | 200221-WeanBekker | <https://freesound.org/people/200221-WeanBekker/sounds/543714/> | 2020-11-10 | B sand |
 | Walking through puddle | NachtmahrTV | <https://freesound.org/people/NachtmahrTV/sounds/553238/> | 2021-01-04 | C water |
 | Footsteps_Mountain_Boots_Gravel_Mono.wav | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/556002/> | 2021-01-29 | A gravel, scuff on grit |
 | 20180208_Boots on asphalt in a parking garage.wav | cabled_mess | <https://freesound.org/people/cabled_mess/sounds/563968/> | 2021-03-19 | A hard |
 | Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/564893/> | 2021-03-26 | A dirt |
 | Better Boots Dirt Path:Driveway.wav | goochiano | <https://freesound.org/people/goochiano/sounds/632363/> | 2022-05-06 | B dirt |
+| walking in beach sand.wav | 21100495 | <https://freesound.org/people/21100495/sounds/655366/> | 2022-10-27 | A sand, C sand |
 | Steps on metal stair Up and Down 1 | RFCaldas | <https://freesound.org/people/RFCaldas/sounds/749712/> | 2024-08-02 | C metal |
 | Footsteps Rock - Wet boots, walk & run | Vrymaa | <https://freesound.org/people/Vrymaa/sounds/770085/> | 2024-11-23 | A wet |
 | Boots on metal stairs | YannSauvin | <https://freesound.org/people/YannSauvin/sounds/777604/> | 2024-12-21 | A metal |
