@@ -49,7 +49,7 @@ func body(g: Border.Group, i: int) -> String:
 
 func _give(key: String) -> void:
 	var p: Person = people[key]
-	p.mouth.stop()
+	game.voices.cut(p)
 	p.visible = false
 	p.tag = null
 	if not p.who in spare:

@@ -101,7 +101,7 @@ def main():
                     import onnxruntime as rt
                     from kokoro_onnx import Kokoro
                     o = rt.SessionOptions()
-                    o.intra_op_num_threads = 3
+                    o.intra_op_num_threads = 2  # it is a long job, and the PC is used for other things
                     kokoro = Kokoro.from_session(rt.InferenceSession(f"{model}/kokoro-v1.0.onnx", o, providers=["CPUExecutionProvider"]), f"{model}/voices-v1.0.bin")
                 x = speak(kokoro, voice, text, reading)
                 np.save(f + ".npy", x.astype("f4"))

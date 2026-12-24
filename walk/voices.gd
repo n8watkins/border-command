@@ -210,5 +210,12 @@ func tick(dt: float) -> void:
 			_next(t)
 
 
+## They stop in the middle of it, and what they still had to say is gone.
+func cut(p: Person) -> void:
+	talking = talking.filter(func(t: Dictionary) -> bool: return t.person != p)
+	p.speech = ""
+	p.mouth.stop()
+
+
 func speaking(p: Person) -> bool:
 	return talking.any(func(t: Dictionary) -> bool: return t.person == p and t.i >= 0)

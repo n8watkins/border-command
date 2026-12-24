@@ -70,7 +70,7 @@ func at() -> Dictionary:
 		return {"p": p, "do": "Let go of " + Chat.pronoun(p.look), "kind": "held"}
 	if p.position.distance_to(game.cam.position) > FAR + 1.0 and _state(p) != "runner" or game.sim.force.cuffing:
 		return out  # close enough for the taser, too far to talk
-	if p.mouth.playing or (p.tag.floored > 0 if p.tag is Border.Agent else p.tag.stun > 0):
+	if p.mouth.playing or game.voices.speaking(p) or (p.tag.floored > 0 if p.tag is Border.Agent else p.tag.stun > 0):
 		return out
 	if p.tag is Border.Agent:
 		out.do = "Talk to " + p.tag.name

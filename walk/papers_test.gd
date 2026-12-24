@@ -102,8 +102,8 @@ func _clues() -> void:
 	var same := true
 	var plain := func(f: Papers.File) -> String:
 		var s := str([f.truth, f.card, f.second, f.say, f.clues.map(func(c: Papers.Clue) -> Array: return [c.id, c.fields, c.why, c.excuse])])
-		for n: String in Papers.WOMEN + Papers.MEN:  # and a relative never has the same one
-			s = s.replace(n, "SOMEONE")
+		for first: String in Papers.WOMEN + Papers.MEN:  # and a relative never has the same one
+			s = s.replace(first, "SOMEONE")
 		return s
 	for i in 400:
 		var g := anyone(i)

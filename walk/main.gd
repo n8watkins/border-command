@@ -900,7 +900,7 @@ func choose(n: int) -> void:
 		talk_with = null
 		hud.choices("", [])
 		if p:
-			p.mouth.stop()
+			voices.cut(p)
 		var area := here
 		after(shout("say_" + c) + 0.3, func() -> void:
 			if p and p.tag == g:
@@ -914,7 +914,7 @@ func choose(n: int) -> void:
 func _verdict(g: Border.Group, v: String) -> void:
 	var p := folk.body_of(g)
 	if p:
-		p.mouth.stop()
+		voices.cut(p)
 	you.do("right", {"in": "beckon", "process": "point", "back": "halt"}[v], 2.2)
 	chat.stop()
 	talk_with = null
@@ -1876,7 +1876,7 @@ func _selftest() -> void:
 	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
 	look = Vector2(yaw, pitch)
 	look_v = Vector2.ZERO
-	folk.body_of(g).mouth.stop()  # you cannot cut in while they say something
+	voices.cut(folk.body_of(g))  # you cannot cut in while they say something
 	run.call(1)
 	check.call(can_use().begins_with("Talk to "), "you can talk to someone in line (%s)" % can_use())
 	use()

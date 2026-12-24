@@ -619,6 +619,15 @@ func selftest(check: Callable, run: Callable) -> void:
 	check.call(b.force.why_not(b, game.here, g, 0, "taser").begins_with("Loading"), "the taser has to load again")
 	run.call(400)
 	check.call(g.stun <= 0, "and they get up again")
+	# whoever is cut off says nothing more
+	g = meet.in_line(single, run)
+	p = game.folk.person(g, 0)
+	game.voices.say(p, Voices.of(g, 0), "Thank you. I told you already.")
+	run.call(1)
+	var spoke: bool = game.voices.speaking(p)
+	game.voices.cut(p)
+	run.call(90)
+	check.call(spoke and not p.mouth.playing and not game.voices.speaking(p) and p.speech == "", "someone you cut off does not go on talking")
 	# talking still takes the numbers
 	g = meet.in_line(single, run)
 	meet.stand_by(game.folk.person(g, 0), 1.6)
