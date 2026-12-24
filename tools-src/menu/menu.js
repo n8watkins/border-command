@@ -104,7 +104,7 @@
   const view = (name) => {
     menu.dataset.view = name;
     menu.scrollTop = 0;
-    const first = { menu: '[data-do="start"]', wait: ".lead", how: "h2", settings: "h2" }[name];
+    const first = { menu: '[data-do="start"]', wait: ".lead", how: "h2", settings: "h2", credits: "h2" }[name];
     if (first) $(`#v-${name} ${first}`).focus({ preventScroll: true });
   };
   const enter = () => {
@@ -123,6 +123,7 @@
     },
     how: () => view("how"),
     settings: () => view("settings"),
+    credits: () => view("credits"),
     sound: () => keep("music", !was),
     anyway() {
       view("menu");
@@ -138,10 +139,10 @@
   });
   for (const [name, s] of sliders) s.addEventListener("input", () => keep(name, Number(s.value)));
   const steer = (e) => {
-    if (e.key === "Escape" && ["how", "settings", "wait"].includes(menu.dataset.view)) act.menu();
+    if (e.key === "Escape" && ["how", "settings", "credits", "wait"].includes(menu.dataset.view)) act.menu();
     if (menu.dataset.view !== "menu" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     const items = [...document.querySelectorAll("#v-menu .item")], at = items.indexOf(document.activeElement);
-    items[at < 0 ? 0 : (at + (e.key === "ArrowDown" ? 1 : 2)) % 3].focus();
+    items[at < 0 ? 0 : (at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
     e.preventDefault();
   };
   addEventListener("keydown", steer);
@@ -159,6 +160,11 @@
   $(".columns").innerHTML = HOWTO.columns.map((c) => `<div><h3>${c.title}</h3><p class="about">${c.about}</p><dl>${c.keys.map(([k, t]) => `<dt>${keys(k)}</dt><dd>${t}</dd>`).join("")}</dl></div>`).join("");
   $(".always").innerHTML = HOWTO.always.map(([k, t]) => `<span>${keys(k)}${t}</span>`).join("");
   $(".tips").innerHTML = HOWTO.tips.map((t) => `<li>${t}</li>`).join("");
+
+  // ---- who made what, from walk/data/credits.json
+  $(".thanks").textContent = CREDITS.about;
+  $(".made").innerHTML = CREDITS.rows.map((q) => `<dt>${q.what}</dt><dd><a href="${q.link}" target="_blank" rel="noopener">${q.by}</a></dd><dd>${q.license}</dd>`).join("");
+  $(".by").textContent = "Recordings: " + CREDITS.recordings.join(", ") + ".";
 
   // ---- the film
   const roll = () => {

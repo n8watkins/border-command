@@ -1,0 +1,16 @@
+{
+  "name": "border-command",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "setup": "sh tools-src/setup.sh",
+    "test": "sh tools-src/border_test.sh",
+    "build": "sh tools-src/web.sh",
+    "keys": "node tools-src/keys.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2",
+    "wrangler": "4.171.0"
+  }
+}

@@ -29,6 +29,7 @@ $GODOT_HEAD_INCLUDE
     <button class="item first" data-do="start">Start your first day</button>
     <button class="item" data-do="how">How to play</button>
     <button class="item" data-do="settings">Settings</button>
+    <button class="item" data-do="credits">Credits</button>
   </section>
 
   <section class="view" id="v-wait" aria-label="Loading">
@@ -57,6 +58,14 @@ $GODOT_HEAD_INCLUDE
     <button class="back-button" data-do="menu">Back</button>
   </section>
 
+  <section class="view sheet" id="v-credits" aria-labelledby="t-credits">
+    <h2 id="t-credits" tabindex="-1">Credits</h2>
+    <p class="small thanks"></p>
+    <dl class="made"></dl>
+    <p class="small by"></p>
+    <div><button class="back-button" data-do="menu">Back</button> <a class="back-button" href="menu/licenses.txt" target="_blank" rel="noopener">Licenses in full</a></div>
+  </section>
+
   <section class="view" id="v-phone" aria-label="Needs a computer">
     <p class="lead">This game needs a keyboard and a mouse, so open it on a computer.</p>
     <p class="small">Nothing has been downloaded. The game is <span class="size"></span> MB.</p>
@@ -79,6 +88,7 @@ $GODOT_HEAD_INCLUDE
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const HOWTO = /*HOWTO*/null;
+const CREDITS = /*CREDITS*/null;
 const PARTS = null;
 /*JS*/
 </script>

@@ -15,6 +15,8 @@ nice $godot --headless --path build/webproj --export-release Web ../web/index.ht
 # the start screen shows and plays these by itself, while the game downloads
 mkdir -p build/web/menu
 cp tools-src/menu/film.mp4 tools-src/menu/still.jpg walk/audio/bed.ogg build/web/menu/
+nice $godot --headless --path build/webproj -s res://licenses.gd -- "$PWD/build/web/menu/licenses.txt" 2>&1 | grep -E "ERROR|rror:"
+[ -s build/web/menu/licenses.txt ] || { echo "The licenses are missing"; exit 1; }
 echo "build/web/voices $(($(cat build/web/voices/*.bin | wc -c) / 1000000)) MB, in the background"
 # what a visitor downloads, once the server compresses it
 for f in build/web/index.pck build/web/index.wasm; do
