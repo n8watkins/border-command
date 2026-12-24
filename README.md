@@ -15,8 +15,12 @@ It needs WebGL 2 and a desktop graphics card, and has only been tried in Chrome 
 
 Godot has one renderer for browsers, and it is simpler than the one on the PC.
 So the browser version has no lit dust in the air, coarser shadows, smaller pictures and shorter plant distances (`World.simple()` marks each difference).
-It opens Texas first and loads the other areas when you go there.
-In a browser every call to the graphics card is expensive, so `web_calls.html` drops the ones that change nothing.
+All three areas are loaded before the first day, because opening one later would stop the game for up to a second.
+In a browser every call to the graphics card is expensive, and on a fast card those calls are what limits the frame rate, not the pixels.
+So `web_calls.html` drops the ones that change nothing and keeps one vertex array for each model and list of places, which turns six calls per draw into one.
+For the same reason `World.simple()` joins what stands still: plain materials share one draw (`flat.gdshader`), far plants keep a share of their twigs (`THIN` in `world.gd`), and every group of plants is placed from the same point.
+`quality.gd` holds the picture settings in one table; on "auto" `pace.gd` draws the 3D picture smaller while frames come late, and undoes it where that brings nothing.
+`node tools-src/speed.mjs --web=<folder> --scenes=tx_fence --calls` shows what the calls cost, `--args=heavy` lists the heaviest models in view, and the scene `tools` uses everything on the belt once.
 A kind of surface that is first drawn during play stops the game while its shader is prepared: show it once in `_warm()` or `_rehearse()` behind the loading screen, and keep one material of its kind.
 
 The start screen is part of the web page (`tools-src/menu/`), so it is there before the game is.

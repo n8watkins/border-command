@@ -330,6 +330,10 @@ func _rehearse() -> void:
 	scenes.warm = false
 	skies.rehearse = false
 	meet.forget()
+	for k: String in Border.AREAS:  # what is put up in an area when you first come there
+		_show_area(k)
+		scenes.tick(0.0)
+		await _frames(2)
 	ready_ = false
 	rehearsing = false
 	folk.clear()
