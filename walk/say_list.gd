@@ -86,6 +86,8 @@ func collect(seed_: int, many: int) -> void:
 			child(false, Truth.NOTHING[q])
 		else:
 			adults(Truth.NOTHING[q])
+	for n: String in Sea.GIRLS + Sea.BOYS:  # the rarest of all, so not left to luck
+		adults("The name on it is %s." % n)
 	for t: String in ["I don't want to say it.", "I said it already.", "Hi.", "Okay."]:
 		child(true, t)
 		child(false, t)

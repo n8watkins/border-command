@@ -10,7 +10,8 @@ var bad := 0
 
 func _init() -> void:
 	var v := Voices.new()
-	collect(11, 700)
+	var with := OS.get_cmdline_user_args()  # other people: a seed, and how many of each kind
+	collect(int(with[0]) if with else 11, int(with[1]) if with.size() > 1 else 700)
 	var n := 0
 	for voice: String in out:
 		for s: String in out[voice]:
@@ -33,17 +34,18 @@ func _init() -> void:
 	for k: String in Truth.ALL:
 		var q: Dictionary = Truth.ALL[k]
 		for pair: Array in [q.again, q.then.slice(1) if q.has("then") else []]:
-			var how := {}
-			for t: String in pair:
-				for voice: String in out:
+			for voice: String in out:
+				var how := {}
+				for t: String in pair:
 					for s in Voices.split(t):
 						if out[voice].has(s):
 							how[out[voice][s]] = true
-			same = same and how.size() <= 1
+				same = same and how.size() <= 1
 	check(same, "an honest answer and one that is not are read the same way")
+	same = true
 	var b := Border.new(3)
 	var voices := {}
-	for i in 600:
+	for i in 9000:
 		var g := Border.Group.new()
 		g.id = i + 1
 		g.kind = "family"
@@ -63,7 +65,7 @@ func _init() -> void:
 	for w: String in voices:
 		low = minf(low, float(voices[w][1]) / voices[w][0])
 		high = maxf(high, float(voices[w][1]) / voices[w][0])
-	check(high - low < 0.1, "and no voice lies more often than another: %.0f to %.0f percent" % [low * 100, high * 100])
+	check(high - low < 0.06, "and no voice lies more often than another: %.0f to %.0f percent" % [low * 100, high * 100])
 	print("BORDER ", "OK" if bad == 0 else "FAILED %d" % bad)
 	quit(1 if bad else 0)
 
