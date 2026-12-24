@@ -126,22 +126,24 @@ Write down where each of them stopped, got lost or got bored; that list is the n
 
 ### voices
 
-The owner's verdict on 2026-12-23: the voices of the people you talk to are bad, and the ones before them were better.
-Both were made with Kokoro.
-Never use Piper; the owner has ruled it out.
-What changed in between, by reading the code and not by ear:
+The owner listened to five versions of nine people on 2026-12-24.
+**Qwen3-TTS (Apache 2.0) is the voice maker of this game**, and Chatterbox (MIT) is the second choice.
+Kokoro is only used until everything is recorded again, and Piper never.
 
-| | Before | Now |
-|---|---|---|
-| Sound kept | 24 kHz, not compressed on the PC | 16 kHz at 20 kbit/s |
-| Read as | a whole line | single sentences with a gap of 0.1 s |
-| Speed | one per voice | faster when nervous or upset |
-| Pitch | as recorded | shifted a little per person, and a lot for children |
-| Accent | English voices | two Spanish voices that also read English |
+| Who | Voices the owner kept |
+|---|---|
+| A mother, an older man, the reporter | 1 |
+| A young man, Ortiz | 2 |
+| A worker, Eddie, a child, a protester | 1 and 2 |
 
-Put the same few lines on one page to listen to: the old recordings, Kokoro without those five changes, Chatterbox, and Qwen3-TTS.
-Check each license at its source first.
-The owner picks by ear, for each kind of person; only then is anything recorded again.
+The kept clips are in `tools-src/cast/`, with the line they say and the description they were made from in `cast.json`.
+They are made-up voices and copy nobody real.
+
+1. Each voice is made once from its description, and every other line copies that clip, so that a person always sounds like the same person.
+   The owner listens to a few copied lines before anything is recorded in bulk.
+2. Record whole lines and never glue single sentences together, keep 24 kHz, and do not change pitch or speed.
+3. Record the first shift first; the old game's sentences are not recorded again unless the new game says them.
+4. The honest and the untrue version of a story are read the same way.
 
 ### Merging
 
