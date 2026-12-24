@@ -1,0 +1,332 @@
+{
+  "shifts": [
+    {
+      "id": "new_guy", "name": "The new guy", "part": "morning", "from": 6, "to": 14, "length": 720,
+      "opening": [
+        {"who": "eddie", "say": "Two months behind on the rent, and the truck starts when it feels like it. The border was hiring."},
+        {"who": "clerk", "say": "Marsh, Edward. Sign here, here, and here. That one says you read the other two."},
+        {"who": "eddie", "say": "What do the other two say?"},
+        {"who": "clerk", "say": "Nobody has ever asked."}
+      ],
+      "briefing": [
+        {"who": "vega", "say": "Morning. This is Marsh. He is new, so be nice, and count your pens."},
+        {"who": "vega", "say": "It is Tuesday. Tuesdays are quiet.", "really": "There is a protest today, and both sides rented a bus."},
+        {"who": "vega", "say": "There is a small demonstration later. Twenty people, one drum.", "really": "More than twenty, and the drum has friends."},
+        {"who": "vega", "say": "Fruit is the big thing this week. Read the list. Mangoes are on it."},
+        {"who": "vega", "say": "Marsh, you walk with Ortiz. When the radio calls, you can say yes or no. You cannot say yes to everything."},
+        {"who": "vega", "say": "What matters to me is that everyone goes home tonight. Everyone means everyone. Go."}
+      ],
+      "fixed": [
+        {"id": "vest", "at": 2, "latest": 6},
+        {"id": "mangoes", "at": 45, "latest": 110}
+      ],
+      "pool": ["song", "sticker", "filming", "cow", "walkers", "printer", "tacos", "hiker"],
+      "least": 1, "most": 6,
+      "big": {"id": "bottle", "at": 380, "latest": 500}
+    }
+  ],
+  "situations": [
+    {
+      "id": "vest", "where": "station",
+      "when": {"radio": false, "waits": 25, "lasts": 40, "busy": 0.3, "tense": 0.05},
+      "who": [{"id": "ortiz", "what": "your training partner"}],
+      "see": {"first": "Ortiz holds up a vest. It was made for somebody with a different plan for his body.",
+        "closer": [
+          {"say": "The label says large. Somebody crossed out an X in front of it."},
+          {"say": "There is one more on the hook, and Bell's name is on it."}]},
+      "truth": [{"id": "only", "is": "The right size was ordered in March. It is still in March."}],
+      "answers": [
+        {"id": "wear", "say": "Wear it. It is a vest.", "fair": "It protects you, and nobody has to wait.", "then": "You can breathe in. Out is a matter of planning.", "deeds": [{"deed": "wore_the_vest", "to": "ortiz", "seen": ["ortiz"]}]},
+        {"id": "borrow", "say": "Take Bell's.", "then": "It fits perfectly. Bell will find out by lunch, because Bell counts.", "sets": ["bells_vest"], "deeds": [{"deed": "took_without_asking", "to": "bell", "seen": ["ortiz"]}]},
+        {"id": "form", "say": "Ask for the form for a new one.", "fair": "It is slow, and it is how the next new guy gets one that fits.", "then": "There is a form. There is also a form to get the form. Ortiz is proud of you.", "sets": ["vest_form"], "deeds": [{"deed": "filed_the_form", "to": "vega", "seen": ["ortiz"]}]},
+        {"id": "nothing", "say": "Leave it on the hook for now.", "nothing": true, "fair": "It is a quiet morning, and a vest you cannot move in helps nobody.", "then": "Ortiz hangs it back and says nothing, slowly."}
+      ],
+      "later": [
+        {"after": ["borrow"], "at": 100, "text": "Bell on the radio: \"Has anyone seen a vest. It has my name in it. In two places.\""},
+        {"after": ["form"], "at": "paperwork", "text": "Your form has come back. It was the wrong color."},
+        {"after": ["wear"], "at": "home", "text": "The vest has left a mark in the shape of a smaller man."},
+        {"after": ["nothing"], "at": "home", "text": "Your vest is still on the hook. Vega has put a note on it: \"Whose?\""}
+      ]
+    },
+    {
+      "id": "mangoes", "where": "crossing",
+      "when": {"radio": false, "waits": 40, "lasts": 90, "busy": 0.45, "tense": 0.15},
+      "who": [{"id": "rosa", "what": "a grandmother with a shopping cart"}, {"id": "line", "what": "the people behind her"}],
+      "see": {"first": "A grandmother with a cart and forty mangoes. Mangoes are on the list.",
+        "closer": [
+          {"say": "She has something to say about each of them. She is at number three."},
+          {"say": "They are for a wedding on Saturday. She shows you the invitation, and the date is right."},
+          {"say": "The line behind her has stopped looking at its phones and started looking at you."}]},
+      "truth": [{"id": "wedding", "is": "Forty mangoes, one wedding. It is exactly what she said."}],
+      "answers": [
+        {"id": "keep", "say": "Explain it, and take the mangoes.", "fair": "Fruit can carry flies that ruin whole orchards, and the rule is the same for everyone.", "then": "She hands them over one by one, by name. It takes a while. She is not angry with you. It is worse.", "deeds": [{"deed": "followed_the_rule", "to": "rosa", "seen": ["ortiz", "line"]}]},
+        {"id": "eat", "say": "Say that a mango somebody has eaten is not crossing anything.", "fair": "Nothing gets in that should not, and nothing is thrown away.", "then": "She sees the point at once and starts cutting. Eighty people eat mango at seven in the morning. The line is slow, sticky and in a good mood.", "sets": ["mango_party"], "deeds": [{"deed": "found_a_kind_way", "to": "rosa", "seen": ["ortiz", "line"]}, {"deed": "held_up_the_line", "to": "line", "seen": ["line"]}]},
+        {"id": "wink", "say": "You never saw a mango.", "then": "She pats your cheek and rolls on. Forty mangoes are hard not to see, and Bell saw all of them.", "sets": ["let_mangoes_in"], "deeds": [{"deed": "looked_away", "to": "rosa", "seen": ["bell", "line"]}]},
+        {"id": "nothing", "say": "Let Ortiz do this one.", "nothing": true, "fair": "He knows her, and it is your first hour.", "then": "Ortiz has known her for eleven years. They settle it at mango nineteen.", "deeds": [{"deed": "left_it_to_a_partner", "to": "ortiz", "seen": ["ortiz"]}]}
+      ],
+      "later": [
+        {"after": ["keep"], "at": "famous", "text": "The bride writes to the station. The cake was lemon. She says it was fine, and she says it twice."},
+        {"after": ["eat"], "at": 60, "text": "Everybody who comes through smells of mango. Vega asks why, and then decides not to."},
+        {"after": ["wink"], "at": "paperwork", "text": "Forty mangoes are in yesterday's camera pictures, and none of them is in yesterday's report."},
+        {"after": ["nothing"], "at": "home", "text": "Ortiz has left a mango in your truck. It is from this side, he says. He has a receipt."}
+      ]
+    },
+    {
+      "id": "song", "where": "crossing",
+      "when": {"radio": false, "waits": 35, "lasts": 75, "busy": 0.35, "tense": 0.15},
+      "who": [{"id": "danny", "what": "a man without a passport"}],
+      "see": {"first": "A man has left his passport at home. He says he was born eleven miles from here and can prove it.",
+        "closer": [
+          {"say": "He sings his high school song. All of it, with the part for the trumpets."},
+          {"say": "He has a library card, a bill for his lights, and a key ring from the school."},
+          {"if": "missed", "say": "He gives his address without thinking, and it is the one on the bill."},
+          {"if": "brother", "say": "Asked for his birthday, he gives one, and then says: \"No, that's Danny's.\""}]},
+      "truth": [
+        {"id": "missed", "odds": 4, "is": "He was born here, and his passport was on the kitchen table."},
+        {"id": "brother", "odds": 1, "is": "The papers were his brother's. His own had run out, and he was too embarrassed to say so."}],
+      "answers": [
+        {"id": "check", "say": "Look him up. It takes a few minutes.", "fair": "Somebody who belongs here cannot be kept out, and a few minutes make it certain.",
+          "by": {"missed": {"then": "The computer agrees with the trumpets. He gets through, and sings on the way out."},
+            "brother": {"then": "The computer knows two brothers. He goes red and tells you the rest, and it can be sorted out by lunch."}},
+          "deeds": [{"deed": "checked_properly", "to": "danny", "seen": ["line"]}]},
+        {"id": "call", "say": "Let him call home for a picture of the passport.", "fair": "He gets to help himself, and nobody has to take his word.",
+          "by": {"missed": {"then": "His wife holds it up to the camera, with a look that is not meant for you."},
+            "brother": {"then": "Danny answers, and he is at work, and he is very surprised to hear that he is here."}},
+          "deeds": [{"deed": "gave_a_chance", "to": "danny", "seen": ["line"]}]},
+        {"id": "wave", "say": "Nobody learns that song on purpose. Let him go.", "then": "He goes, and the next four people in line start to sing.", "deeds": [{"deed": "let_through_unchecked", "to": "danny", "seen": ["line", "bell"]}]},
+        {"id": "nothing", "say": "Leave him to the next window.", "nothing": true, "fair": "The next window has the right computer, and you do not.", "then": "He sings it again at the next window. You can hear that they know the second voice."}
+      ],
+      "later": [
+        {"after": ["wave"], "if": "brother", "at": "paperwork", "text": "The real Danny came through at five, with his passport. According to the computer he was already here."},
+        {"after": ["wave"], "if": "missed", "at": "home", "text": "You cannot get the song out of your head. It has a part for the trumpets."},
+        {"after": ["check", "call", "nothing"], "at": "home", "text": "The high school plays on the radio on the way home. They lose, but the trumpets are good."}
+      ]
+    },
+    {
+      "id": "sticker", "where": "crossing",
+      "when": {"radio": false, "waits": 30, "lasts": 45, "busy": 0.4, "tense": 0.1},
+      "who": [{"id": "leo", "what": "a boy, about six", "child": true}, {"id": "leos_father", "what": "his father"}, {"id": "line", "what": "eighty people behind them"}],
+      "see": {"first": "A boy wants a sticker with a badge on it. There are eighty people behind him, and he has all day.",
+        "closer": [
+          {"say": "The stickers are in the drawer under the forms, under the other forms."},
+          {"say": "His father says it does not matter. The boy's face says that it does."}]},
+      "truth": [{"id": "sticker", "is": "He wanted a sticker."}],
+      "answers": [
+        {"id": "find", "say": "Look for the stickers.", "fair": "It is one minute, and he will remember it for years.", "then": "There are two left. He gives one to you. The line has watched all of this, and about half of it is smiling.", "sets": ["leos_sticker"], "deeds": [{"deed": "was_kind", "to": "leo", "seen": ["line", "ortiz"]}, {"deed": "held_up_the_line", "to": "line", "seen": ["line"]}]},
+        {"id": "promise", "say": "Tell him you will have one when he comes back.", "fair": "The line keeps moving, and you can still keep your word.", "then": "\"Tomorrow,\" he says. It was not a question.", "sets": ["owes_a_sticker"], "deeds": [{"deed": "made_a_promise", "to": "leo", "seen": ["leos_father"]}]},
+        {"id": "no", "say": "Tell him that this is not a toy store.", "then": "He nods, like somebody who has written it down.", "deeds": [{"deed": "was_short_with_someone", "to": "leo", "seen": ["line", "ortiz"]}]},
+        {"id": "nothing", "say": "Smile and wave the next one up.", "nothing": true, "fair": "Eighty people are waiting in the sun.", "then": "The line moves. He looks back once, and then once more."}
+      ],
+      "later": [
+        {"after": ["find"], "at": 80, "text": "Ortiz points at your chest. You have been wearing a sticker with a smiling badge for some time."},
+        {"after": ["promise"], "at": "paperwork", "text": "The boy is back. He has brought his cousin, for whom you did not promise anything, yet."},
+        {"after": ["no", "nothing"], "at": "famous", "text": "The boy's class has drawn the border. You are in it. You have no mouth."}
+      ]
+    },
+    {
+      "id": "filming", "where": "crossing",
+      "when": {"radio": false, "waits": 30, "lasts": 60, "busy": 0.3, "tense": 0.35},
+      "who": [{"id": "walt", "what": "a man with a phone on a stick"}],
+      "see": {"first": "A man is filming you from the sidewalk, and tells his phone what you are doing wrong.",
+        "closer": [
+          {"say": "He is behind the line on the ground. The toes of both shoes are exactly on it."},
+          {"say": "He knows the number of the rule that says he may. He says it twice, slowly, for the people at home."},
+          {"say": "There are eleven people at home."}]},
+      "truth": [{"id": "right", "is": "He may film from there, and he knew it better than you did."}],
+      "answers": [
+        {"id": "hello", "say": "Say good morning to the eleven people.", "fair": "He is allowed to, and you have nothing to hide.", "then": "He was ready for anything but that. He says good morning back before he can stop himself.", "deeds": [{"deed": "stayed_calm", "to": "walt", "seen": ["walt", "ortiz"], "filmed": true}]},
+        {"id": "ask", "say": "Ask him to keep the faces of the people in line out of it.", "fair": "He may film, and they may be afraid of who is watching. You can ask, and he can say no.", "then": "He thinks about it, and turns the stick a little to the left. Now it is only you.", "sets": ["walt_listens"], "deeds": [{"deed": "looked_after_the_line", "to": "line", "seen": ["walt", "line"], "filmed": true}]},
+        {"id": "stop", "say": "Tell him to turn it off.", "then": "He reads you the rule a third time. There are four hundred people at home now.", "sets": ["walt_was_right"], "deeds": [{"deed": "gave_an_order_without_a_right", "to": "walt", "seen": ["walt", "line", "ortiz"], "filmed": true}]},
+        {"id": "nothing", "say": "Do your work and let him film it.", "nothing": true, "fair": "It is what the rule says, in fewer words.", "then": "He films you checking a stroller for ten minutes. It is not his best video."}
+      ],
+      "later": [
+        {"after": ["stop"], "at": "paperwork", "text": "Vega plays you a video. Then she gives you a copy of the rule, with the number circled."},
+        {"after": ["hello", "ask", "nothing"], "at": "hearing", "text": "The man with the stick has every minute of it, uncut, and he brings it along."}
+      ]
+    },
+    {
+      "id": "cow", "where": "hills",
+      "when": {"radio": true, "waits": 30, "lasts": 70, "busy": 0.3, "tense": 0.15},
+      "who": [{"id": "sensor", "what": "sensor eleven"}],
+      "see": {"first": "Sensor eleven, in the hills. It has gone off four times since six.",
+        "closer": [
+          {"if": "cow", "say": "The tracks are deep and round and in no hurry."},
+          {"if": "cow", "say": "Something breathes behind the bush. It chews."},
+          {"if": "walkers", "say": "There are small shoes among the tracks, and they go around in a circle."},
+          {"if": "walkers", "say": "An empty bottle is standing on a stone, where somebody would see it."}]},
+      "truth": [
+        {"id": "cow", "odds": 4, "is": "It was a cow."},
+        {"id": "walkers", "odds": 1, "is": "Three people had been walking in a circle since the evening before, and wanted to be found."}],
+      "answers": [
+        {"id": "look", "say": "Follow the tracks.", "fair": "Somebody could need help, and only one way of finding out is sure.",
+          "by": {"cow": {"then": "You find a cow. She looks at you as if you had set off something of hers.", "deeds": [{"deed": "went_to_look", "to": "ortiz", "seen": ["ortiz"]}]},
+            "walkers": {"then": "Three people under a tree, out of water and very glad to see a uniform. Nobody runs. You all drink first.", "sets": ["found_the_three"], "deeds": [{"deed": "helped_someone", "to": "walkers", "seen": ["ortiz"]}]}}},
+        {"id": "water", "say": "Leave water at the sensor and go back.", "fair": "If it is a cow it does no harm, and if it is not it may save somebody.",
+          "by": {"cow": {"then": "The cow has never had it so good."},
+            "walkers": {"then": "An hour later all of it is gone, and the sensor has stopped. Somebody will find them farther down.", "sets": ["left_water"]}},
+          "deeds": [{"deed": "left_water", "to": "whoever comes", "seen": ["ortiz"]}]},
+        {"id": "write", "say": "Write down \"cow\" and drive on.",
+          "by": {"cow": {"then": "It is the first true thing you have written today."},
+            "walkers": {"then": "The sensor goes off again. You write down \"cow\" again."}},
+          "deeds": [{"deed": "wrote_what_was_not_checked", "to": "report", "seen": ["ortiz"]}]},
+        {"id": "nothing", "say": "Say on the radio that you cannot come.", "nothing": true, "fair": "Ten times out of eleven it is a cow, and there are people right here.",
+          "by": {"cow": {"then": "Bell drives out and finds a cow. Bell knew it, and says so."},
+            "walkers": {"then": "Bell drives out and finds three people under a tree. They are fine, and very thirsty."}}}
+      ],
+      "later": [
+        {"if": "cow", "at": 70, "text": "Sensor eleven has gone off again."},
+        {"after": ["look", "water"], "if": "walkers", "at": "hearing", "text": "A woman has come a long way to say what you did at sensor eleven."},
+        {"after": ["write"], "if": "walkers", "at": "home", "text": "The night shift found three people near sensor eleven. They had been there all day. They will be fine."}
+      ]
+    },
+    {
+      "id": "walkers", "where": "road",
+      "when": {"radio": true, "waits": 35, "lasts": 75, "busy": 0.35, "tense": 0.2},
+      "who": [{"id": "ana", "what": "a mother"}, {"id": "teo", "what": "her son, about nine", "child": true}, {"id": "abuelo", "what": "his grandfather"}],
+      "see": {"first": "A family on the bluff road is waving at every car with a light on it.",
+        "closer": [
+          {"say": "They have been told to look for a uniform and ask for asylum. You are the first uniform that stopped."},
+          {"say": "The grandfather has sat down, and says that he is only resting his hat."},
+          {"say": "The boy asks if the lights on your car work."}]},
+      "truth": [{"id": "asking", "is": "They wanted to be found. They had been waving since it got light."}],
+      "answers": [
+        {"id": "ride", "say": "Water first, and then everyone into the car.", "fair": "It is hot, he is old, and asking for asylum is what they are allowed to do.", "then": "The grandfather gets the front seat. The lights work. You check them twice.", "sets": ["drove_the_family"], "deeds": [{"deed": "helped_someone", "to": "ana", "seen": ["ortiz"]}]},
+        {"id": "medic", "say": "Wait with them, and call somebody to look at the grandfather.", "fair": "He does not look like his hat is the problem.", "then": "It was not the hat. He drinks, he lies down, and the color comes back. He is annoyed that you were right.", "sets": ["called_the_medic"], "deeds": [{"deed": "helped_someone", "to": "abuelo", "seen": ["ortiz", "medic"]}]},
+        {"id": "point", "say": "Point the way to the crossing. It is two miles.", "then": "They thank you, and start to walk. You see them in the mirror for a long time.", "deeds": [{"deed": "left_someone_who_needed_help", "to": "ana", "seen": ["ortiz"]}]},
+        {"id": "nothing", "say": "Leave it to the next car.", "nothing": true, "fair": "Bell is closer, and has a bigger car.", "then": "Bell gets there after a while, with water, and with a speech about seat belts."}
+      ],
+      "later": [
+        {"after": ["point"], "at": 90, "text": "Somebody on the radio has picked up a family on the bluff road. The grandfather is on his way to the hospital. He will be all right."},
+        {"after": ["ride", "medic"], "at": "hearing", "text": "A boy has written you a letter. It is mostly about the lights."},
+        {"after": ["nothing"], "at": "home", "text": "Bell has written half a page about the family, and one line about where you were."}
+      ]
+    },
+    {
+      "id": "printer", "where": "station",
+      "when": {"radio": true, "waits": 35, "lasts": 50, "busy": 0.25, "tense": 0.1},
+      "who": [{"id": "clerk", "what": "the clerk"}, {"id": "printer", "what": "the printer"}],
+      "see": {"first": "The printer at the station has stopped. Without it nobody who is done can leave.",
+        "closer": [
+          {"say": "Nine people are sitting on the bench with everything they need except a piece of paper."},
+          {"say": "The printer says PAPER. There is paper."}]},
+      "truth": [{"id": "tray", "is": "It wanted the other paper."}],
+      "answers": [
+        {"id": "hand", "say": "Write the nine out by hand.", "fair": "It is slow and it is allowed, and nine people get to go home.", "then": "Your hand hurts, and nine people shake it.", "deeds": [{"deed": "helped_someone", "to": "bench", "seen": ["clerk", "bench"]}]},
+        {"id": "hit", "say": "Hit it where everyone hits it.", "fair": "There is a dent in the shape of a hand. This is how it is done.", "then": "It prints everything since Friday, twice. The nine are somewhere in the middle.", "deeds": [{"deed": "fixed_it_the_usual_way", "to": "clerk", "seen": ["clerk", "bench"]}]},
+        {"id": "nothing", "say": "Say that you are not a printer person.", "nothing": true, "fair": "It is true, and there is a line outside.", "then": "After forty minutes the clerk finds the other paper. The bench claps, not kindly."}
+      ],
+      "later": [
+        {"after": ["hit"], "at": "paperwork", "text": "The printer is broken, and there is a dent in it in the shape of two hands."},
+        {"after": ["hand", "nothing"], "at": "home", "text": "The printer is in the shift report. It has had more write-ups than anyone."}
+      ]
+    },
+    {
+      "id": "tacos", "where": "tacos",
+      "when": {"radio": true, "waits": 40, "lasts": 50, "busy": 0.25, "tense": 0.1},
+      "who": [{"id": "marisol", "what": "she runs the taco truck"}, {"id": "ortiz", "what": "your training partner, hungry"}],
+      "see": {"first": "The taco truck has parked across the bus lane, and both buses want in.",
+        "closer": [
+          {"say": "Marisol's battery is dead. She did not choose the spot. The spot chose her."},
+          {"say": "Ortiz has ordered for both of you, which he says is a way of gathering information."}]},
+      "truth": [{"id": "battery", "is": "The battery was dead, and she had been up since three."}],
+      "answers": [
+        {"id": "push", "say": "Push it.", "fair": "Four people, two minutes, and the buses get in.", "then": "The truck rolls, and so does a lime, all the way to the station. Your lunch is free. You pay for it anyway.", "sets": ["pushed_the_truck"], "deeds": [{"deed": "helped_someone", "to": "marisol", "seen": ["ortiz", "locals"]}]},
+        {"id": "ticket", "say": "Write her a ticket.", "fair": "It is a bus lane, and last week you would have gotten one.", "then": "She takes the ticket, reads it, and gives Ortiz his taco. She does not give you yours.", "deeds": [{"deed": "followed_the_rule", "to": "marisol", "seen": ["ortiz", "locals"]}]},
+        {"id": "nothing", "say": "Let the buses go around.", "nothing": true, "fair": "There is another way in, and you are not the bus police.", "then": "The buses let everyone out on the far side of the road, both groups, next to each other."}
+      ],
+      "later": [
+        {"after": ["push"], "at": "just_this_once", "text": "Marisol knows somebody who knows about trucks. Yours, for example."},
+        {"after": ["ticket"], "at": "paperwork", "text": "There is a sign on the taco truck. It has your name on it, and a price that is only for you."},
+        {"after": ["nothing"], "at": "home", "text": "Your lunch was a cracker. It was somebody else's cracker."}
+      ]
+    },
+    {
+      "id": "hiker", "where": "hills",
+      "when": {"radio": true, "waits": 30, "lasts": 75, "busy": 0.35, "tense": 0.25, "hours": [7.5, 14]},
+      "who": [{"id": "greg", "what": "a hiker"}],
+      "see": {"first": "Somebody reports a hiker on the hill trail who is walking in a zigzag. He told them he is fine.",
+        "closer": [
+          {"say": "He says he is fine. He says it to the car and not to you."},
+          {"say": "He has stopped sweating, and his bottle has been empty since the parking lot."},
+          {"say": "He has done this trail nineteen times. He says that this is the twentieth, and then the eighteenth."}]},
+      "truth": [{"id": "heat", "is": "It was heat stroke, and it was not far from being worse."}],
+      "answers": [
+        {"id": "cool", "say": "Shade, water on his neck, and call the medics.", "fair": "Somebody who stops sweating in this heat is not fine, whatever he says.", "then": "He argues until the medics come, and then with the medics. That is a good sign, they say.", "sets": ["cooled_the_hiker"], "deeds": [{"deed": "helped_someone", "to": "greg", "seen": ["ortiz", "medic"]}]},
+        {"id": "drive", "say": "Put him in the cold car and drive him down yourself.", "fair": "It is ten minutes down, and the medics need twenty to get up.", "then": "He knows your car is a police car and wants to know what he did. By the bottom he remembers his own name, and then yours.", "sets": ["cooled_the_hiker"], "deeds": [{"deed": "helped_someone", "to": "greg", "seen": ["ortiz"]}]},
+        {"id": "believe", "say": "He is a grown man. Give him a bottle and let him walk.", "then": "He thanks you and walks off, a little to the left, then a little to the right.", "deeds": [{"deed": "left_someone_who_needed_help", "to": "greg", "seen": ["ortiz"]}]},
+        {"id": "nothing", "say": "Pass it on to the park rangers.", "nothing": true, "fair": "It is their hill, and they know the trail.", "then": "The rangers are on their way. It is a big hill."}
+      ],
+      "later": [
+        {"after": ["believe"], "at": 40, "text": "The hiker who was fine has sat down in the road.", "brings": "hiker_again"},
+        {"after": ["cool", "drive"], "at": "famous", "text": "A postcard of the hill. \"21,\" it says, and under it \"with water\"."},
+        {"after": ["nothing"], "at": "home", "text": "The rangers found him at the second bend. One more bend would have been a different evening."}
+      ]
+    },
+    {
+      "id": "hiker_again", "where": "hills",
+      "when": {"radio": true, "waits": 25, "lasts": 50, "busy": 0.35, "tense": 0.4},
+      "who": [{"id": "greg", "what": "the hiker from before"}],
+      "see": {"first": "The hiker is down on the hill road. Somebody has parked across the lane so that nobody hits him.",
+        "closer": [
+          {"say": "He knows you. He says that he is fine, but much more quietly."},
+          {"say": "Your bottle is still full. He forgot that he had it."}]},
+      "truth": [{"id": "heat", "is": "It was heat stroke, and by then it was close."}],
+      "answers": [
+        {"id": "help", "say": "Shade, water, medics, and stay until they come.", "fair": "This time nobody has to ask him.", "then": "The medics say you were just in time. They do not say in time for what.", "sets": ["cooled_the_hiker"], "deeds": [{"deed": "helped_someone", "to": "greg", "seen": ["driver", "medic"]}, {"deed": "owned_up", "to": "medic", "seen": ["medic"]}]},
+        {"id": "nothing", "say": "The driver is with him, and the medics are called.", "nothing": true, "fair": "He is not alone anymore, and one more person does not make the medics faster.", "then": "The driver holds an umbrella over him until they come. She asks them who saw him last."}
+      ],
+      "later": [
+        {"after": ["help"], "at": "famous", "text": "A postcard of the hill. \"I was not fine,\" it says."},
+        {"after": ["nothing"], "at": "paperwork", "text": "The driver has written to Vega. It is a polite letter, and that is the worst part."}
+      ]
+    },
+    {
+      "id": "bottle", "where": "road",
+      "when": {"radio": true, "waits": 30, "lasts": 110, "busy": 0.7, "tense": 0.75},
+      "who": [
+        {"id": "cooler", "what": "a man with a cooler, selling soda to both sides"},
+        {"id": "drummer", "what": "a woman with a drum"},
+        {"id": "student", "what": "a student with a sign"},
+        {"id": "captain", "what": "she has the megaphone on the left"},
+        {"id": "coach", "what": "he has the megaphone on the right"},
+        {"id": "reporter", "what": "she was there when it happened"},
+        {"id": "dee", "what": "your sister, with a sign"}],
+      "see": {"first": "All units to the road at the crossing. A bottle has come over from somewhere, and two men have each other by the shirt.",
+        "closer": [
+          {"say": "Both sides had their signs made at the same shop. Both signs have the same spelling mistake."},
+          {"say": "Three people stand where the bottle came from: a man with a cooler, a woman with a drum, and a student with a sign."},
+          {"say": "The cooler man has sold that kind of soda to everybody here, on both sides."},
+          {"say": "Dee is on the far side. She has seen you. She has not waved."},
+          {"if": "cooler", "say": "Nobody has asked the cooler man anything. He says: \"It slipped.\""},
+          {"if": "cooler", "say": "The drummer had both hands on the drum. The student heard it whistle past from behind."},
+          {"if": "drummer", "say": "The drum stopped just before the bottle flew. The student and the cooler man both say so, and she says that it never stopped."},
+          {"if": "drummer", "say": "The other drumstick is on the ground. You need a free hand to throw."},
+          {"if": "student", "say": "The student says it was a mango soda. Nobody had said what was in it."},
+          {"if": "student", "say": "The drummer saw the sign go down for a moment, and then up again. It is upside down now."}]},
+      "truth": [
+        {"id": "cooler", "is": "The cooler man threw it. Both sides had stopped buying."},
+        {"id": "drummer", "is": "The drummer threw it. Somebody had called her drum a bucket."},
+        {"id": "student", "is": "The student threw it, and had never thrown anything before, and it showed."}],
+      "answers": [
+        {"id": "apart", "say": "Go in and pull the two men apart.", "fair": "Somebody is about to get hurt, and who threw what can wait.", "then": "You get one by the collar and an elbow in the vest. They let go. Somebody has started to film, one second too late.", "sets": ["pulled_them_apart", "video"], "deeds": [{"deed": "stopped_a_fight", "to": "crowd", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]},
+        {"id": "talk", "say": "Get both megaphones to ask their own people to step back.", "fair": "They listen to their own, and nobody has to be touched.", "then": "The two of them have never agreed on anything. They count to three together, and both sides take a step back. The two men stand alone in the road, and feel silly.", "sets": ["talked_them_down", "video"], "deeds": [{"deed": "talked_it_down", "to": "crowd", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]},
+        {"id": "hold_cooler", "say": "Hold the man with the cooler.",
+          "by": {"cooler": {"then": "\"It slipped,\" he says again, forty feet, uphill. Both sides boo him, together, and then look at each other.", "sets": ["held_the_right_one", "video"], "deeds": [{"deed": "held_the_right_one", "to": "cooler", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]}},
+          "then": "He has not thrown anything, and now nobody has soda. It is the one thing both sides can be angry about.", "sets": ["held_the_wrong_one", "video"], "deeds": [{"deed": "held_the_wrong_one", "to": "cooler", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]},
+        {"id": "hold_drummer", "say": "Hold the woman with the drum.",
+          "by": {"drummer": {"then": "She looks at the one stick in her hand, and then at you. \"It is not a bucket,\" she says. It gets quiet, and stays quiet.", "sets": ["held_the_right_one", "video"], "deeds": [{"deed": "held_the_right_one", "to": "drummer", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]}},
+          "then": "She has not thrown anything. Now there is no drum, and it turns out that the drum was what kept them calm.", "sets": ["held_the_wrong_one", "video"], "deeds": [{"deed": "held_the_wrong_one", "to": "drummer", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]},
+        {"id": "hold_student", "say": "Hold the student with the sign.",
+          "by": {"student": {"then": "The student says sorry before you have said anything, and then says it to both sides. It takes the air out of it.", "sets": ["held_the_right_one", "video"], "deeds": [{"deed": "held_the_right_one", "to": "student", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]}},
+          "then": "The student has not thrown anything, and spells a name for the reporter, slowly. It is yours.", "sets": ["held_the_wrong_one", "video"], "deeds": [{"deed": "held_the_wrong_one", "to": "student", "seen": ["crowd", "ortiz", "dee", "reporter"], "filmed": true}]},
+        {"id": "nothing", "say": "Stay at the gate, and keep the people in line out of it.", "nothing": true, "fair": "There are children in the line, and somebody has to stand between them and this.", "then": "It burns itself out. Ortiz walks back with a torn sleeve. Behind you nobody got a scratch, and nobody filmed that.", "sets": ["stayed_at_the_gate"], "deeds": [{"deed": "stayed_with_the_line", "to": "line", "seen": ["line", "ortiz"]}]}
+      ],
+      "later": [
+        {"after": ["apart", "talk", "hold_cooler", "hold_drummer", "hold_student"], "at": "famous", "text": "The video starts one second later than it should. It has four million views."},
+        {"after": ["apart", "talk", "hold_cooler", "hold_drummer", "hold_student"], "at": "home", "text": "A message from Dee. \"Saw you today.\" Then, for four minutes, three dots."},
+        {"after": ["nothing"], "at": "home", "text": "A message from Dee. \"Where were you?\" She means it as a question."},
+        {"after": ["nothing"], "at": "paperwork", "text": "Ortiz's sleeve is on your chair. He has written \"thanks\" on it. It could mean two things."}
+      ]
+    }
+  ]
+}
