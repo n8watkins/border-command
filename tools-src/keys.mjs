@@ -100,9 +100,11 @@ try {
   await hold(["Shift", "w"], 1200, 1, 0);
   const y = last.yaw;
   await page.mouse.move(...at(800, 450));
-  await page.mouse.move(at(800, 450)[0] + 300, at(800, 450)[1], { steps: 15 });
+  await page.mouse.move(...at(1100, 450), { steps: 15 });
   await page.waitForTimeout(500 * slow);
   console.log(Math.abs(last.yaw - y) > 0.2 ? "OK  " : (bad++, "FAIL"), "mouse turns you", y, last.yaw);
+  await page.mouse.move(...at(800, 450), { steps: 15 }); // and back, or the last walk ends at a wall
+  await page.waitForTimeout(500 * slow);
   await page.keyboard.press("e");
   await page.waitForTimeout(600);
   await page.screenshot({ path: out + "/e.png", timeout: 90000 });

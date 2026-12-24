@@ -22,7 +22,7 @@ const win = await chromium.launch({ executablePath: chrome, args: ["--use-angle=
 let bad = 0;
 try {
   const page = await (await win.newContext({ viewport: { width, height } })).newPage();
-  await page.addInitScript((k) => localStorage.setItem(k, '{"picture":"low"}'), "border-command"); // less to draw
+  await page.addInitScript((k) => localStorage.setItem(k, '{"picture":"low","mouse":2.0,"sway":0.0}'), "border-command"); // less to draw
   await page.route(/\/$/, async (r) => {
     const res = await r.fetch();
     await r.fulfill({ response: res, body: (await res.text()).replace('"args":[]', `"args":["--","--trace","--mode=normal","--seed=${seed}"]`) });
@@ -44,37 +44,55 @@ try {
     console.log(ok ? "OK  " : "FAIL", name, more, `[${Math.round((Date.now() - begun) / 1000)} s, game ${last?.clock}]`);
     return ok;
   };
-  const until = async (name, ok, sec = 20) => {
+  const until = async (name, ok, sec = 20, quiet = false) => {
     const t0 = Date.now(), c = last ? last.clock : 0;
     while (!(last && ok(last)) && (last ? last.clock - c < sec : true) && Date.now() - t0 < Math.max(90, sec * 15) * 1000) await nap(50);
     const good = !!last && !!ok(last);
+    if (good && quiet) return good;
     return say(good, name, good ? "" : JSON.stringify({ mode: last?.mode, u: last?.u, w: last?.w, can: last?.can, cuffing: last?.cuffing, talk: last?.talk, said: last?.said, near: last?.near?.slice(0, 4), cars: last?.cars }));
   };
   const shot = (n) => page.screenshot({ path: `${out}/${part}_${n}.png`, timeout: 90000 }).catch(() => console.log("      no picture", n));
   const press = async (k) => { await page.keyboard.down(k); await frames(2); await page.keyboard.up(k); await frames(1); };
   const click = async (x, y) => { await page.mouse.move(x, y); await frames(2); await page.mouse.down(); await frames(2); await page.mouse.up(); await frames(1); };
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const TURN = (0.0042 * 1600) / width; // how far one pixel turns you: main.gd, at twice the usual mouse speed, in a picture of 1600
   let mx = width / 2, my = height / 2;
+  const inside = (x, y) => x > 4 && x < width - 4 && y > 4 && y < height - 4;
+  const turn = async (px, py) => {
+    if (!inside(mx + px, my + py)) { // at the edge of the table: lift the mouse while the game is paused
+      await press("Escape");
+      await until("pause", (t) => t.halted, 5, true);
+      mx = px > 0 ? 8 : width - 8;
+      my = py > 0 ? 40 : height - 40;
+      await page.mouse.move(mx, my);
+      await frames(2);
+      await press("Escape");
+      await until("go on", (t) => !t.halted, 5, true);
+    }
+    mx = Math.max(5, Math.min(width - 5, mx + px));
+    my = Math.max(5, Math.min(height - 5, my + py));
+    await page.mouse.move(mx, my);
+    await frames(2);
+  };
   const look = async (x, y, z) => {
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 12; i++) {
       const dx = x - last.x, dz = z - last.z, dy = y - last.eye;
       const a = wrap(Math.atan2(-dx, -dz) - last.yaw), p = Math.atan2(dy, Math.hypot(dx, dz)) - last.pitch;
       if (Math.abs(a) < 0.03 && Math.abs(p) < 0.04) return true;
-      mx += Math.max(-300, Math.min(300, (-a / 0.0021) * 0.8));
-      my += Math.max(-200, Math.min(200, (-p / 0.0021) * 0.8));
-      await page.mouse.move(mx, my);
-      await frames(3);
+      await turn(-a / TURN, -p / TURN);
     }
+    console.log("      could not look there", x, y, z, "yaw", last.yaw, "pitch", last.pitch);
     return false;
   };
   const go = async (u, v, near = 0.45) => {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 25; i++) {
       const du = u - last.u, dv = v - last.w, d = Math.hypot(du, dv);
       if (d < near) return true;
+      if (process.env.SLOWLY) console.log("      from", last.u, last.w, "to", u, v, "facing", last.yaw, "speed", last.v, "game", last.clock);
       await look(last.x + du * 9, last.eye, last.z - dv * 9);
       const [su, sw] = [last.u, last.w];
       await page.keyboard.down("w");
-      for (let k = 0; k < 40; k++) { // let go in time: at a few frames per second a step is long
+      for (let k = 0; k < Math.min(40, 4 + d * 4); k++) { // let go in time: at a few frames per second a step is long
         await frames(1);
         const gone = Math.hypot(last.u - su, last.w - sw);
         if (gone + last.v * 0.5 > d - near / 2) break;
@@ -92,12 +110,19 @@ try {
   while (!(last && last.mode === "map") && Date.now() - t0 < 120000) await nap(200);
   say(last?.mode === "map", "map");
   await frames(6);
+  if (part !== "drive") { // cars drive up while the map is open, which is quicker to draw
+    await click(...at(1540, 46)); // 3x
+    const c = last.clock;
+    await until("some time goes by", (t) => t.clock > c + 45, 90);
+    await click(...at(1477, 46)); // 1x
+  }
+  await shot("map");
   await click(...at(697, 808)); // Take command, Texas
   await until("Texas from above", (t) => t.mode === "area" && !t.zooming);
   console.log("      frames per second", last.fps);
   await shot("above");
   if (part !== "drive") {
-    await until("cars wait at the booths", (t) => t.cars.windows?.length > 1, 90);
+    await until("cars wait at the booths", (t) => t.cars.windows?.length > 0, 60);
   }
   await press("Tab");
   await until("on the ground", (t) => t.mode === "ground" && !t.zooming);
@@ -109,7 +134,7 @@ try {
   const window_ = async (ok, side = -0.3) => {
     const c = last.clock, wall = Date.now();
     while (last.clock - c < 240 && Date.now() - wall < 500000) {
-      const w = last.cars.windows.filter((q) => q[1] > -17)[0];
+      const w = last.cars.windows.filter((q) => q[1] > -17 && q[0] < -1.5)[0];
       if (w) {
         const x = last.x + (w[0] - last.u), z = last.z - (w[1] - last.w);
         const q = last.near.filter((n) => n[1] === 0 && (n[4] === "line" || n[4] === "check") && Math.hypot(n[5] - x, n[7] - z) < 1.8 && ok(n))[0];
@@ -205,11 +230,28 @@ try {
       await shot("out");
       const was = last.public;
       await press("e"); // the talk is over, and before they are back in the car
-      await face(id);
-      await page.mouse.down();
-      await frames(2);
-      await page.mouse.up();
-      await until("they are down", (t) => t.near.some((n) => n[0] === id && n[9] > 0), 4);
+      let down = false;
+      for (let k = 0; k < 3 && !down; k++) { // one shot in twelve misses
+        await face(id);
+        console.log("      in your sights:", last.name, "| your hands:", last.can, "| state:", find(id)?.[4]);
+        await page.mouse.down();
+        await frames(2);
+        await page.mouse.up();
+        await frames(3);
+        down = last.near.some((n) => n[0] === id && n[9] > 0);
+        console.log("      ", last.reports.slice(-2).join(" / "));
+        if (!down) {
+          await wait(9);
+          if (!find(id)) break;
+          await face(id);
+          await press("e");
+          await until("talk again", (t) => t.talk, 5, true);
+          await press("8");
+          await wait(5);
+          await press("e");
+        }
+      }
+      say(down, "they are down");
       await wait(1);
       await shot("down");
       say(last.public < was, "and it costs you trust", `${was} to ${last.public}`);
@@ -218,7 +260,7 @@ try {
   }
   if (part === "drive") {
     await go(-11.5, 10, 0.9);
-    await go(...last.cars.door, 0.6);
+    await go(...last.cars.door, 0.9);
     const c = last.cars.at;
     await look(last.x + (c[0] - last.u) * 5, last.eye, last.z - (c[1] - last.w) * 5);
     await until("you can drive", (t) => t.can === "Drive", 5);
