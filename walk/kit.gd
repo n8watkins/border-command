@@ -102,6 +102,9 @@ func click() -> void:
 			force(tool(), p)
 
 
+const CALM := 10.0  # seconds without radio calls after you lay hands on someone, so you hear the people around you
+
+
 ## One of the four ways to lay hands on someone. Also from the list while you talk ("grab").
 func force(how: String, p: Person) -> void:
 	var b: Border = game.sim
@@ -121,6 +124,7 @@ func force(how: String, p: Person) -> void:
 	if no:
 		game.hud.hint(no + ".")
 		return
+	game.hud.calm = CALM
 	game.chat.you(SAY[how])
 	match how:
 		"cuffs":
@@ -167,6 +171,7 @@ func _in_scene(s: Trouble.Scene, tag: Border.Group, how: String) -> void:
 	if no:
 		game.hud.hint(no + ".")
 	else:
+		game.hud.calm = CALM
 		game.scenes.go(how)
 
 
@@ -595,7 +600,12 @@ func selftest(check: Callable, run: Callable) -> void:
 	meet.look_to(p)
 	var was := b.public
 	click()
+	game.hud.queue.clear()
+	game.hud.radio.visible = false
+	game.hud.talk_left = 0
+	game.hud.tell("vega", "Someone slipped past us.")
 	run.call(12)
+	check.call(game.hud.calm > 5.0 and not game.hud.radio.visible and game.hud.queue.size() == 1, "the radio waits while people around you react")
 	var tries := 0
 	while g.stun <= 0 and tries < 4:
 		tries += 1
