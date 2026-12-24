@@ -14,6 +14,7 @@ func _init() -> void:
 			_coming()
 			_verdicts()
 			_doors()
+			_in_person()
 			_people_first()
 			_on_foot()
 			_waves()
@@ -257,6 +258,81 @@ func _doors() -> void:
 	g.talking = false
 	check(until(b, 30, func() -> bool: return b.cars.get_in(b, g)) and g.seated, "they walk back and sit down")
 	check(until(b, 60, func() -> bool: return not g in b.areas.tx.groups), "and drive on")
+
+
+## You deal with each person in a car: at the window, out of it, in handcuffs, on the ground.
+func _in_person() -> void:
+	var b := empty()
+	b.player_area = "tx"
+	b.player = Vector2(-9, 0)
+	var g := drive_up(b)
+	b.tick(0.5)
+	check(g.seat.moving and b.force.why_not(b, "tx", g, 0, "cuffs") == "The car is moving", "nobody is taken out of a moving car")
+	until(b, 40, func() -> bool: return g.state == "line")
+	b.player = Cars.beside(g)
+	b.tick(0.1)
+	check(not g.seat.moving and g.seat.door.distance_to(g.car.door()) < 0.01 and Force.where(g, 0).distance_to(g.car.seat()) < 0.01, "at the booth it is known where they sit and where their door is")
+	check(b.force.why_not(b, "tx", g, 0, "taser") == "Ask them to step out first" and b.force.why_not(b, "tx", g, 0, "grab") != "", "no taser through a car window")
+	b.cars.ask_out(g)
+	g.talking = true
+	run(b, 0.5)
+	check(g.seated and g.car.open > 0.0, "ask them out and the door opens")
+	run(b, 1.0)
+	check(not g.seated and g.seat.is_empty() and g.pos.distance_to(g.car.door()) < 0.1, "then they stand beside it")
+	g.talking = false
+	check(until(b, 10, func() -> bool: return g.seated) and not g.seat.is_empty(), "leave it at that and they get back in")
+	# handcuffs, straight from the seat
+	b.player = Cars.beside(g) + Vector2(0, -0.8)
+	var c := g.car
+	check(b.force.use(b, "tx", g, 0, "cuffs") == "" and b.force.cuffing.stage == "out", "handcuffs for the driver: out of the car first")
+	run(b, 1.5)
+	check(b.force.cuffing.get("stage") == "turn" and not g.seated, "beside it they turn around")
+	run(b, Force.DONE)
+	check(g.state == "custody" and g.car == null and c.officer, "and an agent looks after the car")
+	# the taser, on someone who has stepped out
+	b = empty()
+	b.player_area = "tx"
+	g = drive_up(b)
+	var next := drive_up(b)
+	until(b, 60, func() -> bool: return g.state == "line" and next.state == "line")
+	b.player = Cars.beside(g) + Vector2(0, -1.5)
+	b.cars.ask_out(g)
+	g.talking = true
+	run(b, 1.5)
+	b.force._down(b, b.areas.tx, g, 0, "taser")
+	run(b, 3)
+	check(g.stun > 0.0 and not g.seated and g.car.speed == 0.0, "someone on the ground, and the car waits")
+	check(until(b, 60, func() -> bool: return g.seated), "they get up and back in")
+	b.decide("tx", g, "in")
+	check(until(b, 60, func() -> bool: return not g in b.areas.tx.groups and next.car.speed == 0.0 and next.car.nose().x < 1.0), "and the queue moves on")
+	# a family: the child first, and one of two parents
+	b = empty()
+	b.player_area = "tx"
+	g = drive_up(b, "van", 1, "family")
+	g.looks.append("worker")
+	until(b, 40, func() -> bool: return g.state == "line")
+	b.player = Cars.beside(g) + Vector2(0, -0.4)
+	b.tick(0.1)
+	check(range(3).all(func(i: int) -> bool: return Force.where(g, i).distance_to(g.car.seat([0, 2, 1][i])) < 0.01), "each of a family has a seat of their own")
+	check(b.force.why_not(b, "tx", g, 0, "cuffs") == "The child first", "a parent only once the child stands aside")
+	g.talking = true
+	b.cars.ask_out(g)
+	run(b, 1.5)
+	check(range(3).all(func(i: int) -> bool: return not Cars.solids(b.areas.tx, 0.0).any(func(q: Array) -> bool: return Cars._inside(q, Border.beside(g, i)))), "all three stand beside the car, nobody in it")
+	b.stories.aside(b, g, 1, Border.beside(g, 1))
+	run(b, 5)
+	c = g.car
+	b.player = Border.beside(g, 2) + Vector2(0, -0.9)
+	check(b.force.use(b, "tx", g, 2, "cuffs") == "", "the father alone (%s)" % b.force.why_not(b, "tx", g, 2, "cuffs"))
+	run(b, Force.DONE + 0.2)
+	var held := b.trouble.jail.of_area("tx")
+	check(held.size() == 1 and held[0].g.looks == ["worker"] and g.looks == ["mother", "child"], "only he is in handcuffs")
+	b.areas.tx.agents[0].order = "gate"
+	check(until(b, 40, func() -> bool: return g.car == c and g.seated and c.phase != "lane"), "and she drives on to secondary with the child (%s %s %s)" % [g.state, g.seated, c.phase])
+	until(b, 40, func() -> bool: return c.phase == "bay" and held[0].stage == "in")
+	b.trouble.jail.let_go(b, b.trouble.jail.of_area("tx")[0])
+	check(until(b, 90, func() -> bool: return g.looks == ["mother", "child", "worker"]) and b.stories.of(b, g).souls.size() == 3, "let him go, and he is with them again")
+	check(until(b, 200, func() -> bool: return not g in b.areas.tx.groups) and c.gone, "and they drive on together")
 
 
 ## Cars stop for people, whoever they are.

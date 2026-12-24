@@ -63,6 +63,8 @@ const SHAPE := {
 	"sill": [-0.16, 1.40, 1.36, 1.02, 0.80, 0.0, 0.0],
 	"ride": [-0.20, 1.42, 1.40, 1.08, 1.02, 0.0, 0.0],
 	"slump": [0.42, 1.40, 1.36, 1.02, 0.80, 0.0, 0.0],
+	"behind": [0.10, 0.04, -0.03, 0.08, 0.06, 0.01, 0.0],
+	"cuff": [0.20, 0.18, -0.12, 0.20, 0.14, 0.02, 0.0],
 }
 ## The captured move underneath.
 const CLIP := {"argue": "angry", "angry": "angry", "stand": "look", "talk": "talk", "hands": "listen"}
@@ -173,11 +175,21 @@ func _mat(c: Color, bright := false) -> StandardMaterial3D:
 	return m
 
 
+var _colors := {}
+
+
+## One material for each color, for everything people hold.
+func shared(c: Color) -> StandardMaterial3D:
+	if not c in _colors:
+		_colors[c] = _mat(c)
+	return _colors[c]
+
+
 func _box_mesh(name_: String, size: Vector3, c: Color, at := Vector3.ZERO, to: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = size
-	b.material = _mat(c)
+	b.material = shared(c)
 	mi.mesh = b
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -198,7 +210,7 @@ func _tube(name_: String, r: float, h: float, c: Color, at := Vector3.ZERO, to: 
 	t.height = h
 	t.radial_segments = 14
 	t.rings = 1
-	t.material = _mat(c)
+	t.material = shared(c)
 	mi.mesh = t
 	return mi
 
@@ -233,10 +245,6 @@ func _props() -> void:
 		_box_mesh("", Vector3(0.006, 0.006, 0.003), Color(0.2, 0.9, 0.35), Vector3(0, 0.006, 0.076), gun)
 		for e: float in [-0.008, 0.008]:
 			_box_mesh("", Vector3(0.004, 0.007, 0.010), dark, Vector3(e, 0.030, 0.045), gun)
-	for i in Jail.PLACES:  # two rings and what is between them
-		var c := _tube("cuffs%d" % i, 0.036, 0.020, Color(0.72, 0.74, 0.78))
-		_tube("", 0.036, 0.020, Color(0.72, 0.74, 0.78), Vector3(0, 0.065, 0), c)
-		_box_mesh("", Vector3(0.014, 0.050, 0.020), Color(0.45, 0.47, 0.50), Vector3(0, 0.032, 0.02), c)
 	for i in 3:  # what drivers hold out of the window
 		var card := _box_mesh("pass%d" % i, Vector3(0.006, 0.088, 0.125), Color(0.10, 0.17, 0.13))
 		_box_mesh("", Vector3(0.002, 0.110, 0.165), Color(0.90, 0.88, 0.82), Vector3(-0.005, 0.004, -0.012), card)
@@ -302,7 +310,7 @@ func pose(g: Border.Group, i: int, at: Vector2, fwd: Vector2) -> Array:
 	if not s:
 		return [at, fwd, g.speed, ""]
 	if Trouble.child(g):
-		return [s.kid, s.kid_way, s.kid_speed, ""] if i == 1 and s.kid != Vector2.INF else [g.pos, g.heading, g.speed, ""]
+		return [s.kid, s.kid_way, s.kid_speed, ""] if i == 1 and s.kid != Vector2.INF else [at, g.heading, g.speed, ""]
 	return [g.pos, fwd, g.speed, clip(act_of(s, g))]
 
 
@@ -317,12 +325,12 @@ func clip(act: String) -> String:
 ## The same for an agent: what they do with their body in a scene. Empty when they are not in one.
 func agent_act(g: Border.Agent) -> String:
 	if g.floored > 0:
-		return "sprayed" if g.busy == "sprayed" else "floored"
+		return g.busy if g.busy in ["sprayed", "shocked", "cuffed"] else "floored"
 	if g.task == "jail" and g.target:
 		if g.pos.distance_to(g.target.pos) > 1.1:
 			return ""
 		var h: Jail.Held = game.sim.trouble.jail.find(g.target)
-		return "escort" if h and h.stage == "walk" else "hold"
+		return "escort" if h and h.stage == "walk" else ("cuff" if h and h.on >= 0 and h.on < Jail.CUFF else "hold")
 	return g.busy if g.task == "trouble" and g.speed < 0.5 else ""
 
 
@@ -441,7 +449,24 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 					h.thumb = way.call(-signf(q[1]) * 0.7, 0.7, 0)
 					h.elbow = way.call(signf(q[1]), -1.0, 0)
 					h.curl = Vector3(0.7, 0.8, 0.9)
-		"held", "cuffed":
+		"cuff":  # one wrist and then the other, as in kit.gd
+			if o:
+				lw = 1.0
+				rw = 1.0
+				var h: Jail.Held = game.sim.trouble.jail.find(o.tag)
+				var at := Kit.wrist(o, "R" if not h or h.on < 1.2 else "L")
+				var to: Vector3 = p.global_basis * Vector3(0, 0, -1)
+				var side: Vector3 = p.global_basis.x
+				r.at = at - to * (0.14 + 0.04 * absf(sin(t * 2.6))) + side * 0.035 + Vector3(0, 0.02, 0)
+				r.fingers = to - side * 0.2 + Vector3(0, -0.2, 0)
+				r.thumb = Vector3.UP - side * 0.4
+				l.at = at - to * 0.12 - side * 0.07 + Vector3(0, 0.10, 0)
+				l.fingers = to + side * 0.3 + Vector3(0, -0.3, 0)
+				l.thumb = Vector3.UP + side * 0.5
+				for q: Array in [[l, -1.0], [r, 1.0]]:
+					q[0].elbow = way.call(q[1], -0.7, 0)
+					q[0].curl = Vector3(0.45, 0.62, 0.72)
+		"held", "cuffed", "behind":
 			lw = 1.0
 			rw = 1.0
 			for q: Array in [[l, -1.0], [r, 1.0]]:
@@ -451,11 +476,6 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 				h.thumb = way.call(0.0, 0.5, -0.4)
 				h.elbow = way.call(q[1] * 0.9, 0.1, -0.8)
 				h.curl = Vector3(0.4, 0.5, 0.6)
-			if b.act == "cuffed":
-				for i in Jail.PLACES:
-					if not props["cuffs%d" % i].visible:
-						_hold("cuffs%d" % i, p, r, Vector3(-0.012, 0.0, 0.0))
-						break
 		"sprayed":
 			lw = 1.0
 			rw = 1.0
@@ -581,6 +601,10 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 				r.thumb = Vector3.UP
 				r.elbow = way.call(0.7, -1.0, 0)
 				r.curl = Vector3(0.4, 0.6, 0.95)
+				var up := smoothstep(0.12, 0.45, t)  # from the belt first
+				r.at = _belt_spot(p).lerp(r.at, up)
+				r.fingers = way.call(0.0, -0.9, 0.35).lerp(r.fingers, up)
+				b.set_meta("out", [b.act + "_a", game.clock])
 				if b.act == "taser":
 					lw = 1.0
 					l.at = r.at + way.call(-0.055, -0.05, -0.05)
@@ -588,9 +612,23 @@ func _hands(p: Person, b: Bend, dt: float) -> void:
 					l.thumb = Vector3.UP
 					l.elbow = way.call(-0.7, -1.0, 0)
 					l.curl = Vector3(0.4, 0.7, 0.8)
-				_grip(b.act + "_a", p)
+				if t > 0.12:
+					_grip(b.act + "_a", p)
+		"":
+			var out: Array = b.get_meta("out", ["", -9.0])
+			var gone: float = game.clock - out[1]
+			if gone < 0.55 and r.w > 0.3:  # and back to the belt
+				rw = 1.0
+				r.at = r.at.lerp(_belt_spot(p), 1.0 - exp(-dt * 9.0))
+				r.fingers = r.fingers.lerp(way.call(0.0, -0.9, 0.35), 1.0 - exp(-dt * 9.0))
+				_grip(out[0], p)
 	l.w = move_toward(l.w, lw, dt * 4.0)
 	r.w = move_toward(r.w, rw, dt * 4.0)
+
+
+## Where an agent's belt is, on the right hip.
+func _belt_spot(p: Person) -> Vector3:
+	return p.global_transform * Vector3(0.24, 0.95, -0.02)
 
 
 ## Puts a thing into a hand that has reached its place. An arm can be too short for where the hand should go,
@@ -615,7 +653,7 @@ func _hold(name_: String, p: Person, r: Limbs.Reach, in_: Vector3) -> void:
 
 
 func _grip(name_: String, p: Person) -> void:
-	_hold(name_, p, p.limbs.right, Vector3(0.080, 0.020, 0.036) if name_.begins_with("spray") else Vector3(0.095, 0.050, 0.034))
+	_hold(name_, p, p.limbs.right, {"spray": Vector3(0.080, 0.020, 0.036), "torch": Vector3(0.10, 0.012, 0.034), "water": Vector3(0.080, 0.035, 0.045), "radio": Vector3(0.080, 0.030, 0.040)}.get(name_.get_slice("_", 0), Vector3(0.095, 0.050, 0.034)))
 
 
 # ---------------------------------------------------------------- every frame
@@ -705,20 +743,25 @@ func _fire(s: Trouble.Scene) -> void:
 	var o: Person = game.folk.body_of(s.who[s.shot.i]) if s.shot.i < s.who.size() else null
 	if not o:
 		return
+	var p: Person = game.folk.body_of(s.shot.by) if s.shot.by else null
+	if p or not s.shot.by:
+		shoot(s.shot.how, p, o, s.shot.hit)
+
+
+## The spray or the wires, from someone's right hand to someone else. by is null for yourself.
+func shoot(how: String, by: Person, o: Person, hit: bool) -> void:
 	var from: Vector3
-	if s.shot.by:
-		var p: Person = game.folk.body_of(s.shot.by)
-		if not p:
-			return
+	if by:
+		var p := by
 		from = p.limbs.right.at + p.limbs.right.fingers * 0.12
 	else:
 		from = game.you.body.limbs.right.at - game.cam.global_basis.z * 0.14
 	var to := o.position + Vector3(0, 1.52, 0)
-	match s.shot.how:
+	match how:
 		"spray":
-			cloud = {"from": from, "to": to, "t": 0.0, "hit": s.shot.hit}
+			cloud = {"from": from, "to": to, "t": 0.0, "hit": hit}
 		"taser":
-			zap = {"from": from, "who": o, "t": 0.0, "hit": s.shot.hit, "by": s.shot.by, "miss": o.position + o.global_basis.x * 0.5 + Vector3(0, 0.3, 0)}
+			zap = {"from": from, "who": o, "t": 0.0, "hit": hit, "by": by, "miss": o.position + o.global_basis.x * 0.5 + Vector3(0, 0.3, 0)}
 
 
 func _things(dt: float, s: Trouble.Scene) -> void:
@@ -792,8 +835,6 @@ func _you(dt: float, s: Trouble.Scene) -> void:
 					h.at = h.at.lerp(at, smoothstep(0.0, 1.0, _held))
 	else:
 		_held = 0.0
-	if you.right in ["spray", "taser"]:
-		_grip(you.right + "_b", you.body)
 
 
 ## Being knocked down, on top of where the vest camera is. Called after the camera has been placed.
@@ -806,7 +847,7 @@ func shake(cam: Camera3D) -> void:
 
 
 # ---------------------------------------------------------------- on the ground
-## The person in a scene you are looking at, as [scene, index]. Empty when there is none.
+## The person in a scene you are looking at, as [scene, index, body]. Empty when there is none.
 func aimed() -> Array:
 	var s: Trouble.Scene = game.sim.trouble.here(game.here)
 	if not s or game.sim.trouble.you_down > 0 or not _near(s, 14.0 if s.kind == "child" or "run" in s.act else 9.0):
@@ -822,16 +863,9 @@ func aimed() -> Array:
 			var d: Vector3 = p.position + Vector3(0, up, 0) - game.cam.position
 			var f: float = d.normalized().dot(-game.cam.basis.z)
 			if f > (0.80 if d.length() < 3.0 else 0.93) and f > top:
-				best = [s, i]
+				best = [s, i, p]
 				top = f
 	return best
-
-
-func prompt() -> String:
-	var q := aimed()
-	if menu or not q:
-		return cells.prompt() if not menu else ""
-	return "Decide about them" if q[0].stage == "held" else "Step in"
 
 
 ## E. True when it was about a scene.
@@ -956,6 +990,10 @@ func go(what: String) -> void:
 			tell("", line)
 			shut()
 			t.decide(game.sim, s, what)
+		"jail" when s.by == null and s.act[s.hold] == "held":  # you have them, so you put the handcuffs on
+			tell("", line)
+			shut()
+			game.sim.force.cuff_held(s, s.hold)
 		"jail":
 			you.do("right", "grab", 1.4)
 			you.do("left", "grab", 1.4)
@@ -1314,8 +1352,9 @@ func selftest(check: Callable, run: Callable) -> void:
 	check.call("Handcuffs, and to jail" in words.call(), "you can put someone who was stopped in handcuffs")
 	g = s.who[0]
 	game._key(KEY_4, true)
-	run.call(3)
-	check.call(g.state == "custody" and bent.has(game.folk.body_of(g)) and props.cuffs0 != null, "and they stand in handcuffs")
+	run.call(85)  # one wrist, then the other
+	check.call(g.state == "custody" and bent.has(game.folk.body_of(g)) and props.ring00.visible, "and they stand in handcuffs")
+	t.jail.hand_over(game.sim, g)  # you could walk them there yourself: see kit.gd
 	run.call(900)
 	check.call(t.jail.find(g) != null and t.jail.find(g).stage == "in", "an agent has brought them to a cell")
 	game.land(Vector2(-13.4, -3.2))

@@ -301,9 +301,9 @@ func send(b: Border, s: Scene, who: Border.Agent, how: String) -> Border.Agent:
 	if not who or who == b.driven:
 		var far := func(g: Border.Agent) -> float: return g.pos.distance_to(s.middle()) + (1000.0 if g.task in Sea.JOBS else 0.0)  # not from the water, if anyone else can
 		for g in a.agents:
-			if g != b.driven and g.floored <= 0 and (not who or who == b.driven or far.call(g) < far.call(who)):
+			if g != b.driven and g.floored <= 0 and g.order != "off" and (not who or who == b.driven or far.call(g) < far.call(who)):
 				who = g
-	if not who or who == b.driven:
+	if not who or who == b.driven or who.order == "off":
 		return null
 	s.sent = who
 	s.sent_how = how
@@ -341,6 +341,8 @@ func proof(g: Border.Group, why: String) -> bool:
 			return g.papers == "forged" or not g.honest
 		"refused_order":  # whoever was violent did not listen either
 			return not did.is_empty()
+		"doubt":  # anything at all
+			return not did.is_empty() or g.papers == "forged" or g.papers != "none" and not g.honest
 	return why in did
 
 

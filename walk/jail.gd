@@ -13,8 +13,11 @@ const WHY := {
 	"false_papers": "false papers",
 	"violence": "violence",
 	"refused_order": "refusing an order",
+	"doubt": "a story that does not add up",
 }
 const WAY_IN := [Vector2(-3.0, 0.1), Vector2(-7.6, 1.0), Vector2(-12.0, -2.2)]  # from the gate to the yard in front of it
+const CUFF := 2.4  # seconds an agent takes for the handcuffs, one wrist and then the other
+const TENT_V := 13.0
 const CARE := Vector2(-12.6, 6.6)  # where a child waits with the care worker
 
 
@@ -25,6 +28,8 @@ class Held:
 	var why := ""
 	var good := false  # is there a reason to hold them
 	var yours := false  # you decided it
+	var led := false  # you walk them there yourself
+	var on := 0.0  # seconds the agent has been putting the handcuffs on
 	var by: Border.Agent  # who takes them there
 	var stage := "wait"  # wait, walk, in
 	var t := 0.0  # seconds in this stage
@@ -64,7 +69,7 @@ func why_not(b: Border, k: String, g: Border.Group, by: Border.Agent, why: Strin
 		return "No such reason"
 	if g.looks.all(func(l: String) -> bool: return l.begins_with("child")):
 		return "Never a child"
-	if g.kind in ["press", "care"] or not g in b.areas[k].groups:
+	if g.kind == "care" or g.kind == "press" and why != "doubt" or not g in b.areas[k].groups:
 		return "Not them"
 	if g.state == "custody":
 		return "Already detained"
@@ -72,7 +77,7 @@ func why_not(b: Border, k: String, g: Border.Group, by: Border.Agent, why: Strin
 		return "They need help first"
 	if g.car and g.car.phase == "drive":
 		return "Too late"
-	if not g.state in ["line", "coming", "check", "caught", "tent", "trouble"]:
+	if not (g.state in ["line", "coming", "check", "caught", "tent", "trouble"] or by == null and not order and g.state in ["leaving", "asking", "ashore"]):
 		return "Too late"
 	if g.state == "trouble":
 		var s := b.trouble.of(g)
@@ -139,7 +144,11 @@ func _care(b: Border, a: Border.Area, h: Held) -> void:
 	var i := 0
 	while not g.looks[i].begins_with("child"):
 		i += 1
-	h.kid = make.call([g.looks[i]], g.skin + g.skin / 3, g.pos + side)
+	var at := g.pos + side
+	if g.story and g.story.away.has(i):  # already a few steps aside
+		at = g.story.away[i].at
+		g.story.away.erase(i)
+	h.kid = make.call([g.looks[i]], g.skin + g.skin / 3, at)
 	g.looks = g.looks.filter(func(l: String) -> bool: return not l.begins_with("child"))
 	h.carer = make.call(["mother"], g.skin + 1, CARE)
 	b._send(h.carer, ([Vector2(-7.6, 1.0), Vector2(-3.0, 0.1), Vector2(1.5, -0.2)] if g.pos.x > 0 else []) + [h.kid.pos + side * 1.1])
@@ -154,6 +163,8 @@ func _cared(h: Held) -> bool:
 func step(b: Border, dt: float) -> void:
 	for h: Held in held.duplicate():
 		h.t += dt
+		if h.led and h.stage == "wait" and h.t > 1.2 and _cared(h):
+			_set_off(b, h)
 		if h.stage != "in":
 			continue
 		b.stakes.money = maxf(0.0, b.stakes.money - COST * dt / Border.HOUR)
@@ -227,6 +238,13 @@ func _go(b: Border, h: Held, where: String) -> void:
 		where = "sheriff"
 	var inside := g.pos.x < FRONT + 0.5
 	var out: Array = [Vector2(FRONT + 1.2, g.pos.y)] if inside else []
+	if where == "line" and g.kind == "press":
+		where = "sheriff"
+	if where == "line" and g.rest and g.rest in b.areas[h.area].groups and g.rest.state == "tent":  # the others are waiting in the tent
+		g.state = "caught"
+		b._settle(b.areas[h.area], g, "process", false)
+		b._send(g, out + ([Vector2(-12.0, -2.2)] if g.pos.x < -12.0 else b._through(g, [])) + ([Cars.bench(h.area, g.rest.car)] if g.rest.car else [Vector2(-9.0, 7), Border.TENT + Vector2(0.6, 1.5)]))
+		return
 	match where:
 		"line":
 			if g.pos.x > 0:
@@ -270,7 +288,18 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 		return _follow(g, h.carer, dt, h.stage != "wait")
 	match h.stage:
 		"walk":
-			if h.by and h.by.floored <= 0 and h.by.pos.distance_to(g.pos) < 2.0:
+			if h.led and g.talking:
+				g.speed = 0
+			elif h.led:  # a step ahead of you, at your pace
+				if b.player_area == h.area and b.player.distance_to(g.pos) < 2.6:
+					b._walk(g, dt, 1.4, b.areas[h.area])
+					if g.path.is_empty():
+						h.stage = "in"
+						h.t = 0
+						h.led = false
+				else:
+					g.speed = 0
+			elif h.by and h.by.floored <= 0 and h.by.pos.distance_to(g.pos) < 2.0:
 				b._walk(g, dt, 1.15, b.areas[h.area])
 				if g.path.is_empty():
 					h.stage = "in"
@@ -282,6 +311,8 @@ func move(b: Border, g: Border.Group, dt: float) -> void:
 			g.heading = Vector2(1, 0)
 		_:
 			g.speed = 0
+			if h.by and h.by.pos.distance_to(g.pos) < 1.4:  # back to whoever has the handcuffs
+				g.heading = (g.pos - h.by.pos).normalized()
 
 
 ## A child walks beside the care worker.
@@ -331,13 +362,17 @@ func staff(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
 	for h in of_area(a.key):
 		if h.stage == "in":
 			continue
+		if h.led:
+			if b.player_area == h.area and b.player.distance_to(h.g.pos) < 9.0:
+				continue
+			h.led = false  # you walked off, so somebody else has to
 		if h.by and (h.by == b.driven or h.by.order != "auto" or h.by in taken or h.by.floored > 0):
 			h.by = null
 		if not h.by:
 			var top := INF
 			for g in a.agents:
 				# those with an order of their own come only when nobody else does
-				if g == b.driven or g in taken or g.floored > 0 or (g.order != "auto" and (h.t < 25.0 or g.order in ["you", "follow"])):
+				if g == b.driven or g in taken or g.floored > 0 or (g.order != "auto" and (h.t < 25.0 or g.order in ["you", "follow", "off"])):
 					continue
 				var far: float = g.pos.distance_to(h.g.pos) + (9.0 if g.task == "gate" else 0.0) + (40.0 if g.order != "auto" else 0.0)
 				if far < top:
@@ -345,6 +380,41 @@ func staff(b: Border, a: Border.Area, taken: Array, give: Callable) -> void:
 					h.by = g
 		if h.by:
 			give.call(h.by, "jail", h.g, -1)
+
+
+## Off to the cell, whoever walks behind them.
+func _set_off(b: Border, h: Held) -> void:
+	var q := h.g
+	h.stage = "walk"
+	h.t = 0
+	var way: Array = []
+	if q.pos.x > 0:
+		way = ([Trouble.OUT[1], Trouble.OUT[0]] if q.pos.y < -1.2 else [Vector2(1.5, 0.2)]) + WAY_IN
+	elif q.pos.x > -7.6:
+		way = WAY_IN.slice(1)
+	elif q.pos.x < -14.2 and absf(q.pos.y - TENT_V) < 6.0:  # from the tent, around its corner
+		way = [Vector2(-9.0, 7.0), Vector2(-12.0, -2.2)]
+	var c := cell_spot(h.cell)
+	b._send(q, way + [Vector2(FRONT + 1.2, c.y), c])
+	if h.carer:
+		b._send(h.carer, ([Vector2(1.5, -0.2), Vector2(-3.0, 0.1), Vector2(-7.6, 1.0)] if h.carer.pos.x > 0 else []) + [CARE])
+
+
+## You put the handcuffs on yourself, and take them there yourself.
+func lead(b: Border, g: Border.Group) -> void:
+	var h := find(g)
+	if h:
+		h.led = true
+		h.on = -1.0
+		h.by = null
+
+
+## You hand them to whoever is free.
+func hand_over(b: Border, g: Border.Group) -> void:
+	var h := find(g)
+	if h:
+		h.led = false
+		b._assign(b.areas[h.area])
 
 
 ## What that agent does this moment, as in Trouble.work().
@@ -357,16 +427,8 @@ func work(b: Border, g: Border.Agent) -> Dictionary:
 	if h.stage == "walk":
 		return {"to": q.pos - q.heading * 0.62, "face": q.heading, "fast": g.pos.distance_to(q.pos) > 1.2, "busy": "escort"}
 	var side := (g.pos - q.pos).normalized()
-	if g.pos.distance_to(q.pos) < 1.0 and h.t > 1.5 and _cared(h):
-		h.stage = "walk"
-		h.t = 0
-		var way: Array = []
-		if q.pos.x > 0:
-			way = ([Trouble.OUT[1], Trouble.OUT[0]] if q.pos.y < -1.2 else [Vector2(1.5, 0.2)]) + WAY_IN
-		elif q.pos.x > -7.6:
-			way = WAY_IN.slice(1)
-		var c := cell_spot(h.cell)
-		b._send(q, way + [Vector2(FRONT + 1.2, c.y), c])
-		if h.carer:
-			b._send(h.carer, ([Vector2(1.5, -0.2), Vector2(-3.0, 0.1), Vector2(-7.6, 1.0)] if h.carer.pos.x > 0 else []) + [CARE])
+	if g.pos.distance_to(q.pos) < 1.0 and (h.on >= CUFF or h.yours and h.on < 0) and _cared(h):
+		_set_off(b, h)
+	elif g.pos.distance_to(q.pos) < 1.0 and h.on >= 0:
+		h.on += Border.STEP
 	return {"to": q.pos + side * 0.62, "face": -side, "fast": g.pos.distance_to(q.pos) > 4.0, "busy": "hold"}

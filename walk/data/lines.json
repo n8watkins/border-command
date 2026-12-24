@@ -39,7 +39,9 @@
   "bell_chat_2": {"who": "bell", "text": "When the news shows up, you do the talking."},
   "bell_chat_3": {"who": "bell", "text": "I carry extra water. It's the one thing everybody agrees on."},
 
-  "you_hello": {"who": "seven", "text": "Evening. Where are you headed?"},
+  "you_morning": {"who": "seven", "text": "Good morning. Where are you headed?"},
+  "you_afternoon": {"who": "seven", "text": "Good afternoon. Where are you headed?"},
+  "you_evening": {"who": "seven", "text": "Good evening. Where are you headed?"},
   "you_ask": {"who": "seven", "text": "Tell me a little more. Do you have papers?"},
   "you_water": {"who": "seven", "text": "Here. Drink something first."},
   "you_in": {"who": "seven", "text": "You're clear. Go on through."},

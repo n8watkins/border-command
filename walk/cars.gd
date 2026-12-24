@@ -28,6 +28,7 @@ const TURN := 4.8  # tightest turn of the rear axle
 const GAP := 2.1  # between bumpers in the queue
 const SLOW := 3.4  # around corners
 const FAST := 11.0
+const OUT := 1.1  # seconds from opening the door until they stand beside it
 const COOL := 0.3  # how much faster than nothing people get thirsty in a car, against standing in the sun
 const HURRY := 1.8  # how fast a chief gets out of the lane
 const STAY := 70.0  # in secondary, as long as in the tent
@@ -68,6 +69,7 @@ class Car:
 	var window := 0.0  # above 0 the driver's window is kept open
 	var open := 0.0  # seconds the driver's door stays open; see hold_door
 	var last := []  # where it was a step ago, so it is drawn moving evenly
+	var leave := 0.0  # seconds until those in it, who were asked to, stand beside it
 
 	func size() -> Dictionary:
 		return _size
@@ -300,6 +302,7 @@ func settle(b: Border, g: Border.Group, v: String) -> void:
 #   Cars.still(g)       does their car stand still? Only then ask them out
 #   Cars.beside(g)      where to stand: at the driver's window, or in front of someone on foot
 #   hold_door(g, s)     open the driver's door, and keep it open for s seconds; 0 shuts it
+#   ask_out(g)          the door opens, and a moment later they stand beside it. They get back in once nobody talks to them
 #   step_out(g)         they stand beside the open door
 #   get_in(b, g)        call it until it says true: they walk back to the door and sit down
 #   abandon(g)          they are not coming back; an agent drives the car away
@@ -312,12 +315,25 @@ func hold_door(g: Border.Group, sec := 1.5) -> void:
 		g.car.open = sec
 
 
+## Everybody out, please. Only while the car stands still.
+func ask_out(g: Border.Group) -> void:
+	if g.car and g.seated and g.car.speed == 0.0 and g.car.leave <= 0.0:
+		hold_door(g, OUT + 1.6)
+		g.car.leave = OUT
+
+
 ## They get out, to do something or to be taken away.
 func step_out(g: Border.Group) -> void:
 	if g.car and g.seated:
 		hold_door(g, 1.6)
+		g.car.leave = 0.0
 		g.seated = false
+		g.seat = {}
 		g.pos = g.car.door()
+		g.heading = g.car.right()  # so whoever is with them stands behind them along the car, clear of the open door
+		g.form = g.heading if g.talking else Vector2.ZERO
+		if g.looks.size() > 2:  # and the father has the place at the door
+			g.pos -= g.car.dir * 0.8
 		g.speed = 0.0
 
 
@@ -370,6 +386,12 @@ func _sit(c: Car) -> void:
 		g.pos = c.seat()
 		g.heading = c.dir
 		g.speed = c.speed
+		if g.seat.is_empty():
+			g.seat = {"inside": true, "at": Vector2.INF, "each": func(i: int) -> Vector2: return c.seat(Traffic.place(g, i)), "leave": ask_out.bind(g)}
+		g.seat.moving = c.speed != 0.0 or not c.still()
+		if g.seat.at != g.pos:
+			g.seat.at = g.pos
+			g.seat.door = c.door()
 
 
 # ---------------------------------------------------------------- time going on
@@ -381,6 +403,10 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 	for c in a.cars:
 		c.last = [c.axle, c.dir, c.rolled, c.turn]
 		c.open = maxf(0.0, c.open - dt)
+		if c.leave > 0.0:
+			c.leave -= dt
+			if c.leave <= 0.0 and c.group:
+				step_out(c.group)
 	for i in range(1, 4):
 		var ahead: Car
 		for c in _lane(a, i):
@@ -483,6 +509,8 @@ func _queue(b: Border, a: Border.Area, c: Car, ahead: Car, dt: float) -> void:
 			if o.phase == "drive" and absf(o.mid().y - c.axle.y) < 2.6 and o.mid().x < c.mid().x and o.tail().x > -14.0:
 				to = maxf(to, o.tail().x + 1.6 + (c.axle.x - c.nose().x))
 	var left := c.axle.x - to
+	if g and not g.seated and g.state in ["line", "coming", "check"] and not g.talking and g.stun <= 0.0 and not g.story_away():
+		get_in(b, g)  # nobody wants anything from them anymore
 	var hold := c.open > 0.0 or g != null and (g.talking or not g.seated)
 	var nose := c.nose() if left > 0.02 or c.speed > 0.0 else Vector2.INF
 	for p in _walkers if nose != Vector2.INF else [] as Array[Vector2]:
@@ -610,6 +638,8 @@ func _drive(b: Border, a: Border.Area, c: Car, dt: float) -> void:
 			a.cars.erase(c)
 			if c.group:
 				a.groups.erase(c.group)
+				c.group.seat = {}  # they point at each other, and nothing else would let go of them
+				c.group = null
 
 
 const STEP_ := 0.25  # meters between the points of a way
@@ -654,11 +684,14 @@ func _parked(b: Border, a: Border.Area, c: Car, dt: float) -> void:
 	if g.state != "tent" or g.talking:
 		return
 	g.t += dt
-	var bench: Vector2 = AT[a.key].wait - Vector2(1.5 * c.bay, 0.0)
+	for o in a.groups:
+		if o.rest == g and o.state == "tent" and o.path.is_empty():  # out of the jail, and back with them
+			b.stories.join(b, a, o, g)
+			break
 	if g.t < STAY - 20.0:
 		if g.seated and g.t > 2.0:
 			step_out(g)
-			b._send(g, [bench])
+			b._send(g, [bench(a.key, c)])
 	elif not g.seated and g.t > STAY - 18.0:
 		if g.path.is_empty():
 			if g.pos.distance_to(c.door()) < 0.3:
@@ -670,6 +703,11 @@ func _parked(b: Border, a: Border.Area, c: Car, dt: float) -> void:
 			g.state = "leaving"
 			if g.honest:
 				b.stakes.released(a.key)
+
+
+## Where the people of a car wait while it is looked at.
+static func bench(k: String, c: Car) -> Vector2:
+	return AT[k].wait - Vector2(1.5 * maxi(0, c.bay), 0.0)
 
 
 ## On from the bay, or back over the border.

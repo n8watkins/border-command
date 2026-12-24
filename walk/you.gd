@@ -14,6 +14,10 @@ const POSE := {
 	"taser": [Vector3(0.05, -0.14, -0.45), Vector3(-0.06, 0.04, -1), Vector3(-0.1, 1, 0), Vector3(0.9, -1, 0.2), Vector3(0.5, 0.35, 0.95)],
 	"brace": [Vector3(0.03, -0.20, -0.41), Vector3(-0.30, 0.25, -1), Vector3(-0.3, 1, 0), Vector3(0.9, -1, 0.2), Vector3(0.4, 0.7, 0.8)],
 	"grab": [Vector3(0.17, -0.13, -0.60), Vector3(-0.18, 0.0, -1), Vector3(-0.75, 0.6, 0), Vector3(0.9, -0.8, 0.2), Vector3(0.5, 0.65, 0.75)],
+	"hip": [Vector3(0.30, -0.56, -0.08), Vector3(0.05, -0.75, -0.6), Vector3(-0.3, 0.55, -0.7), Vector3(0.8, 0.1, 1.0), Vector3(0.45, 0.6, 0.7)],
+	"carry": [Vector3(0.20, -0.21, -0.43), Vector3(-0.16, 0.10, -1), Vector3(-0.12, 1, 0), Vector3(0.9, -1, 0.2), Vector3(0.45, 0.62, 0.92)],
+	"dangle": [Vector3(0.17, -0.12, -0.42), Vector3(-0.45, -0.15, -0.9), Vector3(-0.75, 0.6, 0.0), Vector3(0.9, -1, 0.2), Vector3(0.75, 0.85, 0.9)],
+	"talk": [Vector3(0.11, -0.13, -0.27), Vector3(-0.75, 0.45, -0.35), Vector3(0.15, 0.95, 0.2), Vector3(0.9, -1, 0.1), Vector3(0.45, 0.62, 0.92)],
 	"palm": [Vector3(0.19, -0.23, -0.43), Vector3(-0.15, 0.12, -1), Vector3(0.95, 0.15, -0.1), Vector3(0.9, -1, 0.2), Vector3(0.15, 0.18, 0.25)],
 }
 
@@ -75,7 +79,7 @@ func tick(dt: float, crouched: float) -> void:
 	right_t -= dt
 	left_t -= dt
 	if right_t <= 0:
-		right = "ready"
+		right = game.kit.rest_pose()
 	if left_t <= 0:
 		left = "ready"
 	_hand(body.limbs.right, right, 1.0, dt, v)

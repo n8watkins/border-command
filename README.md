@@ -38,6 +38,9 @@ The people you see are the same in every view.
 You set the rules for families, asylum claims, workers and visitors: let in, process, or turn back.
 Agents check papers, patrol the fence, chase whoever goes around it and bring water, without being told.
 You can give one agent or a whole area an order, talk to anyone in line, and decide for them yourself.
+Whoever you point at lights up, with a line that says who it is and what you can do; that is always the person the next key press is for.
+Whoever you talk to stops, turns to you and waits with their group until you are done.
+In a family everyone answers for themselves, and you can ask a parent to let the child come a few steps aside.
 You can also be one of the agents: the others carry on without them, and you can stop someone going around the fence yourself.
 When something goes wrong the news shows up and asks you about it, at most four times a day in all.
 Promising them a change is binding until seven the next morning: the answer says beforehand what it brings, what it costs and what breaking it costs, and the same promise again that day gives half.
@@ -61,13 +64,17 @@ Their story is the one they told on the beach, so nobody asks them for a second 
 There is trouble at the line now and then: someone cuts in, two men grapple, somebody films the agents, runs for the gate, will not move, or shoves an agent.
 Some of it is nothing, and you only find out by looking closer or asking.
 Leave it be, talk them down, grab and hold them, or use pepper spray or the taser; each has its own reach, odds and way of going wrong.
+You carry seven things on your belt: your hands, handcuffs, pepper spray, a taser, a flashlight, water and a radio.
+They work on any adult at any time, also on a reporter or your own agent, and without a reason that costs you: people back away, somebody films it, the news comes and trust falls.
+An older person can be badly hurt, and an agent takes no orders from you for a while.
+A parent with a child at their side sends the child aside first.
 When you go there yourself your agents leave it to you for about twenty seconds, unless someone is getting hurt.
 People tell you more than they tell an agent, and what you learn does something for the whole area when it ends well.
 There are no guns, and no force can be used on a child, by you or by an agent.
 Everything is on camera: too much force costs public trust and brings the news, and calling a real fight fine costs you too.
 When you are not there the agents deal with it by the rule you set for them: words only, words first, or force first.
 
-Someone you have stopped can be put in handcuffs, and a free agent walks them to the area's jail.
+Someone you have stopped can be put in handcuffs, by you or by an agent, and you walk them to the area's jail yourself or hand them to an agent.
 It has four cells, each costs $1k an hour while someone is in it, and after six hours people are released or handed over.
 After an hour the case has been looked into: holding someone for nothing costs you trust and shows in the day's report.
 You can let people out from above or by standing in front of the cells.
@@ -127,7 +134,7 @@ Each day ends with a report on what happened in every area and what your decisio
 | First | 1 or Enter for Normal, 2 for Hard |
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money, click a card of Arrivals along the top to go where that group comes |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
-| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, E talks, steps in, throws a line or hands over a blanket, 1-6 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it), G gate, F flashlight (at night), Tab or three scrolls out while standing still to go back up |
+| On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, 1-7 or the wheel choose a tool from your belt and a click uses it, E talks, steps in, throws a line or hands over a blanket, while you talk 1-9 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it, and looking at anyone else, for your belt), G gate, F flashlight (at night), Tab or, past the last tool, three more scrolls out while standing still to go back up |
 | Driving (Texas) | E at the door of the patrol SUV gets in, W and S drive and back up, A and D steer, Space brakes, mouse looks, V switches between the driver's seat and the view from behind, F lights, E gets out once it stands still |
 | Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
 
@@ -143,6 +150,9 @@ Each day ends with a report on what happened in every area and what your decisio
 `trouble.gd` holds the rules for trouble at the line, and `scenes.gd` its looks and controls.
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
+`meet.gd` knows who you point at, `stories.gd` what each person in a group knows and says, and `chat.gd` is the one way of talking to them, on the beach too.
+`force.gd` holds what happens when you lay hands on someone, and `kit.gd` is the belt, the handcuffs and your hands.
+`Group.seat` says where someone sits: fill it for people in a car, and talking, handcuffs and the taser work there too.
 `works.gd` holds everything money can build or hire: one table with levels, prices, ranges and what needs what, and one function for every price.
 `Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.

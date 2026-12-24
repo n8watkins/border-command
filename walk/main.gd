@@ -36,6 +36,8 @@ var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
 var traffic: Traffic  # people who come by car
 var drive: Drive  # you at the wheel
+var meet: Meet  # who you point at
+var kit: Kit  # what is on your belt
 var readout: Readout  # F3
 
 var mode := "map"
@@ -63,8 +65,9 @@ var wheel_pick := Vector2.ZERO
 var wheel_who: Border.Agent
 var wheel_at := Vector2.ZERO
 var talk_with: Border.Group
-var talk_gave := false
-var chat := {"ortiz": 0, "bell": 0}
+var talk_who := 0  # which of them
+var chat := Chat.new(self)
+var small_talk := {"ortiz": 0, "bell": 0}
 var ok_n := 0
 var later: Array[Dictionary] = []
 
@@ -177,6 +180,12 @@ func _ready() -> void:
 	sheet = PapersUi.new()
 	add_child(sheet)
 	sheet.build(self)
+	kit = Kit.new()
+	add_child(kit)
+	kit.build(self)
+	meet = Meet.new()
+	add_child(meet)
+	meet.build(self)
 	yard = Yard.new()
 	add_child(yard)
 	yard.build(self)
@@ -300,6 +309,7 @@ func _rehearse() -> void:
 	sheet.rehearse()
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
+	meet.rehearse(folk.people["stock mother"])
 	routes.rehearse(true)
 	var i := 0
 	for k: String in folk.people:
@@ -330,6 +340,7 @@ func _rehearse() -> void:
 	torch.visible = false
 	scenes.warm = false
 	skies.rehearse = false
+	meet.forget()
 	ready_ = false
 	rehearsing = false
 	folk.clear()
@@ -365,6 +376,7 @@ func begin(how: String) -> void:
 func _begin() -> void:
 	hud.reset()
 	scenes.reset()
+	kit.reset()
 	desk.strip.reset()
 	desk.picked = null
 	desk.capital.visible = false
@@ -596,6 +608,9 @@ func _show_chief(dt: float) -> void:
 
 
 func take(g: Border.Agent) -> void:
+	if g.order == "off":  # not after what you did
+		hud.note("%s does not want to talk to you right now." % g.name)
+		return
 	desk.placing = false
 	turn_ = atan2(-g.heading.x, g.heading.y)
 	sim.drive(here, g)
@@ -719,12 +734,16 @@ func gate(on: bool) -> void:
 
 
 func open_wheel() -> void:
+	kit.wheel_on = false
 	if halted() or talk_with:
 		return
 	scenes.shut()
 	wheel = true
 	wheel_pick = Vector2.ZERO
 	if scenes.wheel_open():
+		wheel_who = null
+		return
+	if kit.wheel_open(meet.at().p):
 		wheel_who = null
 		return
 	var p := folk.aimed(16.0)
@@ -739,6 +758,9 @@ func close_wheel() -> void:
 	wheel = false
 	if scenes.wheel_on:
 		scenes.wheel_pick(i)
+		return
+	if kit.wheel_on:
+		kit.wheel_pick(i)
 		return
 	if i < 0:
 		return
@@ -759,6 +781,8 @@ func wheel_choice() -> int:
 func wheel_names() -> Array:
 	if scenes.wheel_on:
 		return scenes.wheel_list().map(func(q: Array) -> String: return q[2])
+	if kit.wheel_on:
+		return kit.wheel_names()
 	return Border.ORDERS.map(func(o: String) -> String: return Border.ORDER_NAMES[o])
 
 
@@ -792,75 +816,64 @@ func ground_at(m: Vector2) -> Vector3:
 # ---------------------------------------------------------------- talking
 ## What E would do right now, in words. Empty when there is nothing.
 func can_use() -> String:
-	if drive.on:
-		return drive.can_use()
-	var step_in := scenes.prompt()
-	if step_in or scenes.menu or scenes.cells.menu:
-		return step_in
-	var sea := shore.can_use()
-	if sea:
-		return sea
-	var p := folk.aimed(3.4)
-	if not p:
-		return drive.can_use()
-	if p.mouth.playing:
-		return ""
-	if p.tag is Border.Agent:
-		return "Talk to " + p.tag.name
-	var g: Border.Group = p.tag
-	if g.state == "runner":
-		return "Stop them" if sim.driven else ""
-	if g.kind == "press":
-		return "Answer the news" if g.state == "asking" and g.path.is_empty() else ""
-	return "Talk to them" if g.state in ["line", "check", "coming", "down"] else ""
+	return meet.at().do
 
 
 func use() -> void:
 	if halted() or wheel or talk_with:
 		return
-	if drive.on:
-		drive.use()
+	if scenes.menu or scenes.cells.menu:
+		scenes.use()
 		return
-	if scenes.use():
-		return
-	if can_use() == "":
-		if not folk.aimed(3.4) or not folk.aimed(3.4).mouth.playing:
+	var to := meet.at()
+	if to.do == "":
+		if not to.p or not to.p.mouth.playing:
 			hud.hint(desk.flags.hint())
 		return
-	if shore.use():
-		return
-	var p := folk.aimed(3.4)
-	if not p:
-		drive.use()
-		return
+	match to.kind:
+		"held":
+			sim.force.let_go()
+			return
+		"scene":
+			scenes.use()
+			return
+		"cells":
+			scenes.cells.use()
+			return
+		"shore":
+			shore.use()
+			return
+		"drive":
+			drive.use()
+			return
+	var p: Person = to.p
 	if p.tag is Border.Agent:
 		var w := "bell" if p.woman else "ortiz"
-		chat[w] = chat[w] % 3 + 1
+		small_talk[w] = small_talk[w] % 3 + 1
 		you.do("right", "palm", 1.4)
-		speak_as(p, "%s_chat_%d" % [w, chat[w]])
+		var a: Border.Agent = p.tag
+		a.talking = true
+		after(speak_as(p, "%s_chat_%d" % [w, small_talk[w]]) + 0.5, func() -> void: a.talking = false)
 		return
 	if p.tag.state == "runner":
 		you.do("right", "halt", 1.6)
-		sim.catch_(sim.areas[here], p.tag, sim.driven)
+		if to.kind == "shout":
+			chat.you("Stop! Stay where you are!")
+			sim.shout_stop(here, p.tag)
+		else:
+			sim.catch_(sim.areas[here], p.tag, sim.driven)
+		return
+	if p.tag.kind != "press":
+		chat.start(p)
 		return
 	talk_with = p.tag
-	talk_gave = false
-	if talk_with.kind == "press":
-		var a: Border.Area = sim.areas[here]
-		if "ask_" + a.story in lines:
-			speak_as(folk.body_of(talk_with), "ask_" + a.story)
-		else:
-			hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
-		hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
-		return
-	talk_with.talking = true
-	you.do("right", "palm", 1.6)
-	var g := talk_with
-	sheet.prepare(g)
-	after(shout("you_hello") + 0.15, func() -> void:
-		if talk_with == g and not sheet.answering():
-			_reply(_tale(g)))
-	_choices()
+	talk_who = p.part
+	var a: Border.Area = sim.areas[here]
+	if "ask_" + a.story in lines:
+		speak_as(folk.body_of(talk_with), "ask_" + a.story)
+	else:
+		hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
+	hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
 
 
 func _tale(g: Border.Group) -> String:
@@ -868,32 +881,8 @@ func _tale(g: Border.Group) -> String:
 	return k if k in lines else "%s_%s_0" % [g.kind, g.looks[0]]
 
 
-func _reply(key: String) -> void:
-	var p := folk.body_of(talk_with)
-	if p and key in lines:
-		speak_as(p, key)
-	elif p:  # someone who came by sea, and has no recording
-		shore.reply(talk_with)
-
-
 func _choices() -> void:
-	var g := talk_with
-	var fact: String = {"family": "A family", "asylum": "Asking for asylum", "worker": "Here for work", "visitor": "Visiting"}[g.kind]
-	fact += ". Your rule: %s." % Border.VERDICT_NAMES[sim.rules[g.kind]].to_lower()
-	if Papers.by_boat(g):
-		fact += "\nThey came by boat."
-		if g.wet.kin:
-			fact += shore.told(g)
-	elif g.asked:
-		fact += "\n" + sheet.seen(g)
-	if g.thirst > 0.55:
-		fact += "\nLooks dehydrated."
-	var list := [["1", "Let them in"], ["2", "Send to processing"], ["3", "Turn them back"]]
-	if sim.checks.of(sim, g) and g.state != "down":
-		list.append(["4", "Look at the papers again" if g.asked else "Show me your papers"])
-	if g.thirst > 0.25 and not talk_gave:
-		list.append(["5", "Give them water"])
-	hud.choices(fact, list + [["E", "Leave it to your agents"]])
+	chat.show()
 
 
 func choose(n: int) -> void:
@@ -917,38 +906,32 @@ func choose(n: int) -> void:
 				speak_as(p, "ask_none" if c == "none" else "ask_more")
 			sim.answer(area, c))
 		return
-	match n:
-		1, 2, 3:
-			var v: String = Border.VERDICTS[n - 1]
-			var p := folk.body_of(g)
-			if p:
-				p.mouth.stop()
-			you.do("right", ["beckon", "point", "halt"][n - 1], 2.2)
-			talk_with = null
-			hud.choices("", [])
-			var area := here
-			after(shout("you_" + v) + 0.1, func() -> void:
-				if p and p.tag == g:
-					speak_as(p, "%s_%s" % [g.looks[0], v])
-				sim.decide(area, g, v))
-		4:
-			if not g.asked:
-				shout("you_ask")
-			sheet.open(g)
-		5:
-			if g.thirst > 0.25 and not talk_gave:
-				talk_gave = true
-				g.thirst = 0
-				g.helped = true
-				sim.areas[here].count.helped += 1
-				sim._feel(0.8, 0)
-				you.do("right", "palm", 2.2)
-				shout("you_water")
-				_choices()
+	chat.choose(n)
+
+
+## You decide about whoever you are talking to.
+func _verdict(g: Border.Group, v: String) -> void:
+	var p := folk.body_of(g)
+	if p:
+		p.mouth.stop()
+	you.do("right", {"in": "beckon", "process": "point", "back": "halt"}[v], 2.2)
+	chat.stop()
+	talk_with = null
+	hud.choices("", [])
+	var area := here
+	after(shout("you_" + v) + 0.1, func() -> void:
+		var say := "%s_%s" % [g.looks[0], v]
+		if p and p.tag == g and say in lines:
+			if g.car and "walked" in lines[say].text:
+				chat.say(g, 0, "Then I drove all this way to be told no by a stranger.")
+			else:
+				speak_as(p, say)
+		sim.decide(area, g, v))
 
 
 func end_talk() -> void:
 	sheet.close()
+	chat.stop()
 	if talk_with:
 		talk_with.talking = false
 		talk_with = null
@@ -960,6 +943,7 @@ func _input(e: InputEvent) -> void:
 	if auto or not ready_ or rehearsing:
 		return
 	if mode == "ground" and not halted():
+		var had := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		# a browser only hands over the mouse on a click or a key, not on the scroll that brought you down here
 		if OS.has_feature("web") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.is_pressed() and (e is InputEventKey and e.physical_keycode != KEY_ESCAPE or e is InputEventMouseButton and e.button_index <= MOUSE_BUTTON_MIDDLE):
 			set_mouse()
@@ -969,8 +953,16 @@ func _input(e: InputEvent) -> void:
 			else:
 				yaw -= e.relative.x * 0.0021 * mouse
 				pitch = clampf(pitch - e.relative.y * 0.0021 * mouse * upside, -1.25, 0.95)
-		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN and _scrolled_out(e.factor):
-			rise()
+		elif e is InputEventMouseButton and e.pressed and not wheel:
+			match e.button_index:
+				MOUSE_BUTTON_WHEEL_UP:
+					kit.scroll(-1, e.factor)
+				MOUSE_BUTTON_WHEEL_DOWN:
+					if not kit.scroll(1, e.factor) and _scrolled_out(e.factor):
+						rise()
+				MOUSE_BUTTON_LEFT:
+					if had:  # the click that only gives the mouse to the game does nothing else
+						kit.click()
 	if e is InputEventKey and not e.echo:
 		_key(e.physical_keycode, e.pressed)
 
@@ -1076,7 +1068,9 @@ func _key(k: int, down: bool) -> void:
 				gate(not sim.areas[here].open)
 		KEY_E:
 			if mode == "ground":
-				if talk_with:
+				if talk_with and meet.at().kind == "switch":
+					chat.turn_to(meet.at().p.part)
+				elif talk_with:
 					end_talk()
 				else:
 					use()
@@ -1091,14 +1085,22 @@ func _key(k: int, down: bool) -> void:
 			desk.shop.toggle()
 		KEY_J:
 			scenes.cells.open = mode == "area" and not scenes.cells.open
-		KEY_6, KEY_7, KEY_8:
+		KEY_6, KEY_7, KEY_8, KEY_9:
 			if mode == "ground":
-				choose(n)
+				_number(n)
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			if mode == "ground":
-				choose(n)
+				_number(n)
 			elif mode == "area":
 				desk.give(Border.ORDERS[n - 1])
+
+
+## A number on the ground: an answer while a list is open, else a tool from the belt.
+func _number(n: int) -> void:
+	if talk_with or scenes.menu or scenes.cells.menu:
+		choose(n)
+	else:
+		kit.choose(n - 1)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1201,7 +1203,7 @@ func _process(dt: float) -> void:
 			you.tick(real, 0.0)
 			if film:
 				film.call()
-			if talk_with and folk.body_of(talk_with) and folk.body_of(talk_with).position.distance_to(pos) > 4.6:
+			if talk_with and (not talk_with in sim.areas[here].groups or folk.person(talk_with, talk_who) and folk.person(talk_with, talk_who).position.distance_to(pos) > 4.6 and folk.body_of(talk_with).position.distance_to(pos) > 4.6):
 				end_talk()
 		else:
 			_overhead(real)
@@ -1222,6 +1224,9 @@ func _process(dt: float) -> void:
 		Gauge.lap("shore")
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		Gauge.lap("scenes")
+		kit.tick(dt)
+		meet.tick(real)
+		Gauge.lap("hands")
 		routes.tick(dt)
 		Gauge.lap("routes")
 		skies.tick(real, true)
@@ -1268,7 +1273,10 @@ func _trace() -> void:
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
 		"fund": sim.works.fund, "built": sim.works.things.get(here, []).map(func(q: Works.Thing) -> Array: return [q.item, q.spot, q.level, snappedf(q.left, 0.1)]), "shop": desk.shop.visible,
-		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": can_use() if mode == "ground" else "", "talk": talk_with != null, "cars": _trace_cars()}))
+		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "tool": kit.tool(), "cuffing": sim.force.cuffing.get("stage", ""), "talk": talk_with != null, "who": talk_who if talk_with else -1,
+		"near": folk.people.values().filter(func(p: Person) -> bool: return mode == "ground" and p.tag is Border.Group and p.position.distance_to(pos) < 14.0).map(func(p: Person) -> Array:
+			return [p.tag.id, p.part, p.tag.looks[p.part] if p.part < p.tag.looks.size() else "", p.tag.looks.size(), p.tag.state, snappedf(p.position.x, 0.01), snappedf(p.position.y + (0.95 if p.who.begins_with("child") else 1.4), 0.01), snappedf(p.position.z, 0.01), snappedf(p.tag.speed, 0.1), snappedf(p.tag.stun, 0.1)]),
+		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text, "cars": _trace_cars()}))
 
 
 ## Where the doors are that you can walk up to: of the patrol car, and of whoever waits at a booth.
@@ -1585,6 +1593,8 @@ func _shot(q: PackedStringArray) -> void:
 			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		elif what.begins_with("jail"):
 			await scenes.cells.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
+		elif what.begins_with("kit"):
+			await kit.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		match what:
 			"note":  # something arrives while you are standing there
 				sim.stakes.ask(sim, "hospital", here)
@@ -1592,8 +1602,8 @@ func _shot(q: PackedStringArray) -> void:
 			"wheel":
 				open_wheel()
 				wheel_pick = Vector2(95, 10)
-			"talk", "press":
-				while what == "talk" and not sim.areas[here].line().any(func(g: Border.Group) -> bool: return g.state == "line"):
+			"talk", "press", "point":
+				while what != "press" and not sim.areas[here].line().any(func(g: Border.Group) -> bool: return g.state == "line"):
 					sim.tick(0.1)
 				var l: Array[Border.Group] = sim.areas[here].line().filter(func(g: Border.Group) -> bool: return g.state == "line")
 				var g: Border.Group = sim.areas[here].press if what == "press" else l[0]
@@ -1603,7 +1613,8 @@ func _shot(q: PackedStringArray) -> void:
 				look = Vector2(yaw, pitch)
 				last_look = look
 				await _frames(2)
-				use()
+				if what != "point":
+					use()
 		if what.begins_with("sea"):
 			await shore.pose_shot(what, float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 	if papers:
@@ -1718,7 +1729,7 @@ func _smooth() -> void:
 
 
 func _bench() -> void:
-	for q in [["tx", "queue"], ["tx", "queue above"], ["tx", "ground"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
+	for q in [["tx", "queue"], ["tx", "queue above"], ["tx", "ground"], ["tx", "line"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
 		if args.bench and q[0] != args.bench:  # --bench=ca for one area only
 			continue
 		if q[1] == "ground":
@@ -1727,6 +1738,8 @@ func _bench() -> void:
 			_hold_weather("tx", "clear")
 			sim.cars.fill(sim, sim.areas.tx, 14)
 			await _stand("tx", 6, -9.0, -35, -3)
+		elif q[1] == "line":  # in front of the first in line, close enough to talk to them
+			await _stand(q[0], 0.9, 0.1, 30, 0)
 		elif q[1] == "beach":  # back along the beach at the bluff and the crossing
 			await _stand(q[0], -40, 128, 160, 0)
 		else:
@@ -1745,7 +1758,11 @@ func _bench() -> void:
 			var n := Time.get_ticks_usec()
 			worst = maxi(worst, n - last)
 			last = n
-		print("BENCH %s %s fps=%.1f worst_ms=%.1f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0,
+		var script := Time.get_ticks_usec()
+		for i in 60:
+			_process(1.0 / 60.0)
+		script = Time.get_ticks_usec() - script
+		print("BENCH %s %s fps=%.1f worst_ms=%.1f script_ms=%.2f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0, script / 60000.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
 
 
@@ -1846,6 +1863,15 @@ func _selftest() -> void:
 		for look_: String in {"family": ["mother"], "asylum": ["elder", "youth"], "worker": ["worker"], "visitor": ["youth", "elder", "mother"]}[k]:
 			for end in ["0", "ask_y", "ask_n"]:
 				check.call("%s_%s_%s" % [k, look_, end] in lines, "%s %s has the line %s" % [k, look_, end])
+	if args.selftest == "people":  # only this part, for a quick look
+		await enter("tx")
+		run.call(40)
+		await meet.selftest(check, run)
+		await meet.selftest_each(check, run)
+		await kit.selftest(check, run)
+		print("SELFTEST PEOPLE ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
+		get_tree().quit(0 if bad.is_empty() else 1)
+		return
 	run.call(20)
 	check.call(mode == "map" and desk.map.visible and world.get_parent() == null, "you start on the map")
 	for k: String in Border.AREAS:
@@ -1945,7 +1971,7 @@ func _selftest() -> void:
 	look_v = Vector2.ZERO
 	folk.body_of(g).mouth.stop()  # you cannot cut in while they say something
 	run.call(1)
-	check.call(can_use() == "Talk to them", "you can talk to someone in line (%s)" % can_use())
+	check.call(can_use().begins_with("Talk to "), "you can talk to someone in line (%s)" % can_use())
 	use()
 	run.call(20)
 	check.call(talk_with == g and g.talking and hud.talk_box.visible, "they stop and listen")
@@ -1954,6 +1980,9 @@ func _selftest() -> void:
 	run.call(120)
 	check.call(g.verdict == "in" and talk_with == null, "your decision counts")
 	await sheet.selftest_detain(check, run)
+	await meet.selftest(check, run)
+	await meet.selftest_each(check, run)
+	await kit.selftest(check, run)
 	sim.trouble.on = true
 	await scenes.selftest(check, run)
 	await _drive_test(check, run)

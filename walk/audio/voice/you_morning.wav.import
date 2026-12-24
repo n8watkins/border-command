@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dtouhn14d676w"
-path="res://.godot/imported/you_hello.wav-f017bea59f5edde413c4ad5489e59856.sample"
+uid="uid://pi1wh3t4wnry"
+path="res://.godot/imported/you_morning.wav-26e9e17fcf1796b612db1c9422f5400d.sample"
 
 [deps]
 
-source_file="res://audio/voice/you_hello.wav"
-dest_files=["res://.godot/imported/you_hello.wav-f017bea59f5edde413c4ad5489e59856.sample"]
+source_file="res://audio/voice/you_morning.wav"
+dest_files=["res://.godot/imported/you_morning.wav-26e9e17fcf1796b612db1c9422f5400d.sample"]
 
 [params]
 
