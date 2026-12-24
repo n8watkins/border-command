@@ -596,6 +596,11 @@ func selftest(check: Callable, run: Callable) -> void:
 	run.call(10)
 	game._key(KEY_4, true)
 	run.call(20)
+	if g.seated:
+		check.call(b.force.why_not(b, game.here, g, 0, "taser") == "Ask them to step out first", "not through the window of a car")
+		g.talking = true
+		b.cars.step_out(g)
+		run.call(20)
 	var p: Person = game.folk.person(g, 0)
 	meet.stand_by(p, 3.0)
 	run.call(1)
@@ -609,6 +614,7 @@ func selftest(check: Callable, run: Callable) -> void:
 		b.force.taser = 0.0
 		b.force.use(b, game.here, g, 0, "taser")
 	run.call(3)
+	g.talking = false
 	check.call(g.stun > 0 and p.sk.get_node("Bend").act == "shocked", "you can tase someone in line, and they go down")
 	check.call(b.public < was - 5.0 and b.trouble.tape[-1].you, "and trust falls with it (%.0f to %.0f): %s" % [was, b.public, b.trouble.tape[-1].text])
 	check.call(b.areas[game.here].press != null or b.newsroom.visits > 0, "the news comes")
@@ -632,6 +638,10 @@ func selftest(check: Callable, run: Callable) -> void:
 	meet.stand_by(p, 1.4)
 	click()
 	check.call(b.force.cuffing.get("tag") == g, "handcuffs: they are told to turn around")
+	for i in 60:
+		if not g.seated:  # out of the car first
+			break
+		run.call(1)
 	run.call(46)
 	var back := Vector2(-sin(p.heading), cos(p.heading))
 	check.call(back.dot((g.pos - b.player).normalized()) > 0.8, "they turn their back to you")

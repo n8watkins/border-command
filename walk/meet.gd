@@ -256,6 +256,10 @@ func selftest_each(check: Callable, run: Callable) -> void:
 	check.call(not game.hud.talk_rows.get_children().any(func(n: Node) -> bool: return "papers" in (n.get_child(1) as Label).text), "papers stay with the adult")
 	# a few steps aside
 	game.chat.turn_to(0)
+	if three.seated:
+		game._key(KEY_8, true)
+		run.call(90)
+		check.call(not three.seated and three.talking, "a family in a car gets out when you ask")
 	var kid: Person = game.folk.person(three, 1)
 	var was := kid.position
 	game._key(KEY_7, true)
@@ -274,7 +278,10 @@ func selftest_each(check: Callable, run: Callable) -> void:
 	game._key(KEY_E, true)
 	var here := g.pos
 	run.call(100)
-	check.call(g.pos.distance_to(here) < 0.1 and g.heading.dot((b.player - g.pos).normalized()) > 0.95, "they stand still and look at you")
+	var still := g.pos
+	run.call(10)
+	check.call(g.pos.distance_to(here) < (3.0 if g.seated else 0.1) and g.pos == still and (g.seated or g.heading.dot((b.player - g.pos).normalized()) > 0.95), "they stand still and look at you")
+	here = still
 	game.end_talk()
 	run.call(60)
 	check.call(g.pos.distance_to(here) > 0.8, "and go on when you are done")

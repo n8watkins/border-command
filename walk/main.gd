@@ -1885,6 +1885,7 @@ func _selftest() -> void:
 		var before: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
 		land(Vector2(-7.5, 3))
 		run.call(1200)
+		await get_tree().process_frame  # steps without a real frame pile up work, and thousands of them take minutes to catch up on
 		var now: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
 		check.call(now > before, "%s: the other two kept working (%d more people)" % [k, now - before])
 		# walk into the fence
@@ -1906,9 +1907,13 @@ func _selftest() -> void:
 		go_map()
 		run.call(30)
 		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
+		await get_tree().process_frame
 	await shore.test(check, run)
+	await get_tree().process_frame
 	await steps.selftest(check, run)
+	await get_tree().process_frame
 	await ambience.selftest(check, run)
+	await get_tree().process_frame
 	begin(Mode.FIRST)
 	# orders by wheel and from above
 	await enter("tx")
@@ -1960,6 +1965,7 @@ func _selftest() -> void:
 	var stands := func(q: Border.Group) -> bool: return q.state == "line" and q.path.is_empty()  # and is not still walking up
 	while (sim.trouble.here("tx") or not sim.areas.tx.line().any(stands)) and tries < 80:
 		run.call(40)
+		await get_tree().process_frame
 		tries += 1
 	var g: Border.Group = sim.areas.tx.line().filter(stands)[0]
 	land(Cars.beside(g) if g.seated else g.pos + Vector2(0, 1.6))

@@ -1336,7 +1336,7 @@ func selftest(check: Callable, run: Callable) -> void:
 	run.call(60)
 	check.call(g.verdict == "back" and g.state == "leaving" and t.here("tx") == null, "and he goes")
 	run.call(60)
-	check.call(bent.values().all(func(b: Bend) -> bool: return b.act in ["drive", "ride", "hand", "sill"]), "everybody stands up straight again, but for those in a car (%s)" % ", ".join(bent.values().map(func(b: Bend) -> String: return b.act)))
+	check.call(bent.values().all(func(b: Bend) -> bool: return b.act in ["drive", "ride", "hand", "sill"] or b.act == "" and b.since < 3.0), "everybody stands up straight again, but for those in a car (%s)" % ", ".join(bent.values().map(func(b: Bend) -> String: return b.act)))
 	await stage("trouble:fight:bad:look:0.2", Vector2(1.1, 0.6), 0, -6)
 	frozen = false
 	run.call(1)
