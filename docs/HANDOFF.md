@@ -13,37 +13,33 @@ Update this file when a branch lands or a plan changes.
 
 ## Check first
 
-1. `gh pr list`: which of pull requests 25, 28 and 29 are still open, and has main moved past `5cb4fcd`?
-2. Are the branches `cars`, `talk-voices` and `speed2` at the commits named in their reports, or further?
+1. `gh pr list`: is pull request 25 still open, and what has landed on main since the voices (pull request 28)?
+2. Are the branches `cars` and `speed2` at the commits named in their reports, or further?
 3. The helpers that wrote the reports are gone; nobody else works on these branches.
 
 ## Where things stand
 
 | What | State |
 |---|---|
-| Main and <https://bordercommand.n8builds.dev> | The start screen, Normal and Hard, groups that arrive in waves, talking to each person, handcuffs, pepper spray, taser, sounds that follow the ground and the place |
-| Voices and stories, pull request 28, `talk-voices` | Built, not reviewed |
+| Main | The start screen with credits, Normal and Hard, groups that arrive in waves, talking to each person with voices and stories that may not add up, handcuffs, pepper spray, taser, sounds that follow the ground and the place |
+| <https://bordercommand.n8builds.dev> | The same without voices, stories and credits: it still has main of `d540d99` |
 | Cars in Texas, pull request 25 (draft), `cars` | Not ready: public trust falls too far |
 | Browser speed, `speed2`, no pull request yet | Written, not proven: no valid times before and after |
 
 ## The work, in order
 
-1. **Voices and stories.**
-   Review what `docs/handoff/voices.md` lists.
-   Done when the self-test, the rule tests and a real-key run pass on the last commit, two night pictures look right, and it is merged.
-2. **Cars in Texas.**
-   Merge main in, settle public trust, then finish the list in `docs/handoff/cars.md`.
+1. **Cars in Texas.**
+   Merge main in (voices and credits both touch the same files), add the car pack to `walk/data/credits.json`, settle public trust, then finish the list in `docs/handoff/cars.md`.
    Done when the self-test passes ten times in a row, the real-key runs with cars pass, new pictures look right, and it is merged.
-3. **Browser speed**, on the owner's PC only.
+2. **Browser speed**, on the owner's PC only.
    Follow `docs/handoff/speed.md`.
    Done when the times show a gain on foot and no loss from above, against main of that day at the normal frame limit.
-4. **A credits page** in the start screen and the pause menu.
-   Some licenses ask for their notice to come with the game, and the car pack requires a visible credit.
-   Godot gives its own notices through `Engine.get_license_text()` and `Engine.get_copyright_info()`.
-   Done before the cars reach the public site.
-5. **Cars in San Diego**, after Texas; the plan is at the end of `docs/handoff/cars.md`.
+3. **Cars in San Diego**, after Texas; the plan is at the end of `docs/handoff/cars.md`.
 
-The first three all change `walk/main.gd`: merge one at a time and bring main into the others after each.
+The first two both change `walk/main.gd`: merge one at a time and bring main into the other after it.
+
+The voices landed on 2026-12-23 after 735 rule checks, the self-test, real keys through every control, and one lie and one honest mistake played to the end.
+Still open from them: nobody has listened to all the voices, and balance on Hard was not measured.
 
 ## Wanted after that, in the planned order
 
@@ -81,6 +77,5 @@ The first three all change `walk/main.gd`: merge one at a time and bring main in
 - Browser runs on the graphics card go through `gpu-run`, one at a time, with the same lock in front.
 - The playable copy is `python3 tools-src/web_serve.py` in the main checkout, at `http://localhost:8060/`; copy a tested `build/web` there.
 - The public site: `python3 -I tools-src/online.py`, a key test on `build/online`, `wrangler deploy`, and a key test on the site itself.
-  It has the same game as main, except for the lighter rule tests and this setup.
 - The scripts in `docs/handoff/scripts/` were made there and have paths of that PC in them; read them as recipes.
 - Notes that are not public are in `~/ops/handoffs/border-command/`.

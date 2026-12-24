@@ -1,6 +1,7 @@
 # Voices, stories and families: report of the lane, 2026-12-23 18:30
 
 PR 28, <https://github.com/n8watkins/border-command/pull/28>, branch `talk-voices`, commit `47c87c31dc9847d583004de44055fdd65da619cd`, contains main `5cb4fcd`, mergeable, not merged.
+Update, late on 2026-12-23: reviewed, tested in a browser and merged; `docs/HANDOFF.md` says what is still open.
 The coordinator has not reviewed or tested it yet: everything below is the lane's own report.
 Worktree: `~/worktrees/border-command-talk`, clean, with a browser build of that commit in `build/web`.
 
