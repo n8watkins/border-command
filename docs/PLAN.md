@@ -132,9 +132,11 @@ Kokoro is only used until everything is recorded again, and Piper never.
 
 | Who | Voices the owner kept |
 |---|---|
-| A mother, an older man, the reporter | 1 |
+| Eddie, a mother, an older man, the reporter | 1 |
 | A young man, Ortiz | 2 |
-| A worker, Eddie, a child, a protester | 1 and 2 |
+| A worker, a child, a protester | 1 and 2, for different people |
+
+They heard two new lines in each of these voices on the same day and kept them, so copying a clip works.
 
 The kept clips are in `tools-src/cast/`, with the line they say and the description they were made from in `cast.json`.
 They are made-up voices and copy nobody real.
