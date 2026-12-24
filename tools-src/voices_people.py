@@ -1,11 +1,12 @@
-"""Speaks every sentence people can say in person with Kokoro, and packs each voice into walk/data/voices/<voice>.bin and .json.
+"""Speaks every sentence people can say in person with Kokoro, and packs each voice into walk/data/voices/<voice>.bin.
 The list comes from the game itself:
   godot --headless --path walk -s res://say_list.gd -- say.json
 Run: python voices_people.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <walk dir> say.json <work folder> [voice ...]
 Sentences already in the work folder are kept, so only new ones are spoken. Needs kokoro-onnx, scipy and ffmpeg with libvorbis.
 
 How a sentence is read ("calm", "nervous", "upset") is set by the sentence, and is the same in the honest and the untrue version.
-Every recording is Ogg Vorbis, mono. Their first pages are the same bytes, so a voice keeps them once ("head")."""
+Every recording is Ogg Vorbis, mono. Their first pages are the same bytes, so a voice keeps them once ("head").
+A file is: how long the list is (4 bytes), the list (JSON: where each sentence is, its seconds, its loudness for the lips), the recordings."""
 import hashlib
 import json
 import os
@@ -115,8 +116,8 @@ def main():
             head = head or b[:h]
             out[text] = [len(head) + len(blob), len(b) - h, round(len(x) / RATE, 3), loudness(x)]
             blob += b[h:]
-        open(f"{walk}/data/voices/{voice}.bin", "wb").write(head + blob)
-        json.dump({"head": len(head), "say": out}, open(f"{walk}/data/voices/{voice}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+        list_of = json.dumps({"head": len(head), "say": out}, ensure_ascii=False, separators=(",", ":")).encode()
+        open(f"{walk}/data/voices/{voice}.bin", "wb").write(struct.pack("<I", len(list_of)) + list_of + head + blob)
         print(f"{voice}: {len(out)} sentences, {sum(q[2] for q in out.values()):.0f} s, {(len(head) + len(blob)) / 1000:.0f} kB", flush=True)
 
 

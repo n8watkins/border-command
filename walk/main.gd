@@ -36,6 +36,7 @@ var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
 var meet: Meet  # who you point at
 var kit: Kit  # what is on your belt
+var readout: Readout  # F3
 
 var mode := "map"
 var here := "tx"
@@ -109,7 +110,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth") or args.has("film")
+	auto = args.has("shot") or args.has("selftest") or args.has("bench") or args.has("tour") or args.has("smooth") or args.has("film") or args.has("measure")
 	if auto:
 		get_window().unfocusable = true
 	cam = Camera3D.new()
@@ -128,6 +129,7 @@ func _ready() -> void:
 	hud.game = self
 	add_child(hud)
 	hud.build()
+	readout = Readout.add(self, hud)
 	desk = Desk.new()
 	desk.game = self
 	desk.hud = hud
@@ -200,13 +202,18 @@ func _build(k: String) -> void:
 	desk.load_text("Getting %s ready" % Border.NAMES[k])
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var from := Time.get_ticks_msec()
 	var w := World.new()
 	add_child(w)
 	w.build(k)
+	var built := Time.get_ticks_msec()
 	shore.furnish(w)
 	worlds[k] = w
+	var ready_at := Time.get_ticks_msec()
 	if World.simple():
 		await _warm(w)
+	if args.has("measure"):
+		print("MEASURE note %s: ground and plants %d ms, boats %d ms, shaders %d ms" % [k, built - from, ready_at - built, Time.get_ticks_msec() - ready_at])
 	remove_child(w)
 	desk.load_text("")
 
@@ -225,7 +232,7 @@ func _warm(w: World) -> void:
 		if mesh:
 			for i in mesh.get_surface_count():
 				var m: Material = n.material_override if n.material_override else mesh.surface_get_material(i)
-				var kind := (m as ShaderMaterial).shader.resource_path.get_file() if m is ShaderMaterial else "plain%d%d%d" % [int(m.normal_enabled), m.transparency, m.cull_mode] if m is StandardMaterial3D else ""
+				var kind := (m as ShaderMaterial).shader.resource_path.get_file() if m is ShaderMaterial else _plain(m) if m is StandardMaterial3D else ""
 				kind += n.get_class() + ("s" if n.cast_shadow else "")
 				if not kind in one:
 					one[kind] = n
@@ -234,6 +241,9 @@ func _warm(w: World) -> void:
 		was[n] = [n.visible, n.visibility_range_begin, n.visibility_range_end]
 		n.visible = false
 	var i := 0
+	var lights: Array[Node] = w.find_children("*", "SpotLight3D", true, false)
+	var lit := lights.map(func(l: Light3D) -> bool: return l.visible)
+	lights.append(torch)
 	for kind in one:
 		i += 1
 		desk.load_text("Getting %s ready\n%d of %d" % [Border.NAMES[w.area], i, one.size()])
@@ -243,18 +253,37 @@ func _warm(w: World) -> void:
 		n.visibility_range_begin = 0
 		n.visibility_range_end = 0
 		n.extra_cull_margin = 16000
-		for night in [true, false]:  # lamps on and lamps off are two different shaders
-			for l in w.lamps:
-				l[0].visible = night
-			torch.visible = night
+		for night in [true, false]:  # in the reach of a lamp and out of it are two different shaders
+			for l in lights:
+				l.visible = night
 			await get_tree().process_frame
 			await get_tree().process_frame
 		n.visible = false
 		n.extra_cull_margin = 0
+	for k in lit.size():
+		lights[k].visible = lit[k]
+	torch.visible = false
 	for n: GeometryInstance3D in all:
 		n.visible = was[n][0]
 		n.visibility_range_begin = was[n][1]
 		n.visibility_range_end = was[n][2]
+
+
+## Everything about a plain material that makes it another shader: its switches and choices, and which pictures it has.
+func _plain(m: StandardMaterial3D) -> String:
+	if not m in _kinds:
+		var s := "plain"
+		for p in m.get_property_list():
+			if p.usage & PROPERTY_USAGE_STORAGE and p.name != "render_priority":
+				if p.type in [TYPE_BOOL, TYPE_INT]:
+					s += str(int(m.get(p.name))) + "."
+				elif p.type == TYPE_OBJECT and p.name.ends_with("texture"):
+					s += "t" if m.get(p.name) else "-"
+		_kinds[m] = s
+	return _kinds[m]
+
+
+var _kinds := {}  # material -> what _plain says
 
 
 ## People, your own arms and the bodycam picture need the same: stand at the gate for a moment, then start over.
@@ -283,6 +312,12 @@ func _rehearse() -> void:
 	skies.tick(0.02, true)
 	world.set_hour(12.0)
 	await _frames(2)
+	var lights := world.find_children("*", "SpotLight3D", true, false).filter(func(l: Light3D) -> bool: return l.visible)
+	for l: Light3D in lights:  # the same out of the reach of any lamp
+		l.visible = false
+	await _frames(2)
+	for l: Light3D in lights:
+		l.visible = true
 	world.set_hour(21.0)  # lamps on is another shader for each of them
 	torch.visible = true
 	await _frames(3)
@@ -520,6 +555,7 @@ func enter(k: String) -> void:
 	if mode == "ground":
 		_leave_ground()
 	_show_area(k)
+	voices.prepare(k)
 	desk.rules_box.visible = false
 	mode = "area"
 	focus = Vector2(-1, 3)
@@ -974,6 +1010,8 @@ func _key(k: int, down: bool) -> void:
 	if k == KEY_F11 and down:
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if k == KEY_F3 and down:
+		readout.toggle()
 	if hud.menu_open:
 		return
 	if k == KEY_Q and mode == "ground":
@@ -1109,7 +1147,9 @@ func _process(dt: float) -> void:
 		return
 	clock += dt
 	voices.tick(dt)
+	Gauge.start()
 	sim.tick(dt * (1.0 if mode == "ground" else pace))
+	Gauge.lap("rules")
 	if sim.stakes.over:  # the career is over, whatever you were doing
 		if talk_with:
 			end_talk()
@@ -1157,15 +1197,23 @@ func _process(dt: float) -> void:
 			cam.fov = lerpf(fly_fov, cam.fov, k)
 			you.visible = mode == "ground" and fly > 0.93
 			post_rect.visible = mode == "ground" and fly > 0.5
+		Gauge.lap("camera")
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		Gauge.lap("people")
 		shore.sync(dt)
+		Gauge.lap("shore")
 		scenes.tick(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		Gauge.lap("scenes")
 		kit.tick(dt)
 		meet.tick(real)
+		Gauge.lap("hands")
 		routes.tick(dt)
+		Gauge.lap("routes")
 		skies.tick(real, true)
 		world.set_hour(sim.hour())
+		Gauge.lap("sky")
 		yard.tick(dt)
+		Gauge.lap("yard")
 		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
@@ -1181,8 +1229,12 @@ func _process(dt: float) -> void:
 		if sim.public < 22 and clock > _quiet.get("hayes_public", 20.0):
 			_quiet.hayes_public = clock + 240
 			hud.say(0.5, "hayes_public")
+	Gauge.lap("other")
 	hud.tick(dt)
+	Gauge.lap("hud")
 	desk.tick(dt)
+	Gauge.lap("desk")
+	Gauge.frames += 1
 
 
 var _traced := 0
@@ -1202,6 +1254,8 @@ func _trace() -> void:
 		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "tool": kit.tool(), "cuffing": sim.force.cuffing.get("stage", ""), "talk": talk_with != null, "who": talk_who if talk_with else -1,
 		"near": folk.people.values().filter(func(p: Person) -> bool: return mode == "ground" and p.tag is Border.Group and p.position.distance_to(pos) < 14.0).map(func(p: Person) -> Array:
 			return [p.tag.id, p.part, p.tag.looks[p.part] if p.part < p.tag.looks.size() else "", p.tag.looks.size(), p.tag.state, snappedf(p.position.x, 0.01), snappedf(p.position.y + (0.95 if p.who.begins_with("child") else 1.4), 0.01), snappedf(p.position.z, 0.01), snappedf(p.tag.speed, 0.1), snappedf(p.tag.stun, 0.1)]),
+		"voices": [voices.banks.keys(), voices.missing.size(), voices.talking.size()],
+		"odd": sim.areas[here].groups.filter(func(g: Border.Group) -> bool: return mode == "ground" and g.story != null and g.story.sit != "").map(func(g: Border.Group) -> Array: return [g.id, g.story.sit, g.story.lie, g.story.souls.map(func(q: Stories.Soul) -> float: return snappedf(q.nerve, 0.01))]) if here else [],
 		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text}))
 
 
@@ -1374,7 +1428,12 @@ func _run_auto() -> void:
 		desk.shop.stage("build:" + args.built)
 	for i in int(args.get("run", "45")) * 10:
 		sim.tick(0.1)
-	if args.has("tour"):
+	if args.has("measure"):
+		var m := Measure.new()
+		m.game = self
+		add_child(m)
+		await m.run(args.measure)
+	elif args.has("tour"):
 		await _tour()
 	elif args.has("film"):
 		await Film.new().run(self)

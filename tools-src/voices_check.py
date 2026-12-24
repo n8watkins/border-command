@@ -33,9 +33,10 @@ def pitch(x):
 
 
 bad = 0
-for f in sorted(Path(sys.argv[1], "data/voices").glob("*.json")):
-    d = json.loads(f.read_text())
-    b = f.with_suffix(".bin").read_bytes()
+for f in sorted(Path(sys.argv[1], "data/voices").glob("*.bin")):
+    b = f.read_bytes()
+    at = 4 + int.from_bytes(b[:4], "little")
+    d, b = json.loads(b[4:at]), b[at:]
     level, tops, pitches, odd = [], [], [], []
     for text, (at, size, sec, _loud) in d["say"].items():
         x = decode(b[: d["head"]] + b[at : at + size])

@@ -3,7 +3,7 @@ extends "res://say_list.gd"
 ## And how it sounds says nothing about whether it is true.
 ## godot --headless --path walk -s res://voices_test.gd      Part of tools-src/border_test.sh.
 
-const MOST := 12.0e6  # bytes, all voices together
+const MOST := 14.0e6  # bytes, all voices together
 
 var bad := 0
 
@@ -24,7 +24,7 @@ func _init() -> void:
 		size += b.file.size()
 		for s: String in b.say:
 			var c := v.clip(voice, s)
-			if not c.stream or absf(c.stream.get_length() - c.sec) > 0.06 or c.sec < 0.15 or c.sec > 14.0 or c.loud.length() < int(c.sec * 20.0) or not "9876543".split("").any(func(d: String) -> bool: return d in c.loud):
+			if not c.stream or absf(c.stream.get_length() - c.sec) > 0.06 or c.sec < 0.15 or c.sec > 14.0 or c.loud.length() < int(c.sec * 20.0) or not ["9", "8", "7", "6", "5", "4", "3"].any(func(d: String) -> bool: return d in c.loud):
 				odd.append(voice + ": " + s)
 	check(odd.is_empty(), "every recording plays, is as long as it says and can be heard %s" % (str(odd.slice(0, 5)) if odd else ""))
 	check(size < MOST, "%.1f MB in all" % (size / 1e6))

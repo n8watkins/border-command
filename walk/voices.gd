@@ -2,6 +2,8 @@ class_name Voices
 extends RefCounted
 ## What people say to you in person, out loud. Every sentence is recorded once per voice (tools-src/voices_people.py) and put together here.
 ## A voice is one file in data/voices, read when somebody first speaks with it, never at the start.
+## In the browser these files lie beside the game and not in it (tools-src/web.sh), so nobody waits for them to begin: they come one after
+## the other once you look at an area, the ones you need soonest first. Until one is there its people are read, not heard.
 ## How someone sounds comes from who they are and what the sentence is, never from whether it is true.
 
 ## look -> one or two voices. Which one someone has goes by their body, so it never changes.
@@ -25,6 +27,10 @@ const GAP := 0.10  # between two sentences
 
 var game: Node3D
 var banks := {}  # voice -> {"say": {sentence: [from, bytes, seconds, loudness]}, "head": the part every recording shares, "file"}
+var wanted := []  # voices still to be fetched, in the browser
+var _line: HTTPRequest  # fetches one at a time
+var _coming := ""
+var _tries := {}
 var missing := {}  # sentences nobody recorded, for the tests
 var talking := []  # who is in the middle of something: {"player", "clips", "i", "person", "wait"}
 
@@ -57,14 +63,72 @@ static func of(g: Border.Group, i: int) -> String:
 
 
 func bank(voice: String) -> Dictionary:
-	if not banks.has(voice):
-		var b := {"say": {}}
-		var f := FileAccess.open("res://data/voices/%s.json" % voice, FileAccess.READ)
-		if f:
-			b = JSON.parse_string(f.get_as_text())
-			b.file = FileAccess.get_file_as_bytes("res://data/voices/%s.bin" % voice)
-		banks[voice] = b
+	if banks.has(voice):
+		return banks[voice]
+	var path := "res://data/voices/%s.bin" % voice
+	if FileAccess.file_exists(path):
+		banks[voice] = open(FileAccess.get_file_as_bytes(path))
+	elif OS.has_feature("web") and _tries.get(voice, 0) < 3:
+		if voice != _coming:
+			wanted.erase(voice)
+			wanted.push_front(voice)
+			_fetch()
+		return {"say": {}, "coming": true}
+	else:
+		banks[voice] = {"say": {}}
 	return banks[voice]
+
+
+## A voice file: how long the list is, the list, then the recordings.
+static func open(bytes: PackedByteArray) -> Dictionary:
+	if bytes.size() < 8 or bytes.decode_u32(0) > bytes.size() - 4:
+		return {"say": {}}
+	var from := 4 + bytes.decode_u32(0)
+	var b: Variant = JSON.parse_string(bytes.slice(4, from).get_string_from_utf8())
+	if not b is Dictionary:
+		return {"say": {}}
+	b.file = bytes.slice(from)
+	return b
+
+
+## You are in that area now: its chief first, that is you, then everyone else. Does nothing on the PC, where they are all here.
+func prepare(area: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	if _line == null:
+		_line = HTTPRequest.new()
+		_line.accept_gzip = false  # the browser has unpacked it already
+		_line.download_chunk_size = 262144
+		_line.request_completed.connect(_came)
+		game.add_child(_line)
+		for look: String in CAST:
+			wanted.append_array(CAST[look])
+		wanted.append_array(["girl", "boy"] + AGENTS.values() + CHIEFS.values())
+	if not banks.has(CHIEFS[area]) and _coming != CHIEFS[area]:
+		wanted.erase(CHIEFS[area])
+		wanted.push_front(CHIEFS[area])
+	_fetch()
+
+
+func _fetch() -> void:
+	if _line == null or _coming or wanted.is_empty():
+		return
+	_coming = wanted.pop_front()
+	var from: String = JavaScriptBridge.eval("new URL('voices/%s.bin', location.href).href" % _coming, true)
+	if _line.request(from) != OK:
+		_came(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+
+
+func _came(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var voice := _coming
+	_coming = ""
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		banks[voice] = open(body)
+	else:
+		_tries[voice] = _tries.get(voice, 0) + 1
+		if _tries[voice] < 3:
+			wanted.append(voice)
+	_fetch.call_deferred()
 
 
 ## One recorded sentence: {"stream", "sec", "loud"}. Every recording begins with the same bytes, which are kept only once.
@@ -72,7 +136,8 @@ func clip(voice: String, sentence: String) -> Dictionary:
 	var b := bank(voice)
 	var q: Variant = b.say.get(sentence)
 	if q == null:
-		missing[voice + ": " + sentence] = true
+		if not b.has("coming"):
+			missing[voice + ": " + sentence] = true
 		return {"stream": null, "sec": 0.3 + sentence.length() * 0.055, "loud": ""}
 	if q is Array:
 		var bytes: PackedByteArray = b.file.slice(0, int(b.head))

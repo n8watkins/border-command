@@ -171,7 +171,9 @@ func _process(dt: float) -> void:
 	if far > 4.0 and not cam.is_position_in_frustum(global_position + Vector3(0, 1, 0)):
 		wait = 0.12
 	if _owed >= wait * _late:
+		Gauge.start()
 		anim.advance(_owed)
+		Gauge.lap("moving")
 		_owed = 0.0
 
 
