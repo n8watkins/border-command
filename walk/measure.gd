@@ -45,6 +45,8 @@ func run(what: String) -> void:
 				await _moves()
 			"events":
 				await _events()
+			"tools":
+				await _tools()
 			"long":
 				await _long()
 			_:
@@ -327,6 +329,58 @@ func _events() -> void:
 		game._hold_weather(k, "storm:1+wind:1")
 		await _pause(4.0)
 		_close("events_" + k)
+
+
+## Everything on your belt, taken out and used for the first time, by day and again at night.
+func _tools() -> void:
+	var sim: Border = game.sim
+	var kit: Kit = game.kit
+	sim.trouble.on = false
+	for hour: float in [6.0, 15.0]:
+		var one := "tools_day" if hour < 12 else "tools_night"
+		sim.clock = 6.0 * Border.HOUR
+		game._hold_weather("tx", "clear")
+		await game._stand("tx", -8, -3, -80, -3)
+		var line := func() -> Array: return sim.areas.tx.line().filter(func(g: Border.Group) -> bool: return g.state == "line" and g.path.is_empty() and g.wet == null and g.looks.size() == 1 and g.looks[0] in ["worker", "youth"])
+		for i in 6000:
+			if line.call().size() > 2:
+				break
+			sim.tick(0.1)
+		var who: Array = line.call()
+		sim.clock = hour * Border.HOUR
+		await _pause(1.5)
+		_open(one)
+		for tool: String in Kit.TOOLS:
+			var g: Border.Group = who[(0 if tool == "taser" else 1 if tool == "spray" else 2) % who.size()] if who else null
+			if g:  # after dark there may be nobody left, and then it is used on the air
+				g.talking = true
+				say("step walk up")
+				game.pos = game.world.at(g.pos.x - 1.3, g.pos.y + 0.2)
+				sim.player = Vector2(g.pos.x - 1.3, g.pos.y + 0.2)
+				var to: Vector3 = game.world.at(g.pos.x, g.pos.y) - game.pos
+				game.yaw = atan2(-to.x, -to.z)
+				game.pitch = -0.08
+				await _pause(0.8)
+			say("step take out " + tool)
+			kit.choose(Kit.TOOLS.find(tool))
+			await _pause(1.0)
+			say("step use " + tool)
+			var p: Person = game.folk.person(g, 0) if g else null
+			if tool in ["spray", "taser"]:
+				for i in 300:  # until the dice say hit
+					var was: int = sim.force.rng.state
+					if sim.force.rng.randf() < 0.7:
+						sim.force.rng.state = was
+						break
+			if tool in Force.HOW:
+				kit.force(tool, p)
+				if tool == "cuffs":
+					await _pause(5.5)
+			elif tool != "hands":
+				kit.click()
+			await _pause(3.0)
+		_close(one)
+		sim.force.stop_cuffing()
 
 
 ## The test's own work goes after the picture is drawn and is left out; what the game then has to build is in the next frame, which counts.

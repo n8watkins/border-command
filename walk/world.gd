@@ -537,6 +537,8 @@ func _material(file: String, src: Material) -> Material:
 		var look := {"grass": [Color(0.95, 0.84, 0.66), 0.25, 0.55], "rooibos": [Color(1.35, 1.25, 0.95), 0.45, 0.5], "lucida": [Color(1.25, 1.2, 0.9), 0.42, 0.55],
 			"othonna": [Color(1.2, 1.2, 1.0), 0.35, 0.4], "burchellii": [Color(1.5, 1.35, 0.85), 0.5, 0.7]}
 		var l: Array = look.get(file.get_slice("_", 0), [Color.WHITE, 0.4, 0.5])
+		if area != "tx":  # by the sea they are green, not the straw of the desert
+			l = [Color(0.86, 0.88, 0.84), 0.0, l[2] * 0.5]
 		m.set_shader_parameter("tint", l[0])
 		m.set_shader_parameter("dry", l[1])
 		m.set_shader_parameter("glow", l[2])

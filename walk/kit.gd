@@ -8,6 +8,7 @@ const NAMES := {"hands": "Hands", "cuffs": "Handcuffs", "spray": "Pepper spray",
 const CLICK := {"hands": "talk", "cuffs": "detain", "spray": "use it", "taser": "fire", "torch": "on or off", "water": "give water", "radio": "send an agent"}
 const CELL := 48.0
 const GAP := 5.0
+const EDGE := 4.0  # room for the dark line around the words
 const DRAW := 0.24  # seconds to put one thing away, and again to take the next one out
 const AIM := 0.42  # from the belt to a steady aim
 const SAY := {"cuffs": "Turn around. Hands behind your back.", "spray": "Back off! Pepper spray!", "taser": "Taser! Taser!", "grab": "Hold it right there."}
@@ -18,7 +19,9 @@ var now := 0  # which tool
 var wheel_on := false  # the circle shows the belt
 var _in_hand := "hands"  # what is really there; it changes while the hand is at the belt
 var _swap := 0.0
-var _belt: Control
+var _belt: Control  # drawn into a picture of its own only when it changes, so it is one draw instead of thirty
+var _page: SubViewport
+var _shown: TextureRect
 var _drawn := ""
 var _notch := 0.0
 var _notch_at := 0
@@ -32,14 +35,27 @@ var _was_cuffing := false
 func build(g: Node3D) -> void:
 	game = g
 	_belt = Control.new()
-	_belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_belt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_belt.offset_left = -44 - TOOLS.size() * (CELL + GAP) + GAP
-	_belt.offset_top = -40 - CELL - 26
-	_belt.offset_right = -44
-	_belt.offset_bottom = -40
-	game.hud.ground.add_child(_belt)
+	_belt.position = Vector2(EDGE, EDGE)
 	_belt.draw.connect(_draw)
+	_page = SubViewport.new()
+	_page.disable_3d = true
+	_page.transparent_bg = true
+	_page.size_2d_override = Vector2i(ceili(TOOLS.size() * (CELL + GAP) - GAP + EDGE * 2), ceili(26 + CELL + EDGE * 2))
+	_page.size_2d_override_stretch = true
+	_page.add_child(_belt)
+	game.hud.ground.add_child(_page)
+	_shown = TextureRect.new()
+	_shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shown.texture = _page.get_texture()
+	_shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shown.material = CanvasItemMaterial.new()
+	_shown.material.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_shown.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_shown.offset_right = -44 + EDGE
+	_shown.offset_bottom = -40 + EDGE
+	_shown.offset_left = _shown.offset_right - _page.size_2d_override.x
+	_shown.offset_top = _shown.offset_bottom - _page.size_2d_override.y
+	game.hud.ground.add_child(_shown)
 	_things()
 
 
@@ -384,7 +400,7 @@ func tick(dt: float) -> void:
 		return
 	_rings()
 	if game.mode != "ground":
-		_belt.visible = false
+		_shown.visible = false
 		return
 	if _swap > 0:
 		_swap -= dt
@@ -409,12 +425,15 @@ func tick(dt: float) -> void:
 	else:
 		_close = 0.0
 		_walk_them()
-	_belt.visible = not game.wheel and not game.sheet.visible
-	_belt.modulate.a = 0.45 if game.hud.talk_box.visible else 1.0  # the numbers are for the talk then
-	var show_ := "%d %d %s %s %s" % [now, ceili(f.taser), game.torch_on, f.cuffing.is_empty(), game.hud.talk_box.visible]
+	_shown.visible = not game.wheel and not game.sheet.visible
+	_shown.modulate = Color(1, 1, 1, 1) * (0.45 if game.hud.talk_box.visible else 1.0)  # the numbers are for the talk then
+	var sharp: Vector2i = Vector2i((_shown.get_viewport_transform().get_scale() * Vector2(_page.size_2d_override)).ceil())
+	var show_ := "%d %d %s %s %s %s" % [now, ceili(f.taser), game.torch_on, f.cuffing.is_empty(), game.hud.talk_box.visible, sharp]
 	if show_ != _drawn:
 		_drawn = show_
+		_page.size = sharp  # the pixels it covers on the screen
 		_belt.queue_redraw()
+		_page.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _show_shot(q: Dictionary) -> void:

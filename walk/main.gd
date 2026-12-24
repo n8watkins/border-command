@@ -295,6 +295,7 @@ func _rehearse() -> void:
 	ready_ = true
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	scenes.warm = true
+	scenes.tick(0.0)  # everything people hold, now, so it is also seen out of the reach of a lamp
 	sheet.rehearse()
 	set_process(false)  # keeps the stock from being sent home
 	folk.stock()
