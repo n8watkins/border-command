@@ -1,4 +1,4 @@
-"""Speaks every line in walk/data/lines.json with Kokoro. Needs kokoro-onnx, soundfile and scipy.
+"""Speaks the lines in walk/data/lines.json that come over the radio or from your agents, with Kokoro. voices_people.py does the rest. Needs kokoro-onnx, soundfile and scipy.
 Run: python voices.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <walk dir> [line ...]   all lines, or only those
      python voices.py <model folder> --sample <out dir> <voice>...   the opening line in several voices"""
 import json
@@ -11,9 +11,8 @@ from kokoro_onnx import Kokoro
 from scipy.signal import butter, sosfilt
 
 # who -> voice, speed, heard over the radio
-CAST = {"vega": ("af_sarah", 1.04, True), "seven": ("am_michael", 0.98, False), "ortiz": ("am_onyx", 1.0, False), "bell": ("af_nova", 1.02, False),
-        "dalton": ("am_adam", 0.98, True), "reyes": ("am_eric", 1.05, True), "hayes": ("bf_emma", 1.0, True), "mother": ("af_bella", 0.98, False), "elder": ("am_fenrir", 0.88, False),
-        "youth": ("am_puck", 1.02, False), "worker": ("am_echo", 0.98, False), "reporter": ("af_heart", 1.08, False)}
+CAST = {"vega": ("af_sarah", 1.04, True), "ortiz": ("am_onyx", 1.0, False), "bell": ("af_nova", 1.02, False),
+        "dalton": ("am_adam", 0.98, True), "reyes": ("am_eric", 1.05, True), "hayes": ("bf_emma", 1.0, True)}
 model, dest, *rest = sys.argv[1:]
 kokoro = Kokoro(f"{model}/kokoro-v1.0.onnx", f"{model}/voices-v1.0.bin")
 
@@ -44,7 +43,7 @@ if dest == "--sample":
 else:
     os.makedirs(f"{dest}/audio/voice", exist_ok=True)
     for i, (key, line) in enumerate(json.load(open(f"{dest}/data/lines.json")).items()):
-        if rest and key not in rest:
+        if line["who"] not in CAST or rest and key not in rest:
             continue
         x, rate = speak(line["text"], *CAST[line["who"]], seed=i)
         sf.write(f"{dest}/audio/voice/{key}.wav", x, rate, subtype="PCM_16")

@@ -1,7 +1,7 @@
 class_name PauseMenu
 extends ColorRect
-## The menu under Esc: back to work, how to play, settings. The start screen in the browser has the same two pages
-## (tools-src/menu); the keys come from data/howto.json for both.
+## The menu under Esc: back to work, how to play, settings, credits. The start screen in the browser has the same three pages
+## (tools-src/menu); the keys come from data/howto.json for both, and the credits from data/credits.json.
 
 var game: Node3D
 var hud: Hud
@@ -10,6 +10,7 @@ var pages := {}
 var on := "menu"
 var _picks := {}  # setting -> [[value, button], ...]
 var _bars := {}  # setting -> [slider, label]
+var _full: TextEdit  # every license in full
 
 
 func build(g: Node3D, h: Hud) -> void:
@@ -21,6 +22,8 @@ func build(g: Node3D, h: Hud) -> void:
 	pages.menu = _first()
 	pages.how = _how()
 	pages.settings = _settings()
+	pages.credits = _credits()
+	pages.licenses = _licenses()
 	for k: String in pages:
 		var c := CenterContainer.new()
 		c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -37,13 +40,15 @@ func turn(k: String) -> void:
 	color.a = 0.86 if k == "menu" else 0.95
 	if k == "settings":
 		_show()
+	if k == "licenses" and _full.text == "":  # long, so only when somebody wants it
+		_full.text = Credits.texts()
 
 
 ## Esc on one of the pages goes back to the menu instead of the game.
 func back() -> bool:
 	if on == "menu":
 		return false
-	turn("menu")
+	turn("credits" if on == "licenses" else "menu")
 	return true
 
 
@@ -73,7 +78,7 @@ func line(text: String, f: Callable, tall := 36) -> Button:
 
 func _back() -> Control:
 	var r := HBoxContainer.new()
-	var b := line("Back", func() -> void: turn("menu"))
+	var b := line("Back", back)
 	b.custom_minimum_size.x = 120
 	r.add_child(b)
 	return r
@@ -86,6 +91,7 @@ func _first() -> Control:
 	v.add_child(line("Back to work", func() -> void: hud.menu(false)))
 	v.add_child(line("How to play", func() -> void: turn("how")))
 	v.add_child(line("Settings", func() -> void: turn("settings")))
+	v.add_child(line("Credits", func() -> void: turn("credits")))
 	v.add_child(line("Start a new shift", func() -> void:
 		hud.menu(false)
 		game.restart()))
@@ -115,7 +121,9 @@ func _caps(list: Array) -> Control:
 			m.draw.connect(_mouse.bind(m, k))
 			r.add_child(m)
 		else:
-			r.add_child(hud.key_cap(k))
+			var cap: Control = hud.key_cap(k)
+			cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # no taller beside a mouse
+			r.add_child(cap)
 	return r
 
 
@@ -268,12 +276,55 @@ func _show() -> void:
 				b.add_theme_color_override(c, Hud.INK if yes else Hud.PAPER)
 
 
+# ---------------------------------------------------------------- credits
+func _credits() -> Control:
+	var all := Credits.all()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.add_child(head("Credits"))
+	v.add_child(_text(all.about, 1180, Color(Hud.PAPER, 0.75)))
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 9)
+	v.add_child(g)
+	for q: Dictionary in all.rows:
+		g.add_child(_text(q.what, 400, Hud.AMBER))
+		g.add_child(_text("%s\n%s" % [q.by, q.link.trim_prefix("https://")], 590))
+		g.add_child(_text(q.license, 120))
+	v.add_child(_text("Recordings: " + ", ".join(all.recordings) + ".", 1180, Color(Hud.PAPER, 0.75)))
+	var r := _back()
+	var full := line("Licenses in full", func() -> void: turn("licenses"))
+	r.add_child(full)
+	v.add_child(r)
+	return v
+
+
+func _licenses() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.add_child(head("Licenses"))
+	_full = TextEdit.new()
+	_full.editable = false
+	_full.context_menu_enabled = false
+	_full.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_full.custom_minimum_size = Vector2(1180, 600)
+	_full.add_theme_font_override("font", hud.font)
+	_full.add_theme_font_size_override("font_size", 15)
+	_full.add_theme_color_override("font_readonly_color", Hud.PAPER)
+	for s in ["normal", "read_only", "focus"]:
+		_full.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	v.add_child(_full)
+	v.add_child(_back())
+	return v
+
+
 ## For --trace: where the buttons are that a test clicks.
 func trace() -> Dictionary:
 	var at := {}
 	if is_visible_in_tree():
 		var v: Control = pages.menu
-		for k: Array in [["how", v.get_child(2)], ["settings", v.get_child(3)], ["invert", _picks.invert[0][1]]]:
+		for k: Array in [["how", v.get_child(2)], ["settings", v.get_child(3)], ["credits", v.get_child(4)], ["invert", _picks.invert[0][1]]]:
 			var p: Vector2 = k[1].get_global_rect().get_center()
 			at[k[0]] = [roundi(p.x), roundi(p.y)]
 	return at
@@ -282,14 +333,22 @@ func trace() -> Dictionary:
 # ---------------------------------------------------------------- part of --selftest
 func test(check: Callable) -> void:
 	hud.menu(true)
-	for k in ["how", "settings"]:
+	for k in ["how", "settings", "credits", "licenses"]:
 		turn(k)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var r: Rect2 = pages[k].get_global_rect()
 		check.call(pages[k].is_visible_in_tree() and get_viewport_rect().encloses(r) and r.size.x < 1560 and r.size.y < 880, "%s fits the screen under Esc (%.0f by %.0f)" % [k, r.size.x, r.size.y])
+	check.call(["Microsoft", "B612", "Big Shoulders", "Juan Linietsky", "FreeType"].all(func(s: String) -> bool: return s in _full.text), "every license is there in full (%d lines)" % _full.get_line_count())
+	game._key(KEY_ESCAPE, true)
+	check.call(hud.menu_open and on == "credits", "Esc goes back from the licenses to the credits")
 	game._key(KEY_ESCAPE, true)
 	check.call(hud.menu_open and on == "menu", "Esc goes back a page")
+	var by := FileAccess.get_file_as_string("res://data/credits.json")
+	for f in ["steps", "beds"]:  # not in an exported game
+		for l in FileAccess.get_file_as_string("res://audio/%s/CREDITS.md" % f).split("\n"):
+			if "freesound.org/people/" in l and not '"%s"' % l.get_slice("|", 2).strip_edges() in by:
+				check.call(false, "%s is in the credits" % l.get_slice("|", 2).strip_edges())
 	turn("settings")
 	_bars.mouse[0].value = 2.0
 	_bars.volume[0].value = 0.5

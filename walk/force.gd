@@ -87,6 +87,9 @@ func why_not(b: Border, area: String, tag: RefCounted, i: int, how: String) -> S
 			var k: int = q.looks.find("child")
 			if k >= 0 and (q.story.away[k].at if q.story and q.story.away.has(k) else Border.beside(q, k)).distance_to(at) < room:
 				return "Child too close"
+		var run: Trouble.Scene = b.trouble.scenes.get(area)
+		if run and run.kid != Vector2.INF and run.kid.distance_to(at) < room:  # one that ran off alone
+			return "Child too close"
 	if how == "cuffs":
 		return _no_cuffs(b, area, tag)
 	if how == "grab" and tag is Border.Group and tag.state == "custody":
@@ -338,6 +341,8 @@ func detain(b: Border, area: String, g: Border.Group, i: int) -> Border.Group:
 	var a: Border.Area = b.areas[area]
 	var why := "violence" if "violence" in b.trouble.facts.get(g.id, []) else ("false_papers" if g.file and g.file.shown else ("refused_order" if not b.trouble.facts.get(g.id, []).is_empty() else "doubt"))
 	var press := g.kind == "press"
+	if g.looks.size() > 2:  # before they are two groups
+		Truth.judge(b, area, g, "detain")
 	var one := b.stories.single(b, a, g, i)
 	if b.trouble.arrest(b, area, one, null, why):
 		return null

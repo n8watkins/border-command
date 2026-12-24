@@ -6,6 +6,12 @@ People keep arriving, your agents handle them by your rules, and you can step in
 - `walk/`: the game, in Godot 4.8.
 - `preview/`: an earlier ten-minute browser version of the command game (plain files, no build step).
 
+## Set up
+
+On Linux, `sh tools-src/setup.sh` fetches Godot, the export parts and the Node packages, and imports the project.
+Claude Code cloud sessions run it by themselves.
+`docs/DEPENDENCIES.md` lists everything the project uses, and what only works on the PC it is made on.
+
 ## In the browser
 
 Play it at https://bordercommand.n8builds.dev, on a computer with a keyboard and a mouse.
@@ -20,7 +26,7 @@ In a browser every call to the graphics card is expensive, so `web_calls.html` d
 A kind of surface that is first drawn during play stops the game while its shader is prepared: show it once in `_warm()` or `_rehearse()` behind the loading screen, and keep one material of its kind.
 
 The start screen is part of the web page (`tools-src/menu/`), so it is there before the game is.
-Everything on it works while the game downloads: start, how to play and settings.
+Everything on it works while the game downloads: start, how to play, settings and credits.
 Press start early and the first day begins by itself once everything is there.
 On a line that proves fast in the first second the film and the music come at once.
 Otherwise the music waits until the whole game is downloaded and the film until it stands by, so they never hold it up; until then there is a still.
@@ -41,6 +47,14 @@ You can give one agent or a whole area an order, talk to anyone in line, and dec
 Whoever you point at lights up, with a line that says who it is and what you can do; that is always the person the next key press is for.
 Whoever you talk to stops, turns to you and waits with their group until you are done.
 In a family everyone answers for themselves, and you can ask a parent to let the child come a few steps aside.
+
+What people tell you can be odd: a birthday that changes, a job that does not match the hands, two parents who tell the trip differently.
+Some of them are not telling the truth, but more of them are nervous, tired or afraid, and both start with the same words.
+Ask again, ask the other one, look at the papers, offer water or say that there is no hurry; pressing people makes them more nervous and proves nothing.
+Looking away, long pauses and a shaking voice mean stress, never guilt, and nothing about how somebody looks says anything about it.
+You hear later how it turned out, and holding an honest family for hours costs you as well.
+Everything people say to you is spoken, and so are your own questions, in the voice of the chief you are.
+
 You can also be one of the agents: the others carry on without them, and you can stop someone going around the fence yourself.
 When something goes wrong the news shows up and asks you about it, at most four times a day in all.
 Promising them a change is binding until seven the next morning: the answer says beforehand what it brings, what it costs and what breaking it costs, and the same promise again that day gives half.
@@ -136,7 +150,7 @@ Each day ends with a report on what happened in every area and what your decisio
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, 1-7 or the wheel choose a tool from your belt and a click uses it, E talks, steps in, throws a line or hands over a blanket, while you talk 1-9 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it, and looking at anyone else, for your belt), G gate, F flashlight (at night), Tab or, past the last tool, three more scrolls out while standing still to go back up |
 | Driving (Texas) | E at the door of the patrol SUV gets in, W and S drive and back up, A and D steer, Space brakes, mouse looks, V switches between the driver's seat and the view from behind, F lights, E gets out once it stands still |
-| Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
+| Anywhere | M map, Esc menu (how to play, settings, credits, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `cars.gd` holds the rules for people who come by car (lanes, booths, secondary inspection, who waits for whom), and `traffic.gd` draws the cars.
@@ -151,6 +165,9 @@ Each day ends with a report on what happened in every area and what your decisio
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 `meet.gd` knows who you point at, `stories.gd` what each person in a group knows and says, and `chat.gd` is the one way of talking to them, on the beach too.
+`truth.gd` holds the odd stories, each in an honest and an untrue version, and what someone's nerves do to an answer.
+`voices.gd` says out loud what people say in person: it knows who has which voice and puts the recorded sentences together.
+`Stories.KIN` says which bodies look like one family; one family in ten does not, as often with real parents as with others.
 `force.gd` holds what happens when you lay hands on someone, and `kit.gd` is the belt, the handcuffs and your hands.
 `Group.seat` says where someone sits: `cars.gd` fills it for people in a car, so you can point at each of them, talk, ask them out and handcuff them.
 Spray, the taser and a grab need them out of the car first.
@@ -161,6 +178,7 @@ Spray, the taser and a grab need them out of the car first.
 `pause.gd` is the menu under Esc, and `options.gd` keeps the settings: in the browser where the start screen keeps them too, on the PC in a file.
 `quality.gd` sets how good the picture is.
 `data/howto.json` holds the keys that the start screen and the pause menu show, so a new key goes there.
+`data/credits.json` holds the credits that both show, so a new asset goes there and in the list below; `credits.gd` puts the licenses in full behind them.
 `steps.gd` sounds your boots, clothes and breath and the feet of those near you, by the ground under them and what they are doing; `BOOTS`, `AGENT_BOOTS` and `SHOES` there pick who wears what.
 `ambience.gd` plays each place's own sounds under everything: wind, insects, surf, the harbor, the people waiting, rain on a roof; the numbers at its top are the mix.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
@@ -189,12 +207,15 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
 | `speed.mjs` | Times for every scene of the browser version, with `walk/measure.gd`: frames over 16.7 ms, long stops, draws, and shaders prepared too late |
-| `voices.py` | The spoken lines, from `walk/data/lines.json`, with Kokoro |
+| `voices.py` | What comes over the radio and from your agents, from `walk/data/lines.json`, with Kokoro |
+| `voices_people.py` | Everything people say in person, one file per voice in `walk/data/voices`, with Kokoro; `voices_check.py` measures it |
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
 | `build_cars.py` (Blender) | The cars, near, middle and far, with their cabins, doors, license plates and reflection |
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
+| `setup.sh` | A clean computer ready to build and test |
+| `keys.mjs` | A test of the browser version with real keys and a mouse, with or without a graphics card |
 | `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
 | `menu/build.py` | The start screen as one page, from the files beside it; `menu/preview.py` makes one with a pretend game, to look at anywhere |
 | `film.sh`, `film_cut.sh` | The film behind the start screen: the moves in `film.txt`, recorded in the living game on the Windows graphics card, then cut together |
@@ -203,6 +224,15 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `shots.sh` | Screenshots without a graphics card or a window |
 
 Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; neither is in git.
+
+After changing something people say in person, record what is new; sentences that are already in the work folder are kept:
+
+1. Get `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases) into a folder.
+2. Write the list: `godot --headless --path walk -s res://say_list.gd -- say.json`.
+3. Speak it: `python tools-src/voices_people.py <that folder> walk say.json <work folder>`.
+4. Measure it: `python tools-src/voices_check.py walk`.
+
+The browser version gets the voices in the background while you play, so they never delay the start.
 
 Checks:
 

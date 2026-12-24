@@ -31,9 +31,15 @@ static func pronoun(look: String) -> String:
 ## Someone says something from where they stand: words on the screen, sound from their mouth. Returns how long it takes.
 func say(g: Border.Group, i: int, text: String) -> float:
 	var p := person(g, i)
-	var sec: float = p.say(Scenes.hush(text)) if p else 2.0
+	var sec: float = game.voices.say(p, Voices.of(g, i), text) if p else 2.0
 	game.hud.words("%s: %s" % [CAPTION.get(g.looks[i] if i < g.looks.size() else "", "THEY"), text], sec + 0.8)
 	return sec
+
+
+## One of your agents says something.
+func agent(p: Person, what: String) -> void:
+	var text: String = Voices.AGENT_SAYS[what]
+	game.hud.words("%s: %s" % [p.tag.name.to_upper(), text], game.voices.say(p, Voices.AGENTS[p.tag.woman], text) + 0.8)
 
 
 ## How you greet someone at that hour.
@@ -43,7 +49,7 @@ static func hello(hour: float) -> String:
 
 ## You say something.
 func you(text: String) -> float:
-	var sec := 0.5 + text.length() * 0.045
+	var sec: float = game.voices.you(text)
 	game.hud.words("YOU: " + text, sec + 0.4)
 	return sec
 
@@ -74,6 +80,10 @@ func start(p: Person) -> void:
 
 func _opening(g: Border.Group, i: int) -> void:
 	var p := person(g, i)
+	var voice := Voices.of(g, i)
+	if i == 0 and voice in Voices.OWN and g.id % 3 == 0 and not Papers.by_boat(g):
+		say(g, i, Voices.GREET[hello(game.sim.hour())] + " I speak a little English.")
+		return
 	var key: String = game._tale(g)
 	# the recorded lines are for whoever answers for the group, and speak of two people and a son
 	var fits: bool = i == 0 and not Papers.by_boat(g) and (g.kind != "family" or g.looks.size() == 2 and not game.sim.stories.of(game.sim, g).souls[1].girl)
@@ -107,13 +117,21 @@ func told(g: Border.Group) -> String:
 	if not g.story:
 		return ""
 	var out := ""
-	for q: String in ["you", "name", "birthday", "with", "going", "trip", "why", "okay"]:
+	for q: String in ["you", "name", "birthday", "with", "going", "trip", "why", "okay", "then"]:
 		for i in g.story.souls.size():
 			var s: Stories.Soul = g.story.souls[i]
-			if q in s.told:
+			if q in s.told or q in s.last:
 				var who: String = s.role.capitalize() if s.role else {"mother": "She"}.get(s.look, "He")
-				out += "\n%s: %s" % [who, s.says[q]]
+				out += "\n%s%s: %s" % [who, " alone" if q == "then" else "", s.last.get(q, s.says.get(q, ""))]
 	return out
+
+
+## What you notice about whoever you talk to. Stress is the same in honest people and in others.
+func noticed(g: Border.Group, i: int) -> String:
+	if not g.story or i >= g.story.souls.size() or g.story.souls[i].told.is_empty():
+		return ""
+	var see := Truth.see(g.story, g)
+	return "\n" + Truth.sign_(g.story.souls[i]) + ("\n" + see if see else "")
 
 
 func show() -> void:
@@ -142,17 +160,24 @@ func show() -> void:
 		fact += "\n" + game.sheet.seen(g)
 	if g.thirst > 0.55:
 		fact += "\nLooks dehydrated."
-	fact += told(g)
+	fact += told(g) + noticed(g, i)
 	var list := []
 	if kid or asking:
 		var qs := b.stories.questions(b, g, i)
 		for n in qs.size():
-			list.append([str(n + 1), b.stories.words(b, g, i, qs[n])])
+			var again: bool = g.story != null and qs[n] in g.story.souls[i].told
+			list.append([str(n + 1), ("Ask again: " if again else "") + b.stories.words(b, g, i, qs[n])])
+		list.append(["6", "Take your time. No hurry."])
 		if kid:
-			fact = "Kneel down and take your time.\n" + fact.get_slice("\n", 0) + told(g)
+			fact = "Kneel down and take your time.\n" + fact.get_slice("\n", 0) + told(g) + noticed(g, i)
+			if b.stories.can_alone(g, i):
+				list.append(["8", "Is there anything you want to tell me?"])
 			if g.story.away.has(i):
 				list.append(["7", "Walk back to %s" % ("her" if g.looks[0] == "mother" else "him")])
 		else:
+			list.append(["7", "Press for an answer"])
+			if b.stories.can_alone(g, i):
+				list.append(["8", "Quietly: is that how it was?"])
 			list.append(["9", "Something else"])
 	else:
 		if g.state in HOLDING:
@@ -192,6 +217,15 @@ func choose(n: int) -> void:
 		var qs := b.stories.questions(b, g, i)
 		if n >= 1 and n <= qs.size():
 			ask(qs[n - 1])
+		elif n == 6:
+			b.stories.moment(b, g, i)
+			game.you.do("right", "palm", 1.4)
+			_after(you("Take your time. Nobody is in a hurry."), g, i, func() -> String: return "Okay." if child(g, i) else "Thank you.")
+			show()
+		elif n == 7 and not child(g, i):
+			_after(you("I need a straight answer. Now."), g, i, func() -> String: return b.stories.press(b, g, i))
+		elif n == 8 and b.stories.can_alone(g, i):
+			_after(you("Is there anything you want to tell me?" if child(g, i) else "Just between us. Is that how it was?"), g, i, func() -> String: return b.stories.alone(b, g, i))
 		elif n == 7 and child(g, i) and g.story_away():
 			you("Thank you. That was all. You can go back now.")
 			b.stories.back(g)
@@ -246,12 +280,21 @@ func _face(g: Border.Group) -> void:
 		game.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.5, 0.3)
 
 
+## They answer once you have finished. The answer is made then, so whatever you did just before counts.
+func _after(sec: float, g: Border.Group, i: int, what: Callable) -> void:
+	game.after(sec + 0.25, func() -> void:
+		if game.talk_with == g and i < g.looks.size():
+			say(g, i, what.call())
+			show())
+
+
 ## A bottle from your belt. False when they are not thirsty.
 func water(g: Border.Group) -> bool:
 	if g.thirst <= 0.25 or g.state == "custody":
 		return false
 	g.thirst = 0
 	g.helped = true
+	game.sim.stories.drank(game.sim, g)
 	game.sim.areas[game.here].count.helped += 1
 	game.sim._feel(0.8, 0)
 	game.you.do("right", "palm", 2.2)
@@ -264,7 +307,8 @@ func ask(q: String) -> void:
 	var b: Border = game.sim
 	var i: int = game.talk_who
 	var text := b.stories.ask(b, g, i, q)
-	game.after(you(b.stories.words(b, g, i, q)) + 0.25, func() -> void:
+	# whoever is nervous takes longer to begin, honest or not
+	game.after(you(b.stories.words(b, g, i, q)) + 0.25 + b.stories.of(b, g).souls[i].nerve * 0.8, func() -> void:
 		if game.talk_with == g:
 			say(g, i, text))
 	show()

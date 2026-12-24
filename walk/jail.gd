@@ -148,7 +148,7 @@ func _care(b: Border, a: Border.Area, h: Held) -> void:
 	if g.story and g.story.away.has(i):  # already a few steps aside
 		at = g.story.away[i].at
 		g.story.away.erase(i)
-	h.kid = make.call([g.looks[i]], g.skin + g.skin / 3, at)
+	h.kid = make.call([g.looks[i]], Stories.body(g, i, 3), at)
 	g.looks = g.looks.filter(func(l: String) -> bool: return not l.begins_with("child"))
 	h.carer = make.call(["mother"], g.skin + 1, CARE)
 	b._send(h.carer, ([Vector2(-7.6, 1.0), Vector2(-3.0, 0.1), Vector2(1.5, -0.2)] if g.pos.x > 0 else []) + [h.kid.pos + side * 1.1])

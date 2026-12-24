@@ -373,6 +373,7 @@ func decide(area: String, g: Group, verdict: String) -> void:
 		g.talking = false
 		_settle(areas[area], g, verdict, true)
 		checks.judge(self, area, g, verdict)
+		Truth.judge(self, area, g, verdict)
 
 
 func answer(area: String, choice: String) -> void:

@@ -46,6 +46,7 @@ var ready_ := false
 var pace := 1.0
 var report: Report
 var start: Start
+const TORCH := 9.0  # its light, and less when you face someone close, or their clothes burn out
 var torch: SpotLight3D
 var torch_on := true
 var quality := 0
@@ -101,6 +102,7 @@ var film: Callable  # moves the camera instead of you, see film.gd
 var args := {}
 var sounds := {}
 var lines := {}
+var voices: Voices  # what people say to you in person
 var voice: AudioStreamPlayer
 var steps: Steps
 var ambience: Ambience
@@ -144,7 +146,7 @@ func _ready() -> void:
 	skies.build(self)
 	torch = SpotLight3D.new()  # on your vest, for the dark
 	torch.light_color = Color(1.0, 0.95, 0.86)
-	torch.light_energy = 9.0
+	torch.light_energy = TORCH
 	torch.spot_range = 34
 	torch.spot_angle = 26
 	torch.spot_attenuation = 0.8
@@ -430,8 +432,10 @@ func _audio() -> void:
 		sounds[k].volume_db = -60
 		sounds[k].play()
 	lines = JSON.parse_string(FileAccess.get_file_as_string("res://data/lines.json"))
-	for k in lines:
-		lines[k].stream = load("res://audio/voice/%s.wav" % k)
+	voices = Voices.new(self)
+	for k in lines:  # the others are read when somebody says them
+		if not in_person(k):
+			lines[k].stream = load("res://audio/voice/%s.wav" % k)
 	lines.merge(Scenes.press_lines())
 	voice = AudioStreamPlayer.new()
 	add_child(voice)
@@ -441,6 +445,11 @@ func _audio() -> void:
 	ambience = Ambience.new()  # the place itself
 	add_child(ambience)
 	ambience.build(self)
+
+
+## Lines you or people in front of you say. They are in data/voices, once for each voice.
+func in_person(key: String) -> bool:
+	return lines[key].who == "seven" or Voices.CAST.has(lines[key].who)
 
 
 ## Says a line out loud and returns how long it takes.
@@ -453,12 +462,20 @@ func speak(key: String) -> float:
 
 ## You say something: an order, a question.
 func shout(key: String) -> float:
+	if in_person(key):
+		var sec := voices.you(lines[key].text)
+		hud.words(lines[key].text, sec + 0.7)
+		return sec
 	hud.caption(key)
 	return speak(key)
 
 
 ## Someone in front of you says a line.
 func speak_as(p: Person, key: String) -> float:
+	if in_person(key):
+		var sec := voices.say(p, Voices.of(p.tag, p.part) if p.tag is Border.Group else "eko", lines[key].text)
+		hud.words("%s: %s" % [Chat.CAPTION.get(lines[key].who, ""), lines[key].text], sec + 0.7)
+		return sec
 	hud.caption(key)
 	return p.say(lines[key].stream)
 
@@ -483,7 +500,10 @@ func after(sec: float, f: Callable) -> void:
 
 ## The chief of an area calls in when something happens where you are not looking.
 func _heard(area: String, what: String, who: RefCounted) -> void:
-	if what == "wave_soon":
+	var yours := mode == "ground" and area == here and sim.driven == null  # you are the chief who would call, so it is only written
+	if what == "wave_soon" and yours:
+		hud.note(sim.waves.call_text(who).get_slice(" here. ", 1))
+	elif what == "wave_soon":
 		hud.tell(CHIEF[area], sim.waves.call_text(who))
 	elif what == "wave_over":
 		desk.strip.over(who)
@@ -498,6 +518,9 @@ func _heard(area: String, what: String, who: RefCounted) -> void:
 		return
 	if what in ["boat", "swim"] and mode == "ground":
 		hud.note(("" if area == here else Border.NAMES[area] + ": ") + ("A boat is adrift, and there are people in the water." if what == "swim" else "A boat is coming in at %s." % Sea.COAST[area].place))
+	if what == "press" and yours:
+		hud.note("A news crew is here. They want to talk to you.")
+		return
 	if auto or (mode != "map" and area == here and what != "press"):
 		return
 	var key := "%s_%s" % [CHIEF[area], what]
@@ -556,6 +579,7 @@ func enter(k: String) -> void:
 	if mode == "ground":
 		_leave_ground()
 	_show_area(k)
+	voices.prepare(k)
 	desk.rules_box.visible = false
 	mode = "area"
 	focus = Vector2(-1, 3)
@@ -724,7 +748,10 @@ func command(what: String, who: Border.Agent, at: Vector2) -> void:
 	after(said + 0.2, func() -> void:
 		var p := folk.body_of(g)
 		if p and mode == "ground" and here == area:
-			speak_as(p, key)
+			if g.order == "off":
+				chat.agent(p, "off")
+			else:
+				speak_as(p, key)
 		elif mode == "area" and here == area:
 			shout(key))
 
@@ -875,7 +902,7 @@ func use() -> void:
 	if "ask_" + a.story in lines:
 		speak_as(folk.body_of(talk_with), "ask_" + a.story)
 	else:
-		hud.words("REPORTER: " + Desk.ASKS[a.story], 6.0)
+		chat.say(talk_with, 0, Desk.ASKS[a.story])
 	hud.choices("The camera is on you.", [["1", Desk._plain("Stand by it", Newsroom.STAND[Newsroom.firm(a.story)])], ["2", sim.newsroom.terms(sim, a)], ["3", Desk._plain("No comment", Newsroom.NONE)]])
 
 
@@ -902,7 +929,7 @@ func choose(n: int) -> void:
 		talk_with = null
 		hud.choices("", [])
 		if p:
-			p.mouth.stop()
+			voices.cut(p)
 		var area := here
 		after(shout("say_" + c) + 0.3, func() -> void:
 			if p and p.tag == g:
@@ -916,7 +943,7 @@ func choose(n: int) -> void:
 func _verdict(g: Border.Group, v: String) -> void:
 	var p := folk.body_of(g)
 	if p:
-		p.mouth.stop()
+		voices.cut(p)
 	you.do("right", {"in": "beckon", "process": "point", "back": "halt"}[v], 2.2)
 	chat.stop()
 	talk_with = null
@@ -1168,6 +1195,7 @@ func _process(dt: float) -> void:
 	if halted():
 		return
 	clock += dt
+	voices.tick(dt)
 	Gauge.start()
 	sim.tick(dt * (1.0 if mode == "ground" else pace))
 	Gauge.lap("rules")
@@ -1237,8 +1265,12 @@ func _process(dt: float) -> void:
 		Gauge.lap("sky")
 		yard.tick(dt)
 		Gauge.lap("yard")
-		torch.visible = mode == "ground" and (drive.lamps if drive.on else torch_on) and world.dark > 0.3
+		var lamps: bool = drive.lamps if drive.on else torch_on
+		torch.visible = mode == "ground" and lamps and world.dark > 0.3
 		drive.light(torch)
+		if torch.visible and not drive.on:
+			var near: float = cam.position.distance_to(meet.now.p.position) if meet.now.p else 9.0
+			torch.light_energy = move_toward(torch.light_energy, TORCH * lerpf(0.28, 1.0, smoothstep(1.2, 5.5, near)), dt * 14.0)
 		drive.tick(dt)
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
@@ -1279,6 +1311,9 @@ func _trace() -> void:
 		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "tool": kit.tool(), "cuffing": sim.force.cuffing.get("stage", ""), "talk": talk_with != null, "who": talk_who if talk_with else -1,
 		"near": folk.people.values().filter(func(p: Person) -> bool: return mode == "ground" and p.tag is Border.Group and p.position.distance_to(pos) < 14.0).map(func(p: Person) -> Array:
 			return [p.tag.id, p.part, p.tag.looks[p.part] if p.part < p.tag.looks.size() else "", p.tag.looks.size(), p.tag.state, snappedf(p.position.x, 0.01), snappedf(p.position.y + (0.95 if p.who.begins_with("child") else 1.4), 0.01), snappedf(p.position.z, 0.01), snappedf(p.tag.speed, 0.1), snappedf(p.tag.stun, 0.1)]),
+		"reports": sim.stakes.reports.slice(-4).map(func(q: Dictionary) -> String: return "%s: %s" % [q.from, q.text]),
+		"voices": [voices.banks.keys(), voices.missing.size(), voices.talking.size()],
+		"odd": sim.areas[here].groups.filter(func(g: Border.Group) -> bool: return mode == "ground" and g.story != null and g.story.sit != "").map(func(g: Border.Group) -> Array: return [g.id, g.story.sit, g.story.lie, g.story.souls.map(func(q: Stories.Soul) -> float: return snappedf(q.nerve, 0.01))]) if here else [],
 		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text, "cars": _trace_cars()}))
 
 
@@ -1847,7 +1882,18 @@ func _beach_test(check: Callable, run: Callable) -> void:
 
 
 ## Goes through every view and control the way a player would. The rules themselves are tested in border_test.gd.
+## A script error ends a part of the self test early and says nothing, so it counts as a failure.
+class Errors extends Logger:
+	var seen: Array[String] = []
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_SCRIPT:
+			seen.append("%s:%d %s" % [file, line, rationale if rationale else code])
+
+
 func _selftest() -> void:
+	var errors := Errors.new()
+	OS.add_logger(errors)
 	get_window().size = Vector2i(1600, 900)  # without a screen it is square, and everything fits
 	var bad: Array[String] = []
 	var check := func(ok: bool, what: String) -> void:
@@ -1858,7 +1904,7 @@ func _selftest() -> void:
 		for i in n:
 			_process(0.05)
 	for l in lines:
-		if not lines[l].stream:
+		if not in_person(l) and not lines[l].stream:
 			check.call(false, "voice for " + l)
 	for k: String in Border.KINDS:  # nobody may be left without words
 		for look_: String in {"family": ["mother"], "asylum": ["elder", "youth"], "worker": ["worker"], "visitor": ["youth", "elder", "mother"]}[k]:
@@ -1870,6 +1916,8 @@ func _selftest() -> void:
 		await meet.selftest(check, run)
 		await meet.selftest_each(check, run)
 		await kit.selftest(check, run)
+		await scenes.selftest(check, run)
+		check.call(errors.seen.is_empty(), "no script errors %s" % [errors.seen])
 		print("SELFTEST PEOPLE ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 		get_tree().quit(0 if bad.is_empty() else 1)
 		return
@@ -1977,7 +2025,7 @@ func _selftest() -> void:
 	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
 	look = Vector2(yaw, pitch)
 	look_v = Vector2.ZERO
-	folk.body_of(g).mouth.stop()  # you cannot cut in while they say something
+	voices.cut(folk.body_of(g))  # you cannot cut in while they say something
 	run.call(1)
 	check.call(can_use().begins_with("Talk to "), "you can talk to someone in line (%s)" % can_use())
 	use()
@@ -2133,5 +2181,6 @@ func _selftest() -> void:
 	desk.shop.shut()
 	restart()
 	run.call(30)
+	check.call(errors.seen.is_empty(), "no script errors %s" % [errors.seen])
 	print("SELFTEST ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 	get_tree().quit(0 if bad.is_empty() else 1)

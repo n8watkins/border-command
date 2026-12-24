@@ -96,11 +96,11 @@ func close() -> void:
 	game.set_mouse()
 
 
-func _says(text: String, child := false) -> void:
+func _says(text: String, child := false, wait := 0.0) -> void:
 	said = text
 	var p: Person = game.folk.people.get("g%d_%d" % [g.id, 1 if child else 0])
 	if p:
-		p.say(Scenes.hush(text))
+		game.voices.say(p, Voices.of(g, p.part), text, wait)
 
 
 ## You have asked them something about the papers, so they do not start on their story any more.
@@ -257,7 +257,7 @@ func use(kind: String, id: String) -> void:
 		"field":
 			c.mark(f, id)
 		"ask":
-			_says(c.question(f, id), id == "child")
+			_says(c.question(f, id), id == "child", game.voices.you("Who is waiting for you?" if id == "child" else Papers.QUESTIONS[id]) + 0.2)
 		"do":
 			match id:
 				"in", "process", "back":
@@ -266,7 +266,7 @@ func use(kind: String, id: String) -> void:
 				"explain":
 					var next := unasked()
 					if next:
-						_says(c.explain(f, next))
+						_says(c.explain(f, next), false, game.voices.you("Can you explain this?") + 0.2)
 				"away":
 					close()
 					game._choices()

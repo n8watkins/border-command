@@ -24,5 +24,7 @@ timeout 60 $G --headless --path walk --check-only -s res://border.gd 2>&1 | grep
 	echo "cars cars_test.gd"
 	echo "cars-drive cars_test.gd drive"
 	echo "cars-days cars_test.gd days"
+	echo "truth truth_test.gd"
+	echo "voices voices_test.gd"
 } | xargs -P "${BORDER_JOBS:-4}" -L 1 sh tools-src/border_test.sh part |
-	awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 23) { print "NOT OK: " 23 - ok " of 23 parts failed or did not finish"; exit 1 } }'
+	awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 25) { print "NOT OK: " 25 - ok " of 25 parts failed or did not finish"; exit 1 } }'

@@ -102,6 +102,9 @@ func click() -> void:
 			force(tool(), p)
 
 
+const CALM := 10.0  # seconds without radio calls after you lay hands on someone, so you hear the people around you
+
+
 ## One of the four ways to lay hands on someone. Also from the list while you talk ("grab").
 func force(how: String, p: Person) -> void:
 	var b: Border = game.sim
@@ -121,6 +124,7 @@ func force(how: String, p: Person) -> void:
 	if no:
 		game.hud.hint(no + ".")
 		return
+	game.hud.calm = CALM
 	game.chat.you(SAY[how])
 	match how:
 		"cuffs":
@@ -167,6 +171,7 @@ func _in_scene(s: Trouble.Scene, tag: Border.Group, how: String) -> void:
 	if no:
 		game.hud.hint(no + ".")
 	else:
+		game.hud.calm = CALM
 		game.scenes.go(how)
 
 
@@ -200,7 +205,7 @@ func _water(p: Person) -> void:
 	if p.position.distance_to(game.pos) > Meet.FAR:
 		game.hud.hint("Too far away.")
 	elif p.tag is Border.Agent:
-		game.hud.words("%s: I'm good, Chief." % p.tag.name.to_upper(), 1.8)
+		game.chat.agent(p, "water")
 	elif not game.chat.water(p.tag):
 		game.hud.hint("They have had enough for now.")
 
@@ -230,6 +235,8 @@ func _radio(p: Person) -> void:
 func _cry(tag: RefCounted, p: Person, what: String) -> void:
 	if tag is Border.Group and p.tag == tag:
 		game.chat.say(tag, p.part, CRY[what][tag.id % CRY[what].size()])
+	elif tag is Border.Agent and p.tag == tag:
+		game.chat.agent(p, "why")
 
 
 # ---------------------------------------------------------------- the circle
@@ -607,7 +614,12 @@ func selftest(check: Callable, run: Callable) -> void:
 	meet.look_to(p)
 	var was := b.public
 	click()
+	game.hud.queue.clear()
+	game.hud.radio.visible = false
+	game.hud.talk_left = 0
+	game.hud.tell("vega", "Someone slipped past us.")
 	run.call(12)
+	check.call(game.hud.calm > 5.0 and not game.hud.radio.visible and game.hud.queue.size() == 1, "the radio waits while people around you react")
 	var tries := 0
 	while g.stun <= 0 and tries < 4:
 		tries += 1
@@ -622,6 +634,15 @@ func selftest(check: Callable, run: Callable) -> void:
 	check.call(b.force.why_not(b, game.here, g, 0, "taser").begins_with("Loading"), "the taser has to load again")
 	run.call(400)
 	check.call(g.stun <= 0, "and they get up again")
+	# whoever is cut off says nothing more
+	g = meet.in_line(single, run)
+	p = game.folk.person(g, 0)
+	game.voices.say(p, Voices.of(g, 0), "Thank you. I told you already.")
+	run.call(1)
+	var spoke: bool = game.voices.speaking(p)
+	game.voices.cut(p)
+	run.call(90)
+	check.call(spoke and not p.mouth.playing and not game.voices.speaking(p) and p.speech == "", "someone you cut off does not go on talking")
 	# talking still takes the numbers
 	g = meet.in_line(single, run)
 	meet.stand_by(game.folk.person(g, 0), 1.6)
@@ -667,7 +688,7 @@ func selftest(check: Callable, run: Callable) -> void:
 	check.call(h.stage == "in", "you walk them to a cell")
 	b.trouble.jail.let_go(b, h)
 	# never a child, and never beside one
-	var fam: Border.Group = meet.in_line(func(q: Border.Group) -> bool: return q.looks.size() == 2 and q.wet == null, run)
+	var fam: Border.Group = meet.in_line(func(q: Border.Group) -> bool: return q.looks.size() > 1 and q.looks[1].begins_with("child") and q.wet == null, run)
 	b.player = fam.pos + Vector2(-1.2, 0)
 	check.call(b.force.why_not(b, game.here, fam, 1, "taser") == "Never on a child" and b.force.use(b, game.here, fam, 1, "grab") == "Never on a child", "never on a child")
 	check.call(b.force.why_not(b, game.here, fam, 0, "cuffs") == "The child first", "and a parent only once the child stands aside")
@@ -701,14 +722,22 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 	b.force.stop_cuffing()
 	reset()
 	var g: Border.Group
+	var hour := b.clock
 	for i in 5000:
 		for o: Border.Group in b.areas[game.here].line():
-			if not g and o.state == "line" and o.path.is_empty() and o.wet == null and o.pos.x < 9.0 and (o.looks.size() == 3 if q[1] == "family" else o.looks.size() == 1 and o.looks[0] in ["worker", "youth"]):
+			if not g and o.state == "line" and o.path.is_empty() and o.wet == null and o.pos.x < 9.0 and (o.looks[0] == "mother" and o.looks.size() > 1 if q[1] == "family" else o.looks.size() == 1 and o.looks[0] in ["worker", "youth"]):
 				g = o
 		if g and (q[1] != "after" or b.areas[game.here].line().size() > 3):
 			break
 		b.areas[game.here].open = q[1] != "after"
 		b.tick(0.1)
+	if not g:
+		print("drawn: nobody in line for ", what)
+		return
+	if q[1] == "family" and g.looks.size() == 2:
+		g.looks.append("worker")
+	if b.clock - hour > 2.0 * Border.HOUR:  # a picture of the night stays one, however long it took them to come
+		b.clock = hour
 	g.talking = true
 	var look := func() -> void:
 		var to: Vector3 = game.world.at(g.pos.x, g.pos.y) - game.pos

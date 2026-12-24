@@ -28,12 +28,19 @@ class Soul:
 	var girl := false
 	var says := {}  # question -> what they answer
 	var told: Array[String] = []  # what you have asked them
+	var last := {}  # question -> the last thing they said to it, when that is not says
+	var nerve := 0.3  # 0 calm, 1 cannot think. It says nothing about whether something is true; see truth.gd
+	var kindness := 0  # how often you gave them a moment
 
 
 class Story:
 	var souls: Array[Soul] = []
 	var all: Array[Soul] = []  # also those who are not with the others right now
 	var away := {}  # index -> {"to", "at"}: a child who has stepped aside, or is on the way back
+	var sit := ""  # what is odd about it, in truth.gd
+	var lie := false
+	var cleared := {}  # how you got to the bottom of it
+	var judged := false
 
 
 var seed_ := 0
@@ -59,10 +66,21 @@ func company(g: Border.Group, plan := {}) -> void:
 		g.looks.append("worker")
 
 
+## Which bodies look like one family: by who answers for them, then who else, the body that goes with each of theirs.
+const KIN := {"mother": {"child": [0, 2, 0], "worker": [2, 1, 0]}, "worker": {"child": [0, 2, 0]}, "elder": {"child": [2, 0, 0]}, "youth": {"child": [1, 1, 2]}}
+
+
+## One family in ten does not look alike. It comes from their number alone, so it is as common among real parents as among others.
+static func mixed(g: Border.Group) -> bool:
+	return rand_from_seed(g.id * 7919 + 11)[0] % 10 == 0
+
+
 ## Which body someone has, as folk.gd picks it.
 static func body(g: Border.Group, i: int, n: int) -> int:
 	if i < g.bodies.size():
 		return g.bodies[i] % n
+	if i and KIN.get(g.looks[0], {}).has(g.looks[i]):
+		return (KIN[g.looks[0]][g.looks[i]][g.skin % 3] + (1 + g.skin / 3 % 2 if mixed(g) else 0)) % n
 	return (g.skin + (g.skin / 3 if i else 0)) % n
 
 
@@ -72,6 +90,7 @@ func of(b: Border, g: Border.Group) -> Story:
 		return g.story
 	var was: Array[Soul] = g.story.all.duplicate() if g.story else ([] as Array[Soul])
 	var away: Dictionary = g.story.away if g.story else {}
+	var fresh := was.is_empty()
 	g.story = Story.new()
 	g.story.all = was
 	g.story.away = away
@@ -95,11 +114,13 @@ func of(b: Border, g: Border.Group) -> Story:
 		else:
 			if g.looks.has("child"):
 				s.role = "mother" if woman else ("father" if not kin else "")
-			s.name = file.card.name.get_slice(" ", 0) if file and i == 0 else Papers._one(r, Papers.WOMEN if woman else Papers.MEN)
+			s.name = file.card.name.get_slice(" ", 0) if file and i == 0 else Papers._one(r, Papers.called(look, body(g, i, 3)))
 			s.age = file.say.age if file and i == 0 else r.randi_range(29, 46)
 		g.story.souls.append(s)
 		g.story.all.append(s)
 	_tell(b, g, r, file, kin)
+	if fresh:
+		Truth.give(g.story, g, _rng(g, 2))
 	return g.story
 
 
@@ -117,7 +138,7 @@ func _tell(b: Border, g: Border.Group, r: RandomNumberGenerator, file: Papers.Fi
 	var dad := _find(st, "father")
 	var dry: String = ("Thirsty. It is hot in the car." if g.car else "Thirsty. We have been standing a long time.") if g.thirst > 0.45 else ["Tired. We have been up since four.", "A little tired. It is all right.", "Better, now that we are here."][r.randi() % 3]
 	var month: String = Sea.MONTHS[r.randi() % Sea.MONTHS.size()]
-	var day := r.randi_range(3, 26)
+	var day: int = Sea.DAYS[r.randi() % Sea.DAYS.size()]
 	var rode: bool = kid and not dad and r.randf() < 0.45 and not g.car  # an uncle drove them, and went home again
 	for s in st.souls:
 		if not s.says.is_empty():
@@ -146,7 +167,7 @@ func _tell(b: Border, g: Border.Group, r: RandomNumberGenerator, file: Papers.Fi
 				s.says.birthday = kin.says.birthday[0]
 				s.says["with"] = "We came on the boat."
 		else:
-			s.says.you = "%s. I am %d." % [file.card.name if file else s.name, s.age]
+			s.says.you = "%s. I am %d." % [s.name, s.age]
 			s.says.trip = ["I drove through the night.", "By car, two days. I slept at a gas station.", "I drove. It is my cousin's car."][r.randi() % 3] if g.car else ["On foot, the last part. A bus before that.", "By bus, then walking.", "I got a ride to the last town. From there I walked."][r.randi() % 3]
 			s.says.why = {"asylum": "I could not wait any longer.", "worker": "They need people now, not next month.", "visitor": "It was the first day I could get away."}.get(g.kind, "It had to be today.")
 
@@ -166,9 +187,46 @@ func words(b: Border, g: Border.Group, i: int, q: String) -> String:
 ## Ask one person one thing.
 func ask(b: Border, g: Border.Group, i: int, q: String) -> String:
 	var s: Soul = of(b, g).souls[i]
-	if not q in s.told:
-		s.told.append(q)
+	if q in s.told:  # the same again
+		s.nerve = minf(1.0, s.nerve + 0.05)
+		s.last[q] = Truth.again(g.story, g, i, q)
+		return s.last[q]
+	s.told.append(q)
 	return s.says[q]
+
+
+## What only this one can tell you, without the others: a child a few steps aside, or one parent about what the other said.
+func alone(b: Border, g: Border.Group, i: int) -> String:
+	var s: Soul = of(b, g).souls[i]
+	s.last["then"] = Truth.then(g.story, g, i)
+	return s.last["then"]
+
+
+func can_alone(g: Border.Group, i: int) -> bool:
+	return g.story != null and (apart(g, i) if g.looks[i] == "child" else g.looks.size() > 2)
+
+
+## A kind word and a moment to breathe. It helps three times; after that they would just like to get on.
+func moment(b: Border, g: Border.Group, i: int) -> void:
+	var s: Soul = of(b, g).souls[i]
+	if s.kindness < 3:
+		s.kindness += 1
+		s.nerve = maxf(0.0, s.nerve + Truth.KIND)
+
+
+func drank(b: Border, g: Border.Group) -> void:
+	for s in of(b, g).souls:
+		s.nerve = maxf(0.0, s.nerve + Truth.WATER)
+
+
+## Press an adult for an answer. It gets worse for everyone who hears it, and nothing comes of it.
+func press(b: Border, g: Border.Group, i: int) -> String:
+	var st := of(b, g)
+	for s in st.souls:
+		s.nerve = minf(1.0, s.nerve + Truth.PRESS * (1.0 if s == st.souls[i] else 0.5))
+	if st.sit and Truth.index(g, Truth.ALL[st.sit].who) == i and Truth.ALL[st.sit].q in st.souls[i].told:
+		return Truth.ALL[st.sit].hot
+	return "I have told you everything. What more do you want?"
 
 
 ## What someone is called on the screen: "Mother, 34" once you know it.
@@ -201,6 +259,7 @@ func aside(b: Border, g: Border.Group, i: int, home: Vector2) -> void:
 	if g.pos.x > 0.5:
 		to.x = maxf(to.x, 1.0)
 	of(b, g).away[i] = {"to": to, "at": home, "back": false}
+	g.story.souls[i].nerve = maxf(0.0, g.story.souls[i].nerve - 0.2)
 	if not g in walking:
 		walking.append(g)
 
@@ -275,6 +334,9 @@ func single(b: Border, a: Border.Area, g: Border.Group, i: int) -> Border.Group:
 	one.story = Story.new()
 	one.story.all = g.story.all.duplicate()
 	one.story.souls = [g.story.souls[i]] as Array[Soul]
+	one.story.lie = g.story.lie
+	g.story.sit = ""  # what they had to say together is over
+	g.story.lie = false
 	var left := range(g.looks.size()).filter(func(k: int) -> bool: return k != i)
 	left.sort_custom(func(x: int, y: int) -> bool: return g.looks[x] != "child" and g.looks[y] == "child")
 	if i == 0 and not g.seated:

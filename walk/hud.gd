@@ -31,6 +31,7 @@ var talk_rows: VBoxContainer
 var talk_fact: Label
 var pause: PauseMenu
 var queue: Array[Dictionary] = []
+var calm := 0.0  # so long the radio waits, because of what is going on around you
 var talk_left := 0.0
 var note_left := 0.0
 var waiting_note := ""
@@ -258,6 +259,7 @@ func menu(open: bool) -> void:
 
 func reset() -> void:
 	queue.clear()
+	calm = 0
 	talk_left = 0
 	note_left = 0
 	waiting_note = ""
@@ -398,9 +400,10 @@ func tick(dt: float) -> void:
 	ground.visible = game.mode == "ground"
 	var sky: String = game.sim.weather.line(game.here) if game.here else ""
 	place.text = "%s  %s%s\n%s" % [Border.NAMES[game.here], Border.TOWNS[game.here], "\n" + sky if sky else "", game.desk.strip.line()] if game.here else ""
+	calm -= dt
 	for q in queue:
 		q["in"] -= dt
-	if not queue.is_empty() and queue[0]["in"] <= 0 and talk_left <= 0 and note_left <= 0 and not game.voice.playing:
+	if not queue.is_empty() and queue[0]["in"] <= 0 and (calm <= 0 or game.mode != "ground") and talk_left <= 0 and note_left <= 0 and not game.voice.playing:
 		var q: Dictionary = queue.pop_front()
 		var l: Dictionary = game.lines[q.key] if q.key else q
 		radio_text.text = l.text
@@ -420,6 +423,8 @@ func tick(dt: float) -> void:
 		if talk_left <= 0:
 			radio.visible = false
 			game.play("radio_off", -16)
+			if game.mode == "ground":
+				calm = maxf(calm, 2.5)  # and never one right after the other in your ear
 	note_left -= dt
 	if waiting_note and note_left <= 0 and not game.talk_with and game.mode == "ground":
 		hinting = false
