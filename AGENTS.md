@@ -1,7 +1,8 @@
 # Border Command: for coding agents
 
 `README.md` describes the game, every source file, every script and every check; read it first.
-`docs/HANDOFF.md` says where things stand and what comes next: start there.
+`docs/DESIGN.md` is what the game is becoming since 2026-12-23: one agent's life and work in one place at a time. Start there; it goes before older documents.
+`docs/HANDOFF.md` says where things stood before that change.
 `docs/PLAN.md` splits the work into lanes that several chats can do at once, and says which one may change the shared files.
 `docs/DEPENDENCIES.md` lists everything the project uses, and what only works on the owner's Windows PC.
 
@@ -32,7 +33,7 @@ Speed cannot be measured without a real graphics card: say so instead of reporti
 - Updating the public site (`wrangler deploy`) happens from the owner's PC, never from a cloud session.
 - Browser first, in Godot, with free assets only. Every new asset gets its author, source and license in the README's credits.
 - Nobody is ever paid for arrests or for turning people back.
-- No force on children, by the player or by an agent.
+- No force on children, by the player or by an agent. A taser can be pointed at a child, never fires at one, and pointing it has consequences: see `docs/DESIGN.md`.
 - What gives a lie away is what people say and carry, never how they look or sound or where they come from.
 - Files of lifelike faces made with MetaHuman (`mother4*`, `child4*`, `worker4*`, `ortiz4*`, `cole4*`, `bell4*`) are never committed: their license is not settled.
 - Write "-" instead of an em dash, American spelling, and one sentence per line in Markdown.
