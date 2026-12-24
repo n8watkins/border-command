@@ -1303,7 +1303,7 @@ func _trace() -> void:
 	if now - _traced < 100:
 		return
 	_traced = now
-	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "asks": start.visible, "set": options.trace(), "at": hud.pause.trace(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
+	print("TRACE ", JSON.stringify({"mode": mode, "clock": snappedf(clock, 0.01), "halted": halted(), "asks": start.visible, "set": options.trace(), "at": hud.pause.trace(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
 		"u": snappedf(world.uv(pos).x, 0.1) if world else 0.0, "w": snappedf(world.uv(pos).y, 0.1) if world else 0.0,
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],

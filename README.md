@@ -216,6 +216,7 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
 | `setup.sh` | A clean computer ready to build and test |
 | `keys.mjs` | A test of the browser version with real keys and a mouse, with or without a graphics card |
+| `keys_cars.mjs` | The same for people in cars and the patrol car, in four parts: `family`, `cuffs`, `taser`, `drive` |
 | `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
 | `menu/build.py` | The start screen as one page, from the files beside it; `menu/preview.py` makes one with a pretend game, to look at anywhere |
 | `film.sh`, `film_cut.sh` | The film behind the start screen: the moves in `film.txt`, recorded in the living game on the Windows graphics card, then cut together |
@@ -231,6 +232,9 @@ After changing something people say in person, record what is new; sentences tha
 2. Write the list: `godot --headless --path walk -s res://say_list.gd -- say.json`.
 3. Speak it: `python tools-src/voices_people.py <that folder> walk say.json <work folder>`.
 4. Measure it: `python tools-src/voices_check.py walk`.
+
+Without the work folder of the earlier recordings, for example on another computer, put `--add` at the end of step 3.
+It keeps every recording that is there and puts the new ones behind them.
 
 The browser version gets the voices in the background while you play, so they never delay the start.
 

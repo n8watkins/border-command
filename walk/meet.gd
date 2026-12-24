@@ -172,8 +172,10 @@ func forget() -> void:
 ## Stand this far in front of someone and look them in the face.
 func stand_by(p: Person, far := 1.7) -> void:
 	var fwd: Vector2 = p.tag.heading.normalized() if p.tag.heading.length() > 0.1 else Vector2(-1, 0)
-	for side: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:  # from where nobody stands in between
-		var q: Vector2 = game.world.uv(p.position) + fwd.rotated(side) * far
+	var spots: Array = [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5].map(func(side: float) -> Vector2: return game.world.uv(p.position) + fwd.rotated(side) * far)  # from where nobody stands in between
+	if p.tag is Border.Group and p.tag.seated and far < 2.5:  # at the window, not on the hood: from there you reach everyone in the car
+		spots.push_front(Cars.beside(p.tag))
+	for q: Vector2 in spots:
 		game.pos = game.world.at(q.x, q.y)
 		game.vel = Vector2.ZERO
 		game.sim.player = q
@@ -191,7 +193,7 @@ func look_to(p: Person) -> void:
 func in_line(ok: Callable, run: Callable) -> Border.Group:
 	for i in 400:
 		for g: Border.Group in game.sim.areas[game.here].line():
-			if g.state == "line" and g.path.is_empty() and ok.call(g) and game.folk.people.has("g%d_0" % g.id):
+			if g.state == "line" and g.path.is_empty() and (not g.seated or g.car.still() and g.car.waited > 1.0) and ok.call(g) and game.folk.people.has("g%d_0" % g.id):
 				return g
 		if i % 30 == 29 and game.sim.areas[game.here].line().size() < 5:  # hardly anyone comes at night
 			game.sim._arrive(game.sim.areas[game.here])
@@ -251,6 +253,7 @@ func selftest_each(check: Callable, run: Callable) -> void:
 		game._key(KEY_1, true)
 		game._key(KEY_4 if i != 1 else KEY_3, true)
 		run.call(60)
+		look_to(p)  # two in the front seats are nearly in one line from the window
 		tick(0.2)
 		var s: Stories.Soul = three.story.souls[i]
 		check.call(s.told.size() == 2 and lit == p, "who answers for themselves (%s: %s)" % [three.looks[i], s.says["with"]])
@@ -291,6 +294,8 @@ func selftest_each(check: Callable, run: Callable) -> void:
 	check.call(g.pos.distance_to(here) > 0.8, "and go on when you are done")
 	# and someone who runs
 	var r := in_line(func(q: Border.Group) -> bool: return q.looks.size() == 1 and q != g, run)
+	if r.seated:  # nobody runs in their car
+		b.cars.abandon(r)
 	r.state = "runner"
 	r.path = [Vector2(-7, -40)] as Array[Vector2]
 	r.pos = Vector2(-6, -10)

@@ -8,6 +8,7 @@
 |---|---|---|
 | Godot 4.8 | MIT, with other licenses for libraries inside it | Setup, from Godot's releases on GitHub |
 | Microsoft Rocketbox people and movements | MIT | In git, `walk/models/people`; `tools-src/get_people.py` fetches the originals |
+| "Generic passenger car pack" by Comrade1280, changed | CC BY 4.0: name the author and link the source | In git, `walk/models`; details in `walk/models/CARS-LICENSE.md` and the README |
 | Poly Haven scans and skies | CC0 | In git, reduced |
 | Freesound recordings | CC0 | In git; authors in the two `CREDITS.md` files under `walk/audio` |
 | B612 Mono, Big Shoulders Display | SIL Open Font License | In git, `walk/fonts` |

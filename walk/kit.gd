@@ -604,6 +604,10 @@ func selftest(check: Callable, run: Callable) -> void:
 	game._key(KEY_4, true)
 	run.call(20)
 	if g.seated:
+		for i in 60:  # until the car stands
+			if g.car.still():
+				break
+			run.call(5)
 		check.call(b.force.why_not(b, game.here, g, 0, "taser") == "Ask them to step out first", "not through the window of a car")
 		g.talking = true
 		b.cars.step_out(g)
