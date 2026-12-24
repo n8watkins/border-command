@@ -111,6 +111,9 @@ func build(area_: String) -> void:
 	_dust()
 	if simple():
 		_one_site()
+		for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+			if n.material_override == null and not range(n.get_surface_override_material_count()).any(func(i: int) -> bool: return n.get_surface_override_material(i) != null):
+				n.mesh = _flat(n.mesh)
 		_one_shadow()
 
 
@@ -573,6 +576,7 @@ func _material(file: String, src: Material) -> Material:
 	elif n == "paint":
 		src.clearcoat_enabled = true
 		src.clearcoat = 0.5
+	out.resource_name = n  # the areas share the models, so the next one finds this material in place of the first
 	_mats[key] = out
 	return out
 
@@ -683,7 +687,12 @@ func _scatter_simple(cells: Dictionary) -> void:
 		var size: float = CELL * (t[1] if t[1] else 4)
 		var o := Vector3((t[2] + 0.5) * size, tiers[t][0].origin.y, (t[3] + 0.5) * size)
 		var end: float = RANGE[kind][1] * 0.7 if t[1] else RANGE[kind][1] + 300.0
-		shown[t] = _multi(_joined(_pick(model(t[0]), "far_"), true), tiers[t], {0: 0.0, 1: EXACT, 3: 95.0, 9: 250.0}[t[1]], end, false, o)
+		var mesh := _joined(_pick(model(t[0]), "far_"), true)
+		if t[1]:
+			shown[t] = _multi(_thin(mesh, THIN[t[1]]), tiers[t], {1: EXACT, 3: 95.0, 9: 250.0}[t[1]], end, false, o)
+		else:
+			_multi(_thin(mesh, THIN[3]), tiers[t], 0, 200, false, o)
+			_multi(_thin(mesh, THIN[9]), tiers[t], 200, end, false, o)
 	for t: Array in tiers:
 		if t[1] in [1, 3]:
 			_under(shown[t], shown, t[0], t[1] * 3, t[2] / 3.0, t[3] / 3.0)
@@ -698,7 +707,11 @@ func _scatter_simple(cells: Dictionary) -> void:
 		var o := Vector3((key[1] + 0.5) * CELL, xf[0].origin.y, (key[2] + 0.5) * CELL)
 		var m := model(key[0])
 		var alone: bool = not [name_, 1, key[1], key[2]] in shown
-		for n: MultiMeshInstance3D in [_multi(_joined(_pick(m, "near_"), false), xf, 0, r[0] * 0.55, r[2] and r[0] > 26.0, o),
+		var shade: MultiMeshInstance3D = null
+		if r[2] and r[0] > 26.0:  # the lighter shape throws the shadow: one draw, and a tenth of the triangles
+			shade = _multi(_joined(_pick(m, "far_"), true), xf, 0, r[0] * 0.55, true, o)
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		for n: MultiMeshInstance3D in [shade, _multi(_joined(_pick(m, "near_"), false), xf, 0, r[0] * 0.55, false, o),
 				_multi(_joined(_pick(m, "far_"), true), xf, r[0] * 0.55, r[1] * 0.7 if alone else EXACT, false, o)]:
 			_under(n, shown, name_, 3, key[1] / 3.0, key[2] / 3.0)
 
@@ -720,7 +733,7 @@ func _joined(mesh: Mesh, all: bool) -> Mesh:
 	var leafy := func(i: int) -> bool: return mesh.surface_get_material(i) is ShaderMaterial
 	var count := range(mesh.get_surface_count()).filter(leafy).size()
 	if count == 0 or mesh.get_surface_count() == 1:
-		return mesh
+		return _flat(mesh, all)
 	if [mesh, all] in _join:
 		return _join[[mesh, all]]
 	var out := ArrayMesh.new()
@@ -742,17 +755,132 @@ func _joined(mesh: Mesh, all: bool) -> Mesh:
 	return out
 
 
+var _flats := {}
+
+
+## The same model with all its plain one-color materials in one, see flat.gdshader. rough: also those that let light through.
+func _flat(mesh: Mesh, rough := false) -> Mesh:
+	if not mesh is ArrayMesh or mesh.get_surface_count() < 2:
+		return mesh
+	if [mesh, rough] in _flats:
+		return _flats[[mesh, rough]]
+	var plain := range(mesh.get_surface_count()).filter(func(i: int) -> bool:
+		var m := mesh.surface_get_material(i) as StandardMaterial3D
+		return m and not (m.albedo_texture or m.normal_enabled or m.emission_enabled or m.clearcoat_enabled or m.transparency or m.shading_mode != 1 or m.vertex_color_use_as_albedo or m.backlight_enabled and not rough) and mesh.surface_get_primitive_type(i) == Mesh.PRIMITIVE_TRIANGLES)
+	var out := mesh
+	if plain.size() > 1:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var tone := PackedColorArray()
+		var gloss := PackedVector2Array()
+		var kind := PackedVector2Array()
+		for i: int in plain:
+			var m: StandardMaterial3D = mesh.surface_get_material(i)
+			st.append_from(mesh, i, Transform3D.IDENTITY)
+			var n := tone.size() + (mesh as ArrayMesh).surface_get_array_len(i)
+			tone.append_array(_same(n - tone.size(), m.albedo_color))
+			gloss.append_array(_same(n - gloss.size(), Vector2(m.metallic_specular, 0)))
+			kind.append_array(_same(n - kind.size(), Vector2(m.roughness, m.metallic)))
+		var arrays := st.commit_to_arrays()
+		arrays[Mesh.ARRAY_COLOR] = tone
+		arrays[Mesh.ARRAY_TEX_UV] = gloss
+		arrays[Mesh.ARRAY_TEX_UV2] = kind
+		arrays[Mesh.ARRAY_TANGENT] = null
+		out = ArrayMesh.new()
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if not "flat" in _mats:
+			_mats.flat = ShaderMaterial.new()
+			_mats.flat.shader = load("res://shaders/flat.gdshader")
+		out.surface_set_material(0, _mats.flat)
+		for i in mesh.get_surface_count():
+			if not i in plain:
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+				out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(i))
+	_flats[[mesh, rough]] = out
+	return out
+
+
+func _same(n: int, what: Variant) -> Variant:
+	var list: Variant = PackedColorArray() if what is Color else PackedVector2Array()
+	list.resize(n)
+	list.fill(what)
+	return list
+
+
+## How many of its twigs and leaves a plant keeps in a browser when it is drawn in patches of one cell, of three by three and of nine by nine.
+## A bush a hundred meters away is ten pixels high and had 850 triangles, and there are thousands of them.
+const THIN := {1: 0.6, 3: 0.3, 9: 0.1}
+
+var _thinned := {}
+
+
+## The same plant with a share of its twigs and leaves, each so much bigger that it stays as full. Whatever is a large part of it stays.
+func _thin(mesh: Mesh, share: float) -> Mesh:
+	if mesh == null or mesh.get_surface_count() != 1 or mesh.surface_get_array_index_len(0) < 900:
+		return mesh
+	if [mesh, share] in _thinned:
+		return _thinned[[mesh, share]]
+	var arrays := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var up := range(v.size())  # corners at the same place belong together, and so do those of one triangle
+	var top := func(i: int) -> int:
+		while up[i] != i:
+			up[i] = up[up[i]]
+			i = up[i]
+		return i
+	var at := {}
+	for i in v.size():
+		up[i] = at.get_or_add(v[i].snapped(Vector3.ONE * 0.0005), i)
+	for t in range(0, ix.size(), 3):
+		up[top.call(ix[t + 1])] = top.call(ix[t])
+		up[top.call(ix[t + 2])] = top.call(ix[t])
+	var boxes := {}  # piece -> the room it takes
+	for i in ix:
+		var p: int = top.call(i)
+		boxes[p] = boxes[p].expand(v[i]) if p in boxes else AABB(v[i], Vector3.ZERO)
+	if boxes.size() < 40:  # a cactus with two arms is not a bush
+		return mesh
+	var big := mesh.get_aabb().size.length() * 0.45
+	var kept := {}  # piece -> how much bigger
+	var left := 0.0
+	for p: int in boxes:
+		if boxes[p].size.length() > big:
+			kept[p] = 1.0
+			continue
+		left += share
+		if left >= 1.0:
+			left -= 1.0
+			kept[p] = minf(1.0 / sqrt(share), 2.4)
+	var out := PackedInt32Array()
+	for t in range(0, ix.size(), 3):
+		if top.call(ix[t]) in kept:
+			out.append_array([ix[t], ix[t + 1], ix[t + 2]])
+	for i in v.size():
+		var p: int = top.call(i)
+		if p in kept:
+			var mid: Vector3 = boxes[p].get_center()
+			v[i] = mid + (v[i] - mid) * kept[p]
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_INDEX] = out
+	var thin := ArrayMesh.new()
+	thin.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	thin.surface_set_material(0, mesh.surface_get_material(0))
+	_thinned[[mesh, share]] = thin
+	return thin
+
+
 ## Puts everything that never moves around the crossing into one model for each stretch, with one draw for each color.
 func _one_site() -> void:
 	var still := {}  # stretch -> what stands there
 	for n: MeshInstance3D in find_children("*", "MeshInstance3D", false, false):
-		if n.has_meta("prop") and not n in lids and not n in leaves and n.get_surface_override_material_count() > 0 and n.get_surface_override_material(0) == null:
+		if n.has_meta("prop") and not n in lids and not n in leaves and n.get_surface_override_material_count() > 0 and (n.get_surface_override_material(0) == null or n.has_meta("painted")):
 			still.get_or_add(floori(n.position.z / 60.0), []).append(n)
 	for k: int in still:
 		var by := {}  # material name -> SurfaceTool
 		for n: MeshInstance3D in still[k]:
 			for i in n.mesh.get_surface_count():
-				var m := n.mesh.surface_get_material(i)
+				var m := n.get_active_material(i)
 				if not m.resource_name in by:
 					var st := SurfaceTool.new()
 					st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1086,12 +1214,14 @@ func _harbor() -> void:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
 		m.roughness = 0.55
+		m.resource_name = "container%d" % paint.size()
 		paint.append(m)
 	for row in 12:
 		for c in 3:
 			for z in r.randi_range(1, 3):
 				var n := _put("harbor", "container", 6.5 + c * 3.0, 50 + row * 6.6)
 				n.set_surface_override_material(0, paint[r.randi() % 5])
+				n.set_meta("painted", true)
 				n.position.y = z * 2.62
 	# the city across the lawns
 	var mm := MultiMesh.new()

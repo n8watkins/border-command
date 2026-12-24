@@ -89,6 +89,8 @@ func _without(part: String) -> void:
 				w.env.glow_enabled = false
 		"smooth":
 			game.get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		"pixels":  # three out of four
+			game.get_viewport().scaling_3d_scale = 0.5
 
 
 func say(s: String) -> void:
@@ -145,9 +147,48 @@ func _open(one: String) -> void:
 func _close(one: String) -> void:
 	var vp: RID = game.get_viewport().get_viewport_rid()
 	var info := func(type: int, what: int) -> int: return RenderingServer.viewport_get_render_info(vp, type, what)
+	if game.args.has("heavy"):
+		_heavy(one)
 	say("end %s %s" % [one, JSON.stringify({"parts": Gauge.read(), "people": game.folk.people.size(), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "objects": Performance.get_monitor(Performance.OBJECT_COUNT),
 		"mem": snappedf(OS.get_static_memory_usage() / 1e6, 0.1), "video": snappedf(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1e6, 0.1),
 		"seen_draws": info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), "shadow_draws": info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)})])
+
+
+## --heavy: the models that send the most triangles to the card from here, each counted once and without shadows.
+func _heavy(one: String) -> void:
+	var by := {}
+	var view: Array[Plane] = game.cam.get_frustum()
+	for n: GeometryInstance3D in game.world.find_children("*", "GeometryInstance3D", true, false):
+		var many := n is MultiMeshInstance3D
+		var mesh: Mesh = n.multimesh.mesh if many else n.mesh if n is MeshInstance3D else null
+		if mesh == null or not n.is_visible_in_tree() or n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			continue
+		var box := n.global_transform * n.get_aabb()
+		var far: float = box.get_center().distance_to(game.cam.global_position)
+		if far < n.visibility_range_begin or (n.visibility_range_end > 0 and far >= n.visibility_range_end):
+			continue
+		var over := n.get_node_or_null(n.visibility_parent) as GeometryInstance3D if n.visibility_parent else null  # the patch that stands in for it farther away
+		if over and (over.global_transform * over.get_aabb()).get_center().distance_to(game.cam.global_position) >= over.visibility_range_begin:
+			continue
+		if view.any(func(p: Plane) -> bool: return p.distance_to(box.get_support(-p.normal)) > 0.0):
+			continue
+		var tris := 0
+		for i in mesh.get_surface_count():
+			var ix: int = mesh.surface_get_array_index_len(i) if mesh is ArrayMesh else 0
+			tris += (ix if ix else mesh.surface_get_array_len(i) if mesh is ArrayMesh else 0) / 3
+		var count: int = n.multimesh.instance_count if many else 1
+		var e: Array = by.get_or_add(mesh, [0.0, 0, 0, "%s, shown from %d to %d m" % [n.get_meta("kind", n.name), n.visibility_range_begin, n.visibility_range_end]])
+		e[0] += tris * count / 1000.0
+		e[1] += mesh.get_surface_count()
+		e[2] += count
+	var rows := by.values()
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("MEASURE note heavy %s: %d thousand triangles, %d draws" % [one, rows.reduce(func(t: float, r: Array) -> float: return t + r[0], 0.0), rows.reduce(func(t: int, r: Array) -> int: return t + r[1], 0)])
+	for r: Array in rows.slice(0, 14):
+		print("MEASURE note   %d thousand in %d draws, %d x %s" % r)
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	for r: Array in rows.slice(0, 8):
+		print("MEASURE note   most draws: %d thousand in %d draws, %d x %s" % r)
 
 
 ## Looks around for a while, the same way each time.
