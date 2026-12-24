@@ -593,6 +593,8 @@ func _pick(m: Dictionary, prefix: String) -> Mesh:
 func _multi(mesh: Mesh, xf: Array, from: float, to: float, shadow: bool, origin: Vector3) -> MultiMeshInstance3D:
 	if mesh == null or xf.is_empty():
 		return null
+	if simple():  # all of them from the same point, so that it is not told to the graphics card again for every draw; distances count from the middle anyway
+		origin = Vector3.ZERO
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh

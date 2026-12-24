@@ -24,87 +24,164 @@
   function remember(gl) {
     const was = (name) => gl[name].bind(gl);
 
-    // ---- which numbers each vertex attribute reads; kept per vertex array
-    const fresh = () => ({ on: 0, want: 0, step: new Array(32).fill(0), from: new Array(32).fill(null), index: null });
+    // ---- which numbers each vertex attribute reads
+    // Godot has one vertex array for a model and points it anew at every list of places the model stands, five or six calls for each draw.
+    // Here nothing is passed on until something is drawn, and then every model and list together get a vertex array of their own, so the next time it is one call.
+    const fresh = (v) => ({ v, want: 0, step: new Array(32).fill(0), from: new Array(32).fill(null), index: null, own: new Map() });
+    const real = (vao) => ({ vao, on: 0, step: new Array(32).fill(0), from: new Array(32).fill(null), index: null });
     const kept = new WeakMap();
-    const first = fresh();
-    let rows = first, array = null, bound = null;
+    const users = new WeakMap(); // buffer -> the [model, buffer it goes by] that read it
+    const first = fresh(null);
+    let rows = first, changed = true; // what Godot asked for
+    let have = real(null), bound = null, there = null; // what the browser was told: vertex array, and the buffer Godot means and the one really bound
+    first.own.set(null, have);
     const { ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER } = gl;
 
-    const bindVertexArray = was("bindVertexArray");
+    const createVertexArray = was("createVertexArray"), bindVertexArray = was("bindVertexArray"), deleteVertexArray = was("deleteVertexArray");
+    const bindBuffer = was("bindBuffer"), deleteBuffer = was("deleteBuffer");
+    const enableVertexAttribArray = was("enableVertexAttribArray"), disableVertexAttribArray = was("disableVertexAttribArray");
+    const vertexAttribPointer = was("vertexAttribPointer"), vertexAttribIPointer = was("vertexAttribIPointer"), vertexAttribDivisor = was("vertexAttribDivisor");
+    const reach = (b) => {
+      if (there !== b) bindBuffer(ARRAY_BUFFER, (there = b));
+    };
+    const go = (r) => {
+      if (have !== r) bindVertexArray((have = r).vao);
+    };
     gl.bindVertexArray = (v) => {
-      if (v === array) return;
-      array = v;
+      v ??= null;
+      if (v === rows.v) return;
       if (v) {
         rows = kept.get(v);
-        if (!rows) kept.set(v, (rows = fresh()));
+        if (!rows) kept.set(v, (rows = fresh(v)));
       } else rows = first;
-      bindVertexArray(v);
+      changed = true;
     };
-    const deleteVertexArray = was("deleteVertexArray");
     gl.deleteVertexArray = (v) => {
-      if (v && v === array) {
-        array = null;
-        rows = first;
+      const r = v && kept.get(v);
+      if (r) {
+        for (const one of r.own.values()) drop(one);
+        r.own.clear();
+        kept.delete(v);
+        if (r === rows) {
+          rows = first;
+          changed = true;
+        }
       }
       deleteVertexArray(v);
     };
-    const bindBuffer = was("bindBuffer");
+    const drop = (one) => {
+      if (one === have) go(first.own.get(null));
+      deleteVertexArray(one.vao);
+    };
     gl.bindBuffer = (what, b) => {
-      if (what === ARRAY_BUFFER) {
-        if (b === bound) return;
-        bound = b;
-      } else if (what === ELEMENT_ARRAY_BUFFER) {
+      if (what === ARRAY_BUFFER) bound = b;
+      else if (what === ELEMENT_ARRAY_BUFFER) {
         if (b === rows.index) return;
         rows.index = b;
-      }
-      bindBuffer(what, b);
+        changed = true;
+      } else bindBuffer(what, b);
     };
-    const deleteBuffer = was("deleteBuffer");
     gl.deleteBuffer = (b) => {
       if (b) {
         if (b === bound) bound = null;
-        if (b === rows.index) rows.index = null;
-        for (let i = 0; i < 32; i++) if (rows.from[i]?.b === b) rows.from[i] = null;
+        if (b === there) there = null;
+        for (const [r, key] of users.get(b) ?? []) {
+          const one = r.own.get(key);
+          if (one && one.vao) {
+            drop(one);
+            r.own.delete(key);
+          }
+        }
+        users.delete(b);
+        const plain_ = first.own.get(null);
+        for (const r of [rows, first, plain_]) {
+          if (r.index === b) r.index = null;
+          for (let i = 0; i < 32; i++) if (r.from[i]?.b === b) r.from[i] = null;
+        }
+        changed = true;
       }
       deleteBuffer(b);
     };
-    // Godot switches attributes on before a draw and off after it, so only what a draw really needs switched is switched, right before it
-    const enableVertexAttribArray = was("enableVertexAttribArray"), disableVertexAttribArray = was("disableVertexAttribArray");
-    gl.enableVertexAttribArray = (i) => void (rows.want |= 1 << i);
-    gl.disableVertexAttribArray = (i) => void (rows.want &= ~(1 << i));
+    const uses = (b, key) => {
+      if (!b) return;
+      let u = users.get(b);
+      if (!u) users.set(b, (u = []));
+      if (!u.some((q) => q[0] === rows && q[1] === key)) u.push([rows, key]);
+    };
+    /** Before a draw: go to the vertex array for this model and list, and set right what it does not have yet. */
     const settle = () => {
-      let left = rows.on ^ rows.want;
-      rows.on = rows.want;
-      while (left) {
+      changed = false;
+      const { want, from, step } = rows;
+      // the last attribute in use tells one list from another
+      const key = rows === first ? null : ((want && from[31 - Math.clz32(want)]?.b) ?? null);
+      let one = rows.own.get(key);
+      if (!one) rows.own.set(key, (one = real(createVertexArray())));
+      go(one);
+      if (one.index !== rows.index) {
+        bindBuffer(ELEMENT_ARRAY_BUFFER, (one.index = rows.index));
+        uses(rows.index, key);
+      }
+      for (let left = one.on ^ want; left; ) {
         const i = 31 - Math.clz32(left);
         left &= ~(1 << i);
-        if (rows.want & (1 << i)) enableVertexAttribArray(i);
+        if (want & (1 << i)) enableVertexAttribArray(i);
         else disableVertexAttribArray(i);
       }
+      one.on = want;
+      for (let left = want; left; ) {
+        const i = 31 - Math.clz32(left);
+        left &= ~(1 << i);
+        if (one.step[i] !== step[i]) vertexAttribDivisor(i, (one.step[i] = step[i]));
+        const p = from[i], q = one.from[i];
+        if (p === q || !p) continue;
+        if (q && p.b === q.b && p.at === q.at && p.size === q.size && p.type === q.type && p.stride === q.stride && p.norm === q.norm) {
+          one.from[i] = p; // the quick way next time
+          continue;
+        }
+        reach(p.b);
+        if (p.norm === "whole") vertexAttribIPointer(i, p.size, p.type, p.stride, p.at);
+        else vertexAttribPointer(i, p.size, p.type, p.norm, p.stride, p.at);
+        one.from[i] = p;
+        uses(p.b, key);
+      }
     };
-    const drawArrays = was("drawArrays"), drawElements = was("drawElements"), drawRangeElements = was("drawRangeElements");
-    const drawArraysInstanced = was("drawArraysInstanced"), drawElementsInstanced = was("drawElementsInstanced");
-    gl.drawArrays = (kind, from, n) => {
-      if (rows.on !== rows.want) settle();
-      drawArrays(kind, from, n);
+    gl.enableVertexAttribArray = (i) => {
+      rows.want |= 1 << i;
+      changed = true;
     };
-    gl.drawElements = (kind, n, type, at) => {
-      if (rows.on !== rows.want) settle();
-      drawElements(kind, n, type, at);
+    gl.disableVertexAttribArray = (i) => {
+      rows.want &= ~(1 << i);
+      changed = true;
     };
-    gl.drawRangeElements = (kind, a, b, n, type, at) => {
-      if (rows.on !== rows.want) settle();
-      drawRangeElements(kind, a, b, n, type, at);
+    gl.vertexAttribDivisor = (i, n) => {
+      if (rows.step[i] === n) return;
+      rows.step[i] = n;
+      changed = true;
     };
-    gl.drawArraysInstanced = (kind, from, n, many_) => {
-      if (rows.on !== rows.want) settle();
-      drawArraysInstanced(kind, from, n, many_);
+    const point = (i, size, type, norm, stride, at) => {
+      const p = rows.from[i];
+      if (p && p.b === bound && p.at === at && p.size === size && p.type === type && p.stride === stride && p.norm === norm) return;
+      rows.from[i] = { b: bound, size, type, norm, stride, at };
+      changed = true;
     };
-    gl.drawElementsInstanced = (kind, n, type, at, many_) => {
-      if (rows.on !== rows.want) settle();
-      drawElementsInstanced(kind, n, type, at, many_);
-    };
+    gl.vertexAttribPointer = (i, size, type, norm, stride, at) => point(i, size, type, !!norm, stride, at);
+    gl.vertexAttribIPointer = (i, size, type, stride, at) => point(i, size, type, "whole", stride, at);
+    for (const name of ["drawArrays", "drawElements", "drawRangeElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+      const draw = was(name);
+      gl[name] = (a, b, c, d, e, f) => {
+        if (changed) settle();
+        draw(a, b, c, d, e, f);
+      };
+    }
+    // these work on what is bound, so now it has to be
+    for (const name of ["bufferData", "bufferSubData", "getBufferSubData", "copyBufferSubData", "getBufferParameter", "beginTransformFeedback"]) {
+      const act = was(name);
+      gl[name] = (...a) => {
+        reach(bound);
+        if (changed && (name === "beginTransformFeedback" || a[0] === ELEMENT_ARRAY_BUFFER || a[1] === ELEMENT_ARRAY_BUFFER)) settle();
+        return act(...a);
+      };
+    }
     // what an attribute holds while it is off; the same for every vertex array
     const plain = new Array(32).fill(null);
     for (const name of ["vertexAttribI4ui", "vertexAttribI4i", "vertexAttrib4f"]) {
@@ -116,35 +193,6 @@
         go(i, a, b, c, d);
       };
     }
-    const vertexAttribDivisor = was("vertexAttribDivisor");
-    gl.vertexAttribDivisor = (i, n) => {
-      if (rows.step[i] === n) return;
-      rows.step[i] = n;
-      vertexAttribDivisor(i, n);
-    };
-    const same = (i, size, type, norm, stride, at) => {
-      const p = rows.from[i];
-      if (p === null) {
-        rows.from[i] = { b: bound, size, type, norm, stride, at };
-        return false;
-      }
-      if (p.b === bound && p.at === at && p.size === size && p.type === type && p.stride === stride && p.norm === norm) return true;
-      p.b = bound;
-      p.size = size;
-      p.type = type;
-      p.norm = norm;
-      p.stride = stride;
-      p.at = at;
-      return false;
-    };
-    const vertexAttribPointer = was("vertexAttribPointer");
-    gl.vertexAttribPointer = (i, size, type, norm, stride, at) => {
-      if (!same(i, size, type, !!norm, stride, at)) vertexAttribPointer(i, size, type, norm, stride, at);
-    };
-    const vertexAttribIPointer = was("vertexAttribIPointer");
-    gl.vertexAttribIPointer = (i, size, type, stride, at) => {
-      if (!same(i, size, type, "whole", stride, at)) vertexAttribIPointer(i, size, type, stride, at);
-    };
 
     // ---- textures: which slot is meant only matters once something is put in it
     const slots = Array.from({ length: gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) }, () => new Map());

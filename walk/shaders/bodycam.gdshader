@@ -34,7 +34,8 @@ void fragment() {
 	float ca = 0.0024 * fx * (1.0 - 0.6 * clean);
 	vec2 sm = smear * fx;
 	float jitter = h(UV * 931.0 + t) - 0.5;
-	for (int i = 0; i < 7; i++) {
+	int looks = dot(sm, sm) > 1e-8 ? 7 : 1;  // standing still, all seven would be the same
+	for (int i = 0; i < looks; i++) {
 		vec2 u = uv + sm * ((float(i) + jitter) / 6.0 - 0.5);
 		vec2 d = u - 0.5;
 		float e = dot(d, d) * 2.0;
@@ -42,7 +43,7 @@ void fragment() {
 		col.g += textureLod(screen, lens(u, k), 0.0).g;
 		col.b += textureLod(screen, lens(u - d * ca * e, k), 0.0).b;
 	}
-	col /= 7.0;
+	col /= float(looks);
 	vec2 px = 1.0 / vec2(textureSize(screen, 0));
 	vec3 soft = (textureLod(screen, lens(uv + px * vec2(1.6, 0.0), k), 0.0).rgb + textureLod(screen, lens(uv - px * vec2(1.6, 0.0), k), 0.0).rgb
 		+ textureLod(screen, lens(uv + px * vec2(0.0, 1.6), k), 0.0).rgb + textureLod(screen, lens(uv - px * vec2(0.0, 1.6), k), 0.0).rgb) * 0.25;

@@ -152,8 +152,7 @@ func _ready() -> void:
 	shore = Shore.new()
 	add_child(shore)
 	shore.build(self)
-	# a browser has less memory and one thread, so there the other areas wait until you open them
-	for k: String in (["tx"] if World.simple() else Border.AREAS):
+	for k: String in Border.AREAS:  # all of them now: opening one later would stop the game for up to a second
 		await _build(k)
 	world = worlds.tx
 	folk = Folk.new()
@@ -233,7 +232,8 @@ func _warm(w: World) -> void:
 				var m: Material = n.material_override if n.material_override else mesh.surface_get_material(i)
 				var kind := (m as ShaderMaterial).shader.resource_path.get_file() if m is ShaderMaterial else _plain(m) if m is StandardMaterial3D else ""
 				kind += n.get_class() + ("s" if n.cast_shadow else "")
-				if not kind in one:
+				if not kind in _seen:
+					_seen[kind] = true
 					one[kind] = n
 	var was := {}
 	for n: GeometryInstance3D in all:
@@ -282,6 +282,7 @@ func _plain(m: StandardMaterial3D) -> String:
 	return _kinds[m]
 
 
+var _seen := {}  # kinds of surface that some area has drawn already
 var _kinds := {}  # material -> what _plain says
 
 
@@ -1858,6 +1859,7 @@ func _selftest() -> void:
 	await sheet.selftest_detain(check, run)
 	await meet.selftest(check, run)
 	await meet.selftest_each(check, run)
+	Pace.selftest(check)
 	await kit.selftest(check, run)
 	sim.trouble.on = true
 	await scenes.selftest(check, run)

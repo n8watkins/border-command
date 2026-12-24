@@ -19,7 +19,7 @@ const PC := {  # "low" and "normal" are drawn smaller and sharpened, which needs
 }
 
 
-## "auto" is normal in a browser and high on the PC.
+## "auto" is normal in a browser, where pace.gd then changes the scale to what this PC can do, and high on the PC.
 static func row(level: String) -> Dictionary:
 	return BROWSER.get(level, BROWSER.normal) if World.simple() else PC.get(level, PC.high)
 
@@ -30,6 +30,7 @@ static func apply(game: Node3D, level: String) -> void:
 	vp.scaling_3d_scale = r.scale
 	if World.simple():  # what the browser can change while it runs
 		vp.msaa_3d = r.smooth
+		Pace.start(game, level == "auto" and (not game.auto or game.args.has("pace")))
 	else:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if r.scale == 1.0 else Viewport.SCALING_3D_MODE_FSR2
 		vp.use_taa = r.scale == 1.0
