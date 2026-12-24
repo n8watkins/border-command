@@ -1,0 +1,67 @@
+{
+ "mother_1": {
+  "who": "A mother",
+  "says": "Please. My son and I have been walking since yesterday. My sister is waiting for us.",
+  "described": "A woman of about 35, warm low voice with a light Latin American Spanish accent. Exhausted after walking all night, pleading quietly, close to tears but holding it together. Natural, intimate, like real life, not acting."
+ },
+ "elder_1": {
+  "who": "An older man",
+  "says": "I was a teacher. I spoke at a meeting, and then men came to my house.",
+  "described": "A man of about 70, deep, dry, gravelly voice with a soft foreign accent. Educated, slow and dignified, with pauses, remembering something painful. Natural, quiet, not acting."
+ },
+ "youth_2": {
+  "who": "A young man",
+  "says": "Look, somebody told me to say that, all right? I just want to work.",
+  "described": "A nineteen-year-old guy, slightly raspy voice, frustrated, sighs, gives up pretending halfway through the sentence. Conversational, documentary realism."
+ },
+ "worker_1": {
+  "who": "A worker",
+  "says": "Construction. My crew boss is expecting me in the morning.",
+  "described": "A man of about 45, rough, warm, low voice with a light Mexican Spanish accent. Matter-of-fact, tired at the end of a long day, friendly. Natural, not acting."
+ },
+ "worker_2": {
+  "who": "A worker",
+  "says": "Construction. My crew boss is expecting me in the morning.",
+  "described": "A construction worker in his forties, husky chest voice, relaxed and a bit bored, has said this at the border a hundred times. Conversational, documentary realism."
+ },
+ "reporter_1": {
+  "who": "The reporter",
+  "says": "That tent was built for six. We counted more. How long will families be held in there?",
+  "described": "An American woman of about 40, a TV field reporter, crisp, confident, pushing for an answer. Clear voice, outdoors, slightly raised, firm but professional."
+ },
+ "eddie_1": {
+  "who": "You, Eddie",
+  "says": "I can't let you in today. You have to turn around.",
+  "described": "An American man of 29, ordinary working-class voice, medium-low, a little scratchy. New to the job, uncomfortable with what he has to say, trying to be decent about it. Quiet and natural, not acting."
+ },
+ "eddie_2": {
+  "who": "You, Eddie",
+  "says": "I can't let you in today. You have to turn around.",
+  "described": "A regular American guy in his late twenties, dry and tired, slight Southern California way of talking, sounds like he would rather be anywhere else. Conversational realism."
+ },
+ "ortiz_2": {
+  "who": "Ortiz, your partner",
+  "says": "Eleven years out here. The fence never stopped anybody. It just gives us time to talk to them.",
+  "described": "A middle-aged Mexican American man, rough low voice, laid back, warm and tired, long pauses. Conversational, documentary realism."
+ },
+ "child_1": {
+  "who": "A child",
+  "says": "Mama said to practice. So I don't get scared.",
+  "described": "A real eight-year-old girl, small light voice, shy, speaking quietly to a stranger in uniform, a little unsure. Natural child speech, not a cartoon."
+ },
+ "child_2": {
+  "who": "A child",
+  "says": "Mama said to practice. So I don't get scared.",
+  "described": "A young child of about nine, soft and serious, slightly breathy voice, careful with the words. Natural child speech, not a cartoon."
+ },
+ "protester_1": {
+  "who": "A protester",
+  "says": "Hey! Look at me when I'm talking to you! How do you sleep at night?",
+  "described": "An American woman of about 30 shouting across a street at a police officer, furious, voice cracking and hoarse from hours of chanting. Loud, raw, real."
+ },
+ "protester_2": {
+  "who": "A protester",
+  "says": "Hey! Look at me when I'm talking to you! How do you sleep at night?",
+  "described": "An angry American man in his thirties yelling at an officer from behind a barrier, rough strained voice, out of breath. Loud, raw, real."
+ }
+}
