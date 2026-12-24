@@ -2,6 +2,7 @@
 
 `README.md` describes the game, every source file, every script and every check; read it first.
 `docs/HANDOFF.md` says where things stand and what comes next: start there.
+`docs/PLAN.md` splits the work into lanes that several chats can do at once, and says which one may change the shared files.
 `docs/DEPENDENCIES.md` lists everything the project uses, and what only works on the owner's Windows PC.
 
 ## Set up
