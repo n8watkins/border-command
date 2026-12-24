@@ -3,6 +3,7 @@
   "rows": [
     {"what": "Game engine", "by": "Godot Engine, Juan Linietsky, Ariel Manzur and contributors", "link": "https://godotengine.org", "license": "MIT"},
     {"what": "People and how they move", "by": "Microsoft Rocketbox, with the uniforms repainted", "link": "https://github.com/microsoft/Microsoft-Rocketbox", "license": "MIT"},
+    {"what": "Cars, from \"Generic passenger car pack\", changed", "by": "Comrade1280", "link": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5", "license": "CC BY 4.0"},
     {"what": "Ground, rust, rocks, plants and skies", "by": "Poly Haven", "link": "https://polyhaven.com", "license": "CC0"},
     {"what": "Steps, gear and the sounds of the places", "by": "Recordings from Freesound, by the people below", "link": "https://freesound.org", "license": "CC0"},
     {"what": "Voices", "by": "Made with Kokoro 82M by hexgrad", "link": "https://huggingface.co/hexgrad/Kokoro-82M", "license": "Apache 2.0"},
@@ -12,6 +13,7 @@
   "recordings": ["15FPanska_KristynaHaupt", "200221-WeanBekker", "21100495", "alec_mackay", "cabled_mess", "conleec", "dhallcomposer", "dr19", "felix.blume", "florianreichelt", "Frigus_XIII", "goochiano", "I.fekry", "j1987", "JW_Audio", "kyles", "mycompasstv", "NachtmahrTV", "nathanvladimirovich", "Nox_Sound", "Pfannkuchn", "RFCaldas", "ryansitz", "SoftDistortionFX", "SoundsForHim", "SpliceSound", "Starvolt", "TheKingOfGeeks360", "TRNGLE", "TRP", "Vrymaa", "xkeril", "YannSauvin"],
   "texts": [
     {"title": "Microsoft Rocketbox", "file": "models/people/LICENSE.md"},
+    {"title": "Cars", "file": "models/CARS-LICENSE.md"},
     {"title": "B612 Mono", "file": "fonts/OFL.txt"},
     {"title": "Big Shoulders Display", "file": "fonts/OFL-BigShoulders.txt"}
   ]
