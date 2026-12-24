@@ -81,6 +81,7 @@ var bump := 0.0
 var bump_v := 0.0
 var clock := 0.0
 var smear := Vector2.ZERO
+var reach := 1.0  # how much of the shadows' distance is kept on foot; pace.gd shortens it on a slow PC
 var last_look := Vector2.ZERO
 var flare := 0.0
 var glitch := 0.0
@@ -203,7 +204,7 @@ func _build(k: String) -> void:
 	var from := Time.get_ticks_msec()
 	var w := World.new()
 	add_child(w)
-	w.build(k)
+	await w.build(k)
 	var built := Time.get_ticks_msec()
 	shore.furnish(w)
 	worlds[k] = w
@@ -518,7 +519,7 @@ func set_look() -> void:
 	world.env.ssao_enabled = quality < 2
 	post_rect.visible = g
 	world.see_through(not g)
-	world.sun.directional_shadow_max_distance = 170.0 if g else 230.0
+	world.sun.directional_shadow_max_distance = 170.0 * reach if g else 230.0
 	world.get_node("Motes").visible = g
 
 

@@ -151,7 +151,7 @@ func _close(one: String) -> void:
 	var info := func(type: int, what: int) -> int: return RenderingServer.viewport_get_render_info(vp, type, what)
 	if game.args.has("heavy"):
 		_heavy(one)
-	say("end %s %s" % [one, JSON.stringify({"parts": Gauge.read(), "people": game.folk.people.size(), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "objects": Performance.get_monitor(Performance.OBJECT_COUNT),
+	say("end %s %s" % [one, JSON.stringify({"parts": Gauge.read(), "scale": game.get_viewport().scaling_3d_scale, "reach": game.reach, "people": game.folk.people.size(), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "objects": Performance.get_monitor(Performance.OBJECT_COUNT),
 		"mem": snappedf(OS.get_static_memory_usage() / 1e6, 0.1), "video": snappedf(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1e6, 0.1),
 		"seen_draws": info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), "shadow_draws": info.call(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)})])
 

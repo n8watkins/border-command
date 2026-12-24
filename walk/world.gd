@@ -95,13 +95,17 @@ func build(area_: String) -> void:
 	gate = data.gate
 	if data.has("shore"):
 		water = data.shore.level
+	visible = false
 	_light()
 	_ground()
+	await _breathe()
 	_mountains()
 	_scatter()
+	await _breathe()
 	_fence()
 	_set_pieces()
 	_site()
+	await _breathe()
 	if area in SEA:
 		_sea()
 	if area == "fl":
@@ -110,11 +114,20 @@ func build(area_: String) -> void:
 		_bay()
 	_dust()
 	if simple():
+		await _breathe()
 		_one_site()
+		await _breathe()
 		for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 			if n.material_override == null and not range(n.get_surface_override_material_count()).any(func(i: int) -> bool: return n.get_surface_override_material(i) != null):
 				n.mesh = _flat(n.mesh)
 		_one_shadow()
+	visible = true
+
+
+## The start screen shows while a browser loads and shares its one thread, so let it have a turn now and then.
+func _breathe() -> void:
+	if simple() and is_inside_tree():
+		await get_tree().process_frame
 
 
 ## True in a browser, where Godot has only its simpler renderer: no lit air, no automatic exposure.
