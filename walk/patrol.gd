@@ -237,6 +237,8 @@ func agent(b: Border, a: Border.Area, g: Border.Agent, to: Vector2, dt: float) -
 	if r.by == g:
 		_drive(b, a, r, g, dt)
 		return Vector2.INF
+	if g.task != "chase" and g.task != "patrol":
+		return to
 	# only while it stands beside the road the way they left it: they go straight along the fence and back
 	if not r.idle() or c.speed != 0.0 or c.dir.y < 0.98 or absf(c.mid().x - r.home.x) > 1.8:
 		return to

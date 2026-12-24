@@ -203,7 +203,7 @@ func _stage(w: World) -> void:
 		var s := Label3D.new()
 		s.font = game.hud.font
 		s.font_size = 96
-		s.pixel_size = 0.0050
+		s.pixel_size = 0.0046
 		s.outline_size = 0
 		s.rotation.y = PI / 2
 		var on := w.at(0, middle) + Vector3(0, 0, middle - v)  # the canopy is straight, the fence is not
@@ -438,7 +438,8 @@ func _barriers(w: World, a: Border.Area, dt: float) -> void:
 		var open: bool = a.open and i < bought
 		signs[i].text = "%d %s" % [i + 1, "OPEN" if open else "CLOSED"]
 		signs[i].modulate = Color(0.50, 1.0, 0.62) if open else Color(1.0, 0.40, 0.30)
-		boards[i].rotation.z = 0.0 if game.mode == "ground" else 0.95  # from above they lean back, so you can read them there too
+		var eye: Basis = game.cam.global_basis  # from above they turn to you, so you can read them there too
+		boards[i].basis = Basis() if game.mode == "ground" else Basis(eye.z, eye.y, -eye.x)
 	board.visible = bought < 3
 	var leaving := a.cars.any(func(c: Cars.Car) -> bool: return c.mid().y < -30.0 and c.mid().x > -34.0 and c.mid().x < 8.0 and c.dir.x > 0.3)
 	out_gate = move_toward(out_gate, 1.0 if leaving or game.sim.patrol.near(a.key, Vector2(0, -34.3), 14.0) else 0.0, dt * 0.45)

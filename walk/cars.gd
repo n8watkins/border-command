@@ -37,7 +37,11 @@ static var SIZE: Dictionary = {}  # of each kind, from data/cars.json
 
 class Car:
 	var id := 0
-	var kind := ""
+	var kind := "":
+		set(k):
+			kind = k
+			_size = Cars.SIZE.get(k, {})
+	var _size := {}
 	var color := 0
 	var lane := 0
 	var group: Border.Group
@@ -66,7 +70,7 @@ class Car:
 	var last := []  # where it was a step ago, so it is drawn moving evenly
 
 	func size() -> Dictionary:
-		return Cars.SIZE[kind]
+		return _size
 
 	func right() -> Vector2:
 		return Vector2(dir.y, -dir.x)
@@ -389,10 +393,20 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 			"bay":
 				_parked(b, a, c, dt)
 		_sit(c)
+	var up := [false, false, false]
+	var open := a.open
+	for c in a.cars:
+		if c.axle.x > 14.0 or c.axle.x < -18.0:
+			continue
+		var nose := c.nose().x
+		var tail := c.tail().x
+		open = open or nose < 6.0 and tail > -1.0 and c.mid().y > -28.0
+		if c.lane and c.phase == "drive" and c.bay != -2 and tail > -7.6 and nose < 1.0 and absf(c.mid().y - AT[a.key].lanes[c.lane - 1]) < 2.0:
+			up[c.lane - 1] = true
 	for i in 3:
-		var up := a.cars.any(func(c: Car) -> bool: return c.lane == i + 1 and c.phase == "drive" and c.bay != -2 and c.tail().x > -7.6 and c.nose().x < 1.0 and absf(c.mid().y - AT[a.key].lanes[i]) < 2.0) or b.patrol.near(a.key, Vector2(-5.4, AT[a.key].lanes[i]), 6.5)
-		arms[a.key][i] = move_toward(arms[a.key][i], 1.0 if up else 0.0, dt * 1.5)
-	var open := a.open or a.cars.any(func(c: Car) -> bool: return c.nose().x < 6.0 and c.tail().x > -1.0 and c.mid().y > -28.0) or b.patrol.near(a.key, Vector2(0, -18), 16.0)
+		var way: bool = up[i] or b.patrol.near(a.key, Vector2(-5.4, AT[a.key].lanes[i]), 6.5)
+		arms[a.key][i] = move_toward(arms[a.key][i], 1.0 if way else 0.0, dt * 1.5)
+	open = open or b.patrol.near(a.key, Vector2(0, -18), 16.0)
 	gates[a.key] = move_toward(gates[a.key], 1.0 if open else 0.0, dt * 0.4)
 
 
@@ -904,7 +918,7 @@ static func walk(a: Border.Area, from: Vector2, go: Vector2, to: Vector2) -> Vec
 static func reach(a: Border.Area, at: Vector2) -> Vector2:
 	if not has(a.key) or at.y > -8.0:
 		return at
-	for q: Array in solids(a, 0.32, at):
+	for q: Array in solids(a, 0.32, at, 3.6):
 		if _inside(q, at):
 			var x: Vector2 = q[1]
 			var y := x.orthogonal()
@@ -963,11 +977,13 @@ static func _cuts(a: Vector2, b: Vector2, half: Vector2) -> bool:
 
 ## Everything people walk around: [middle, direction, half its length and width with room for a person].
 ## With a place, only what is close to it.
-static func solids(a: Border.Area, room := 0.3, near := Vector2.INF) -> Array:
+static func solids(a: Border.Area, room := 0.3, near := Vector2.INF, far := 8.0) -> Array:
 	var out := []
 	for c in a.cars:
-		if c.axle.x < 60.0 and (near == Vector2.INF or near.distance_squared_to(c.axle) < 64.0):
+		if c.axle.x < 60.0 and (near == Vector2.INF or absf(near.x - c.axle.x) < 8.0 and absf(near.y - c.axle.y) < 8.0 and near.distance_squared_to(c.mid()) < far * far):
 			out.append([c.mid(), c.dir, Vector2(c.size().len / 2 + room, c.size().wide / 2 + room)])
+	if near != Vector2.INF and (absf(near.x - BOOTH.get_center().x) > 4.0 or near.y < AT[a.key].lanes[2] - 4.0):
+		return out
 	for v: float in AT[a.key].lanes:
 		if near != Vector2.INF and near.distance_squared_to(BOOTH.get_center() + Vector2(0, v)) > 16.0:
 			continue
