@@ -13,6 +13,8 @@ func _init() -> void:
 		_:
 			_coming()
 			_verdicts()
+			_full_yard()
+			_staff_and_water()
 			_doors()
 			_in_person()
 			_people_first()
@@ -233,6 +235,67 @@ func _verdicts() -> void:
 			if q.car and q.car.phase == "lane" and q.car.plan == "" and q.state == "line" and absf(q.car.seat().x - Cars.WINDOW) < 0.3:
 				b.decide("tx", q, "process")
 	check(bad_ == "" and b.areas.tx.cars.is_empty(), "ten cars sent to secondary at once all find a bay and leave (%d left) %s" % [b.areas.tx.cars.size(), bad_])
+
+
+## Secondary full for a long time, with every kind of car next to every other: people walk between them while the next ones turn in.
+## Once a car waited for people who could not get past it either, and nobody came through Texas anymore.
+func _full_yard() -> void:
+	var bad_ := ""
+	var most := 0.0
+	var left := 0
+	for s in range(1, 9):
+		var b := empty(s)
+		var a: Border.Area = b.areas.tx
+		var r := RandomNumberGenerator.new()
+		r.seed = s
+		for i in 40:
+			drive_up(b, Cars.SIZE.keys()[r.randi() % 6], 1 + i % 2)
+		for i in 9000:
+			b.tick(0.1)
+			a.next = 1e9
+			if i % 3 == 0 and not bad_:
+				bad_ = faults(b)
+			for c in a.cars:
+				most = maxf(most, c.stuck)
+			for q in a.groups:
+				q.thirst = 0.0
+				if q.car and q.car.phase == "lane" and q.car.plan == "" and q.state == "line" and absf(q.car.seat().x - Cars.WINDOW) < 0.3:
+					b.decide("tx", q, "process")
+			if a.cars.is_empty():
+				break
+		left += a.cars.size()
+	check(bad_ == "" and most < 30.0 and left == 0, "eight times 40 cars through a full secondary: nobody is boxed in (%.0f s the longest wait, %d left) %s" % [most, left, bad_])
+
+
+## Every lane has a line of its own, so each needs somebody; and people in cars get water, though they hardly get parched.
+func _staff_and_water() -> void:
+	var b := empty()
+	var a: Border.Area = b.areas.tx
+	for g in a.agents:
+		g.order = "auto"
+	var lanes := b.works.lanes("tx")
+	for lane in range(1, lanes + 1):
+		drive_up(b, "sedan", lane)
+	var on := func() -> Array:
+		return a.agents.filter(func(g: Border.Agent) -> bool: return g.task == "gate").map(func(g: Border.Agent) -> int: return g.lane)
+	until(b, 60.0, func() -> bool: return b.cars.fronts(a) >= mini(lanes, 2))
+	b._assign(a)
+	var had: Array = on.call()
+	had.sort()
+	check(had.size() >= mini(lanes, 2) and had.size() == b.cars.fronts(a), "a lane with a car at the front has an agent, with only %d cars waiting: %s" % [a.waiting(), had])
+	b = empty()
+	a = b.areas.tx
+	var g := drive_up(b)
+	until(b, 40.0, func() -> bool: return g.car.speed == 0.0 and g.state == "line")
+	for o in a.agents:
+		o.order = "help"
+	g.thirst = Cars.DRY - 0.05
+	b._assign(a)
+	var early := a.agents.any(func(o: Border.Agent) -> bool: return o.task == "help")
+	g.thirst = Cars.DRY + 0.05
+	var trust := b.public
+	var given := a.count.helped as int
+	check(not early and until(b, 40.0, func() -> bool: return a.count.helped > given) and g.thirst < 0.1 and b.public > trust, "somebody thirsty in a car gets water, as soon as you could give it to them")
 
 
 ## What lane `talk` builds on.

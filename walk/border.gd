@@ -109,6 +109,9 @@ class Group:
 	var file: Papers.File  # what they show and tell; see Papers.of()
 	var car: Cars.Car  # theirs, when they came by car; see cars.gd
 	var seated := false  # and they are in it, so it moves them
+	var boxed := 0.0  # seconds without getting anywhere on foot among the cars
+	var boxed_at := Vector2.INF
+	var squeeze := false  # on a way that was looked for between the cars, see Cars.way_round
 	var waited := 0.0  # seconds in line
 	var story: Stories.Story  # who each of them is, once you talked to them; see stories.gd
 	var shouted := 0  # how often you told them to stop
@@ -773,21 +776,27 @@ func _assign(a: Area) -> void:
 			pick.call("fence", "chase", g, _cut_off(g))
 	var want := 1 if a.waiting() < 3 else (2 if a.waiting() < 5 else 3)
 	var n := -1
-	for i: int in cars.posts(self, a):
+	var posts := cars.posts(self, a)
+	if Cars.has(a.key):
+		want = maxi(want, cars.fronts(a))
+	for i: int in posts:
 		n += 1
 		var checking := a.groups.any(func(g: Group) -> bool: return g.state == "check" and g.lane == i)
 		if n >= want and not checking and not a.agents.any(func(g: Agent) -> bool: return g.order == "gate" and not g in taken):
 			continue
 		var list: Array = can.call("gate")
 		var now := list.filter(func(g: Agent) -> bool: return g.task == "gate" and g.lane == i and not g in taken)
-		var g: Agent = now[0] if now else nearest.call(list, Cars.desk(a.key, i))
+		# whoever stands at another booth that is needed stays there: it is a long walk, and that lane would wait too
+		var free := list.filter(func(g: Agent) -> bool: return not (Cars.has(a.key) and g.task == "gate" and g.lane != i and g.lane in posts))
+		var g: Agent = now[0] if now else nearest.call(free, Cars.desk(a.key, i))
 		if g:
 			give.call(g, "gate", null, i)
 	# whoever is already giving someone water finishes that first
 	for g in a.agents:
 		if g.task == "help" and not g in taken and g.target and g.target.state in ["line", "coming", "check", "down"] and g.target.thirst > 0.03 and g.order in ["auto", "help"]:
 			taken.append(g)
-	var dry := a.line().filter(func(g: Group) -> bool: return g.thirst > 0.42)
+	# in the shade of a car thirst hardly grows, so waiting for a parched driver is waiting for nothing: from when you could give them a bottle too
+	var dry := a.line().filter(func(g: Group) -> bool: return g.thirst > (Cars.DRY if g.seated else 0.42))
 	dry.sort_custom(func(x: Group, y: Group) -> bool: return x.thirst > y.thirst)
 	for g: Group in dry.slice(0, 2):
 		if a.agents.any(func(o: Agent) -> bool: return o in taken and o.target == g):
@@ -979,6 +988,7 @@ func press_ready(a: Area) -> bool:
 # ---------------------------------------------------------------- small things
 func _send(g: Group, way: Array) -> void:
 	g.path.clear()
+	g.squeeze = false
 	var from := g.pos
 	for p: Vector2 in way:
 		if g.wet:
@@ -1018,7 +1028,10 @@ func _walk(g: Group, dt: float, top: float, a: Area = null) -> void:
 	else:
 		var from := g.pos
 		var go := d.normalized() * g.speed * dt
-		g.pos = Cars.walk(a, from, go, g.path[0]) if a else from + go
+		if a and g.squeeze:
+			g.pos = Cars.squeeze(a, from, go)
+		else:
+			g.pos = Cars.walk(a, from, go, g.path[0]) if a else from + go
 		d = g.pos - from
 	if d.length() > 0.001:
 		g.heading = d.normalized()

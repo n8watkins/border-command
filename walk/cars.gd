@@ -26,10 +26,13 @@ const ROAD := -11.0  # our side of the patrol road for whoever drives away
 const BAY := [-26.4, -20.0]  # how far the nose of a car goes into a bay: the first one, and the one behind it
 const TURN := 4.8  # tightest turn of the rear axle
 const GAP := 2.1  # between bumpers in the queue
+const ROOM := 0.25  # what a car on its way keeps clear of others
 const SLOW := 3.4  # around corners
 const FAST := 11.0
 const OUT := 1.1  # seconds from opening the door until they stand beside it
+const BOXED := 3.0  # seconds without getting anywhere, before somebody on foot looks for another way between the cars
 const COOL := 0.3  # how much faster than nothing people get thirsty in a car, against standing in the sun
+const DRY := 0.25  # from here on an agent brings water to a car; the same as for a bottle from your belt, see chat.gd
 const HURRY := 1.8  # how fast a chief gets out of the lane
 const STAY := 70.0  # in secondary, as long as in the tent
 
@@ -157,10 +160,22 @@ func posts(b: Border, a: Border.Area) -> Array:
 			need[c.lane] = maxf(need[c.lane], 10.0 + minf(c.waited, 200.0))
 	for o in a.agents:
 		if o.task == "gate" and o.lane >= 0 and need.get(o.lane, 0.0) > 0.0:
-			need[o.lane] += 25.0  # it is a walk from one to the other
+			need[o.lane] += 60.0  # it is a walk from one to the other, and both lanes stand still meanwhile
 	var out := need.keys()
 	out.sort_custom(func(x: int, y: int) -> bool: return need[x] > need[y] if need[x] != need[y] else x < y)
 	return out.slice(0, n)
+
+
+## In how many lanes somebody is at the front, or about to be. Each lane has a line of its own, so each of these needs an agent.
+func fronts(a: Border.Area) -> int:
+	var on := {}
+	for g in a.groups:
+		if not g.car and g.state in ["line", "coming", "check"] and g.pos.x < 9.0:
+			on[0] = true
+	for c in a.cars:
+		if c.phase == "lane" and c.group and c.plan == "" and c.nose().x < 7.0 and c.group.state in ["line", "coming", "check"]:
+			on[c.lane] = true
+	return on.size()
 
 
 ## How many cars stand in the lanes, or are about to.
@@ -419,6 +434,7 @@ func step(b: Border, a: Border.Area, dt: float) -> void:
 			"bay":
 				_parked(b, a, c, dt)
 		_sit(c)
+	_unbox(a, dt)
 	var up := [false, false, false]
 	var open := a.open
 	for c in a.cars:
@@ -754,7 +770,9 @@ func _ahead(a: Border.Area, c: Car) -> float:
 		var d: Vector2 = q[1]
 		var m: Vector2 = q[0] - d * s.axles[1]
 		for o: Car in others:
-			if touch(m, d, s, o.mid(), o.dir, o.size(), 0.25) and not touch(c.mid(), c.dir, s, o.mid(), o.dir, o.size(), 0.25):
+			# already closer than that: it may go on past it, but not into it
+			var room := 0.04 if touch(c.mid(), c.dir, s, o.mid(), o.dir, o.size(), ROOM) else ROOM
+			if touch(m, d, s, o.mid(), o.dir, o.size(), room) and not touch(c.mid(), c.dir, s, o.mid(), o.dir, o.size(), room):
 				if c.stuck < 4.0 or o.phase != "drive":
 					return x - step_
 		for p: Vector2 in near:
@@ -787,6 +805,16 @@ func _clear(a: Border.Area, c: Car, way: PackedVector2Array) -> bool:
 	var movers := a.cars.filter(func(o: Car) -> bool: return o != c and o.phase == "drive")
 	var still := a.cars.filter(func(o: Car) -> bool: return o != c and o.phase != "drive" and o.axle.x < 6.0)
 	var full := _length(way)
+	# past everything that stands, with at least the room _ahead() asks for on the way, or it sets off and then never gets there
+	var x0 := 0.0
+	while x0 <= minf(full, 48.0):
+		var q0 := _along(way, x0)
+		var m0: Vector2 = q0[0] - q0[1] * s.axles[1]
+		for o: Car in still:
+			if touch(m0, q0[1], s, o.mid(), o.dir, o.size(), ROOM + 0.05) and not (o.phase == "lane" and o.lane == c.lane):
+				if not touch(c.mid(), c.dir, s, o.mid(), o.dir, o.size(), ROOM + 0.05):  # beside it from the start is no obstacle
+					return false
+		x0 += 0.5
 	var t := 0.0
 	while t < 14.0:
 		var x := maxf(0.0, t - 1.0) * 3.6
@@ -795,9 +823,6 @@ func _clear(a: Border.Area, c: Car, way: PackedVector2Array) -> bool:
 		var q := _along(way, x)
 		var d: Vector2 = q[1]
 		var m: Vector2 = q[0] - d * s.axles[1]
-		for o: Car in still:
-			if touch(m, d, s, o.mid(), o.dir, o.size(), 0.15) and not (o.phase == "lane" and o.lane == c.lane):
-				return false
 		for o: Car in movers:
 			for off: float in [-1.4, 0.0, 1.4]:
 				if t + off < 0:
@@ -949,6 +974,76 @@ static func walk(a: Border.Area, from: Vector2, go: Vector2, to: Vector2) -> Vec
 			if not all.any(func(o: Array) -> bool: return o != q and _inside(o, at)):
 				return at
 		return from + go
+	return from + go
+
+
+## walk() only sees the car right in front of it. Between parked cars that can go back and forth forever, and a car that waits for
+## people to get out of its way then waits forever too, with every lane behind it. So whoever gets nowhere looks for a whole way.
+func _unbox(a: Border.Area, dt: float) -> void:
+	for g in a.groups:
+		if g.car == null:
+			continue
+		if g.seated or g.path.is_empty() or g.talking or g.stun > 0.0 or not among(a.key, g.pos) or g.pos.distance_to(g.boxed_at) > 1.0:
+			g.boxed = 0.0
+			g.boxed_at = g.pos
+			continue
+		g.boxed += dt
+		if g.boxed >= BOXED:
+			g.boxed = 0.0
+			var way := way_round(a, g.pos, g.path[-1])
+			if not way.is_empty():
+				g.path = way
+				g.squeeze = true
+
+
+const CELL := 0.3
+const THIN := 0.05  # how close to a car people get when there is no other way
+
+
+## A way on foot between the cars as they stand now, sideways between two bumpers if need be. Empty when there is none.
+static func way_round(a: Border.Area, from: Vector2, to: Vector2) -> Array[Vector2]:
+	var grid := AStarGrid2D.new()
+	var low := (from.min(to) - Vector2(9, 9)) / CELL
+	var high := (from.max(to) + Vector2(9, 9)) / CELL
+	high.x = minf(high.x, -1.5 / CELL)  # not through the fence
+	if from.x > -1.5 or to.x > -1.5:
+		return [] as Array[Vector2]
+	grid.region = Rect2i(Vector2i(low.floor()), Vector2i((high - low).ceil()) + Vector2i.ONE)
+	grid.cell_size = Vector2(CELL, CELL)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for q: Array in solids(a, THIN):
+		var r: float = q[2].length()
+		var least := Vector2i(((q[0] - Vector2(r, r)) / CELL).floor()).max(grid.region.position)
+		var most := Vector2i(((q[0] + Vector2(r, r)) / CELL).ceil()).min(grid.region.end - Vector2i.ONE)
+		for x in range(least.x, most.x + 1):
+			for y in range(least.y, most.y + 1):
+				if _inside(q, Vector2(x, y) * CELL):
+					grid.set_point_solid(Vector2i(x, y))
+	var start := Vector2i((from / CELL).round())
+	var end := Vector2i((to / CELL).round())
+	if not grid.region.has_point(start) or not grid.region.has_point(end):
+		return [] as Array[Vector2]
+	grid.set_point_solid(start, false)
+	grid.set_point_solid(end, false)
+	var out: Array[Vector2] = []
+	out.assign(grid.get_point_path(start, end))
+	if out.size() > 1:
+		out[-1] = to
+		out.remove_at(0)
+	return out
+
+
+## A step on such a way. When a car has come into it since, they wait, and look again. Nobody squeezes past a car that is moving.
+static func squeeze(a: Border.Area, from: Vector2, go: Vector2) -> Vector2:
+	for c in a.cars:
+		if c.speed > 0.0 and c.mid().distance_squared_to(from) < 25.0:
+			var q := [c.mid(), c.dir, Vector2(c.size().len / 2 + 0.7, c.size().wide / 2 + 0.4)]
+			if _inside(q, from + go) and (from + go).distance_squared_to(c.mid()) < from.distance_squared_to(c.mid()):
+				return from
+	for q: Array in solids(a, 0.0, from):
+		if _inside(q, from + go) and not _inside(q, from):
+			return from
 	return from + go
 
 
