@@ -694,14 +694,22 @@ func stage(what: String, off: Vector2, turn: float, tilt: float) -> void:
 	b.force.stop_cuffing()
 	reset()
 	var g: Border.Group
+	var hour := b.clock
 	for i in 5000:
 		for o: Border.Group in b.areas[game.here].line():
-			if not g and o.state == "line" and o.path.is_empty() and o.wet == null and o.pos.x < 9.0 and (o.looks.size() == 3 if q[1] == "family" else o.looks.size() == 1 and o.looks[0] in ["worker", "youth"]):
+			if not g and o.state == "line" and o.path.is_empty() and o.wet == null and o.pos.x < 9.0 and (o.looks[0] == "mother" and o.looks.size() > 1 if q[1] == "family" else o.looks.size() == 1 and o.looks[0] in ["worker", "youth"]):
 				g = o
 		if g and (q[1] != "after" or b.areas[game.here].line().size() > 3):
 			break
 		b.areas[game.here].open = q[1] != "after"
 		b.tick(0.1)
+	if not g:
+		print("drawn: nobody in line for ", what)
+		return
+	if q[1] == "family" and g.looks.size() == 2:
+		g.looks.append("worker")
+	if b.clock - hour > 2.0 * Border.HOUR:  # a picture of the night stays one, however long it took them to come
+		b.clock = hour
 	g.talking = true
 	var look := func() -> void:
 		var to: Vector3 = game.world.at(g.pos.x, g.pos.y) - game.pos
