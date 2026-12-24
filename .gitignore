@@ -1,7 +1,8 @@
-.tools/
+.tools
 walk/.godot/
 build/
 shots/
 assets-src/
 __pycache__/
 .wrangler/
+node_modules/

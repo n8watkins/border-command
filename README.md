@@ -6,6 +6,12 @@ People keep arriving, your agents handle them by your rules, and you can step in
 - `walk/`: the game, in Godot 4.8.
 - `preview/`: an earlier ten-minute browser version of the command game (plain files, no build step).
 
+## Set up
+
+On Linux, `sh tools-src/setup.sh` fetches Godot, the export parts and the Node packages, and imports the project.
+Claude Code cloud sessions run it by themselves.
+`docs/DEPENDENCIES.md` lists everything the project uses, and what only works on the PC it is made on.
+
 ## In the browser
 
 Play it at https://bordercommand.n8builds.dev, on a computer with a keyboard and a mouse.
@@ -185,6 +191,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
+| `setup.sh` | A clean computer ready to build and test |
+| `keys.mjs` | A test of the browser version with real keys and a mouse, with or without a graphics card |
 | `web.sh` | The browser version: `web_slim.py` makes the pictures and voices smaller, `web_head.html` shortens the first load, `web_serve.py` serves it on this computer |
 | `menu/build.py` | The start screen as one page, from the files beside it; `menu/preview.py` makes one with a pretend game, to look at anywhere |
 | `film.sh`, `film_cut.sh` | The film behind the start screen: the moves in `film.txt`, recorded in the living game on the Windows graphics card, then cut together |

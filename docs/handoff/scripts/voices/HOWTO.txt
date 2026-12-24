@@ -1,0 +1,17 @@
+Test scripts of the "talk" lane of Border Command (pull request 28, branch talk-voices).
+Paths to the old scratchpad (/tmp/claude-1000/s/765598874429/scratchpad/talk) are written into some scripts: change them first.
+Every heavy command waits its turn:  nice -n 19 taskset -c 8-13 flock /tmp/border-heavy.lock <command>
+Browser runs:  flock /tmp/border-heavy.lock timeout 400 gpu-run --label border-talk --kind browser-test --tokens 1 --admit-wait 110 -- node <script> ...
+
+keys4.mjs <web folder> <picture folder> <port> <seed>   real keys: talk to a family of three, taser, handcuffs (seed 7)
+keys5.mjs <web folder> <picture folder> <port> <seed>   real keys: one lie and one honest mistake to the end (seed 7); it reads keys5_body.mjs
+pics.mjs <web folder> <port> <out folder> <WxH> "<extra args>" "<shot>=<name>"...
+  night:  1280x720 "--hour=21" "tx,ground,-1.7,0.4,0,-6,kit:family:0=v_night2" "tx,ground,-3.2,1.6,0,-9,kit:after:1.4=v_after"
+  dust:   1600x900 "" "tx,ground,-1.7,0.4,0,-6,kit:family:2,dust:1=v_dust"   (dust comes after kit)
+page.mjs    opens the clip page at phone size and checks that all 12 clips load
+clips.py    makes the clip page from the recordings (spoken/ in the scratchpad)
+people.sh people 200 | all 900   the quick or the full self test, filtered
+chk.sh <files>   import, then parse errors
+bench.sh    frame cost at the line, main against the branch
+left.py <say.json>   what is still to be recorded
+Recording the voices: README of the repository, "voices".
