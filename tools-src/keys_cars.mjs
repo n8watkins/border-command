@@ -22,6 +22,7 @@ const win = await chromium.launch({ executablePath: chrome, args: ["--use-angle=
 let bad = 0;
 try {
   const page = await (await win.newContext({ viewport: { width, height } })).newPage();
+  await page.addInitScript((k) => localStorage.setItem(k, '{"picture":"low"}'), "border-command"); // less to draw
   await page.route(/\/$/, async (r) => {
     const res = await r.fetch();
     await r.fulfill({ response: res, body: (await res.text()).replace('"args":[]', `"args":["--","--trace","--mode=normal","--seed=${seed}"]`) });
@@ -37,7 +38,12 @@ try {
   const frames = async (n) => { const to = seenFrames + n; for (let i = 0; i < 1200 && seenFrames < to; i++) await nap(25); };
   // seconds of the game, not of the clock on the wall
   const wait = async (sec) => { const to = last.clock + sec; for (let i = 0; i < 6000 && last.clock < to; i++) await nap(50); };
-  const say = (ok, name, more = "") => { if (!ok) bad++; console.log(ok ? "OK  " : "FAIL", name, more); return ok; };
+  const begun = Date.now();
+  const say = (ok, name, more = "") => {
+    if (!ok) bad++;
+    console.log(ok ? "OK  " : "FAIL", name, more, `[${Math.round((Date.now() - begun) / 1000)} s, game ${last?.clock}]`);
+    return ok;
+  };
   const until = async (name, ok, sec = 20) => {
     const t0 = Date.now(), c = last ? last.clock : 0;
     while (!(last && ok(last)) && (last ? last.clock - c < sec : true) && Date.now() - t0 < Math.max(90, sec * 15) * 1000) await nap(50);
@@ -46,6 +52,7 @@ try {
   };
   const shot = (n) => page.screenshot({ path: `${out}/${part}_${n}.png`, timeout: 90000 }).catch(() => console.log("      no picture", n));
   const press = async (k) => { await page.keyboard.down(k); await frames(2); await page.keyboard.up(k); await frames(1); };
+  const click = async (x, y) => { await page.mouse.move(x, y); await frames(2); await page.mouse.down(); await frames(2); await page.mouse.up(); await frames(1); };
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   let mx = width / 2, my = height / 2;
   const look = async (x, y, z) => {
@@ -85,17 +92,16 @@ try {
   while (!(last && last.mode === "map") && Date.now() - t0 < 120000) await nap(200);
   say(last?.mode === "map", "map");
   await frames(6);
-  await page.mouse.click(...at(697, 808)); // Take command, Texas
+  await click(...at(697, 808)); // Take command, Texas
   await until("Texas from above", (t) => t.mode === "area" && !t.zooming);
   console.log("      frames per second", last.fps);
   await shot("above");
   if (part !== "drive") {
-    await page.mouse.click(...at(1, 1)).catch(() => {});
     await until("cars wait at the booths", (t) => t.cars.windows?.length > 1, 90);
   }
   await press("Tab");
   await until("on the ground", (t) => t.mode === "ground" && !t.zooming);
-  await page.mouse.click(width / 2, height / 2);
+  await click(width / 2, height / 2);
   await frames(3);
 
   /** Somebody at a window whose group is like this, with you beside the door. */
@@ -167,7 +173,9 @@ try {
       await wait(0.8);
       await face(id);
       await shot("point");
-      await page.mouse.down(); await frames(2); await page.mouse.up();
+      await page.mouse.down();
+      await frames(2);
+      await page.mouse.up();
       await until("they have to get out first", (t) => t.cuffing === "out" || t.cuffing === "turn", 5);
       await until("they turn around", (t) => t.cuffing === "turn", 8);
       await shot("turn");
@@ -198,7 +206,9 @@ try {
       const was = last.public;
       await press("e"); // the talk is over, and before they are back in the car
       await face(id);
-      await page.mouse.down(); await frames(2); await page.mouse.up();
+      await page.mouse.down();
+      await frames(2);
+      await page.mouse.up();
       await until("they are down", (t) => t.near.some((n) => n[0] === id && n[9] > 0), 4);
       await wait(1);
       await shot("down");
