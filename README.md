@@ -160,7 +160,8 @@ Each day ends with a report on what happened in every area and what your decisio
 `pause.gd` is the menu under Esc, and `options.gd` keeps the settings: in the browser where the start screen keeps them too, on the PC in a file.
 `quality.gd` sets how good the picture is.
 `data/howto.json` holds the keys that the start screen and the pause menu show, so a new key goes there.
-`steps.gd` sounds your boots and those of people near you, by the ground under them; `BOOTS` there picks your pair.
+`steps.gd` sounds your boots, clothes and breath and the feet of those near you, by the ground under them and what they are doing; `BOOTS`, `AGENT_BOOTS` and `SHOES` there pick who wears what.
+`ambience.gd` plays each place's own sounds under everything: wind, insects, surf, the harbor, the people waiting, rain on a roof; the numbers at its top are the mix.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
 
 In Texas about eight in ten groups come by car.
@@ -181,7 +182,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `world.py` | Ground heights, plant positions and fence line, once per area (`ca`, `tx`, `fl`) |
 | `build_site.py` (Blender) | Gatehouse, gate, tent, water stand, palms, ferry, harbor and the two extra skies |
 | `surfaces.py` | Boot print, tire tread and cactus textures, and the sounds that are neither weather nor boots |
-| `steps.py` | The boot sounds, scuffs and gear: cut and leveled from public domain field recordings |
+| `steps.py` | The boot and shoe sounds, their echo indoors, scuffs and gear: cut and leveled from public domain field recordings |
+| `ambience.py` | The sounds of each place and hard breathing, from public domain recordings; the ferry's hum and the radio chatter from nothing |
 | `weather_sounds.py` | Rain, wind and thunder |
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
@@ -228,5 +230,5 @@ The people and their movements are from the [Microsoft Rocketbox](https://github
 The cars are based on "[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5)" by [Comrade1280](https://sketchfab.com/comrade1280), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) (license checked 2026-12-23, file from the public Objaverse dataset).
 Changes made: paint of any color with new materials and reflections, a driver's door that opens, a new cabin with seats, dashboard and steering wheel, new lamps, made-up license plates, cargo, dust and wear, and simpler versions for farther away.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
-The boots, scuffs and gear are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md`.
+The boots, scuffs and gear, and the sounds of the places, are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md` and `walk/audio/beds/CREDITS.md`.
 Everything else was made for this project, the music and the sounds of rain, wind and thunder too: they are made with code.
