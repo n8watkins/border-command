@@ -669,7 +669,7 @@ func selftest(check: Callable, run: Callable) -> void:
 	check.call(h.stage == "in", "you walk them to a cell")
 	b.trouble.jail.let_go(b, h)
 	# never a child, and never beside one
-	var fam: Border.Group = meet.in_line(func(q: Border.Group) -> bool: return q.looks.size() == 2 and q.wet == null, run)
+	var fam: Border.Group = meet.in_line(func(q: Border.Group) -> bool: return q.looks.size() > 1 and q.looks[1].begins_with("child") and q.wet == null, run)
 	b.player = fam.pos + Vector2(-1.2, 0)
 	check.call(b.force.why_not(b, game.here, fam, 1, "taser") == "Never on a child" and b.force.use(b, game.here, fam, 1, "grab") == "Never on a child", "never on a child")
 	check.call(b.force.why_not(b, game.here, fam, 0, "cuffs") == "The child first", "and a parent only once the child stands aside")

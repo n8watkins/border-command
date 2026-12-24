@@ -191,7 +191,11 @@ func in_line(ok: Callable, run: Callable) -> Border.Group:
 		for g: Border.Group in game.sim.areas[game.here].line():
 			if g.state == "line" and g.path.is_empty() and ok.call(g) and game.folk.people.has("g%d_0" % g.id):
 				return g
+		if i % 30 == 29 and game.sim.areas[game.here].line().size() < 5:  # hardly anyone comes at night
+			game.sim._arrive(game.sim.areas[game.here])
 		run.call(20)
+	var b: Border = game.sim
+	print("  [nobody came: %s, hour %.1f, paused %s, report %s, in line %s]" % [game.here, b.hour(), game.halted(), game.report.visible, b.areas[game.here].line().map(func(g: Border.Group) -> Array: return [g.id, g.looks, g.state, g.path.size(), g.wet != null, game.folk.people.has("g%d_0" % g.id)])])
 	return null
 
 
