@@ -1791,6 +1791,7 @@ func _selftest() -> void:
 		await meet.selftest(check, run)
 		await meet.selftest_each(check, run)
 		await kit.selftest(check, run)
+		await scenes.selftest(check, run)
 		check.call(errors.seen.is_empty(), "no script errors %s" % [errors.seen])
 		print("SELFTEST PEOPLE ", "OK" if bad.is_empty() else "FAILED %d" % bad.size())
 		get_tree().quit(0 if bad.is_empty() else 1)

@@ -261,7 +261,7 @@ func selftest_each(check: Callable, run: Callable) -> void:
 	var kid: Person = game.folk.person(three, 1)
 	var was := kid.position
 	game._key(KEY_7, true)
-	run.call(140)
+	run.call(220)  # your question, the parent's answer, then the walk
 	check.call(kid.position.distance_to(was) > 1.6 and b.stories.apart(three, 1), "with the parent's word the child comes a few steps aside (%.1f m)" % kid.position.distance_to(was))
 	game.end_talk()
 	check.call(game.talk_with == null and not three.talking, "you say goodbye")
