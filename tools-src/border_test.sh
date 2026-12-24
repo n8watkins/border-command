@@ -26,5 +26,9 @@ timeout 60 $G --headless --path walk --check-only -s res://border.gd 2>&1 | grep
 	echo "record record_test.gd"
 	echo "shift shift_test.gd"
 	echo "minds minds_test.gd"
+	echo "crowd crowd_test.gd"
+	for p in rules nights keys; do
+		echo "night-$p night_test.gd $p"
+	done
 } | xargs -P "${BORDER_JOBS:-4}" -L 1 sh tools-src/border_test.sh part |
-	awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 25) { print "NOT OK: " 25 - ok " of 25 parts failed or did not finish"; exit 1 } }'
+	awk '{ print } /\] BORDER OK$/ { ok++ } END { if (ok != 29) { print "NOT OK: " 29 - ok " of 29 parts failed or did not finish"; exit 1 } }'
