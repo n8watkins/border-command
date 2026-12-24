@@ -1,5 +1,8 @@
 # Handoff: start here
 
+**The direction changed on 2026-12-23: read `docs/DESIGN.md` and `docs/PLAN.md` first.**
+The order of work and the wish list below belong to the earlier idea; how to work, what was decided about people, and what works only on the owner's PC still hold.
+
 Written 2026-12-23 for someone, person or agent, who knows nothing about the earlier work.
 Update this file when a branch lands or a plan changes.
 
