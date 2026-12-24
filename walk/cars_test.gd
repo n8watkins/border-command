@@ -278,7 +278,7 @@ func _in_person() -> void:
 	run(b, 0.5)
 	check(g.seated and g.car.open > 0.0, "ask them out and the door opens")
 	run(b, 1.0)
-	check(not g.seated and g.seat.is_empty() and g.pos.distance_to(g.car.door()) < 0.1, "then they stand beside it")
+	check(not g.seated and g.seat.is_empty() and absf(g.pos.distance_to(g.car.door()) - 0.8) < 0.1, "then they stand beside it, clear of you at the door")
 	g.talking = false
 	check(until(b, 10, func() -> bool: return g.seated) and not g.seat.is_empty(), "leave it at that and they get back in")
 	# handcuffs, straight from the seat
