@@ -229,33 +229,42 @@ try {
       await face(id);
       await shot("out");
       const was = last.public;
-      await press("e"); // the talk is over, and before they are back in the car
       let down = false;
-      for (let k = 0; k < 3 && !down; k++) { // one shot in twelve misses
-        await face(id);
-        console.log("      in your sights:", last.name, "| your hands:", last.can, "| state:", find(id)?.[4]);
-        await page.mouse.down();
-        await frames(2);
-        await page.mouse.up();
-        await frames(3);
-        down = last.near.some((n) => n[0] === id && n[9] > 0);
-        console.log("      ", last.reports.slice(-2).join(" / "));
-        if (!down) {
-          await wait(9);
-          if (!find(id)) break;
+      for (let k = 0; k < 6 && !down && find(id); k++) { // the agent of this lane often stands in between, and one shot in twelve misses
+        await page.keyboard.down("e"); // the talk is over: only from here on "name" is who you really point at
+        await frames(1);
+        await page.keyboard.up("e");
+        for (let n = 0; n < 24 && find(id); n++) {
+          if (last.name && !/^Agent/.test(last.name) && !last.talk && !/Loading/.test(last.said)) break;
+          const key = n % 6 < 3 ? "a" : "d";
+          await page.keyboard.down(key);
+          await frames(1);
+          await page.keyboard.up(key);
+          await face(id);
+        }
+        console.log("      in your sights:", last.name, "| state:", find(id)?.[4]);
+        if (last.name && !/^Agent/.test(last.name)) {
+          await page.mouse.down();
+          await frames(1);
+          await page.mouse.up();
+          const c = last.clock; // the wires need a moment
+          while (last.clock < c + 3 && !(find(id)?.[9] > 0)) await frames(1);
+          down = find(id)?.[9] > 0;
+          console.log("      seconds on the ground:", find(id)?.[9], "trust", was, "to", last.public, "|", last.said);
+        }
+        if (!down && find(id)) { // ask them out once more
           await face(id);
           await press("e");
-          await until("talk again", (t) => t.talk, 5, true);
+          await until("talk again", (t) => t.talk, 4, true);
           await press("8");
-          await wait(5);
-          await press("e");
+          await wait(4);
         }
       }
       say(down, "they are down");
       await wait(1);
       await shot("down");
       say(last.public < was, "and it costs you trust", `${was} to ${last.public}`);
-      await until("they get up again", (t) => !find(id) || find(id)[9] === 0, 30);
+      await until("they get up again", (t) => !find(id) || find(id)[9] <= 0, 30);
     }
   }
   if (part === "drive") {

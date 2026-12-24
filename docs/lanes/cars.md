@@ -1,6 +1,6 @@
 # Lane "cars"
 
-Pull request 25, branch `cars`, contains main `ef6233f`.
+Pull request 25, branch `cars`, contains main `253e74e`.
 Most people in Texas arrive by car, and you can drive the patrol car.
 
 ## What changed since the last report
@@ -16,7 +16,7 @@ Most people in Texas arrive by car, and you can drive the patrol car.
 - **Agents bring water to a car as soon as you could**, from a thirst of 0.25 (`Cars.DRY`).
   This was made while the trust number still counted, and is the only number changed for it.
 - What is said in and to a car was never recorded: 51 recordings were missing.
-  They are made with the same Kokoro settings as the others, so the owner's verdict on those voices holds for them too.
+  They are made with Kokoro like the others, so they are replaced when everything is recorded again with Qwen3-TTS.
   `tools-src/voices_people.py ... --add` puts new sentences behind the ones that are there, without the work folder they came from.
 - The maker of the car pack is on the credits page, with the license in `walk/models/CARS-LICENSE.md`.
 - The self-test stands at the car window instead of on the hood, and picks cars that stand still.
@@ -36,7 +36,20 @@ Everything is connected already; for the lane `one-place` these are the places t
 
 ## Checks
 
-@@CHECKS@@
+| Check | Result |
+|---|---|
+| `border_test.sh`, with main `253e74e` | All 25 parts pass |
+| Self-test | Passes; before that main came in, 10 of 10 runs in a row |
+| `voices_test.gd` and `voices_check.py` | Every sentence is recorded |
+| `web.sh` | Builds: `index.pck` 60 MB, 53 MB compressed |
+| `keys.mjs` in the browser | Passes; it now turns the mouse back, because its last walk ended at a wall |
+| `keys_cars.mjs family` | Passes: talk to the driver, to the child, all step out, back in the car |
+| `keys_cars.mjs cuffs` | Passes: out of the car, turn around, handcuffs, hand over to an agent |
+| `keys_cars.mjs drive` | Passes: get in, drive, brake, get out |
+| `keys_cars.mjs taser` | Passes with seeds 3 and 5: refused through the window, then they step out, go down and get up again. With seed 4 nobody alone in a car came to the window in time |
+
+The browser runs drew without a graphics card, at about one frame per second and 480x270.
+They ran on the build before main `253e74e` came in, which only added files that the game does not use yet.
 
 No check fails because of the balance of trust, so there is none to list.
 
@@ -49,6 +62,8 @@ No check fails because of the balance of trust, so there is none to list.
 
 ## Known, and left as it is
 
+- The agent at the booth often stands between you and a driver who stepped out, so a shot can hit the agent.
+- When you end the talk, whoever stepped out gets back in at once.
 - Two large cars that turn into neighboring bays at the same moment can touch for a moment.
   It showed in 1 of 20 runs with a full yard, and was there before.
 - The search for the falling public trust stopped with the change of direction.
