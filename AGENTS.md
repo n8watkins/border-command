@@ -1,7 +1,7 @@
 # Border Command: for coding agents
 
 `README.md` describes the game, every source file, every script and every check; read it first.
-`docs/STATUS.md` says what is under way and what comes next.
+`docs/HANDOFF.md` says where things stand and what comes next: start there.
 `docs/DEPENDENCIES.md` lists everything the project uses, and what only works on the owner's Windows PC.
 
 ## Set up
