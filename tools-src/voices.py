@@ -1,5 +1,5 @@
 """Speaks every line in walk/data/lines.json with Kokoro. Needs kokoro-onnx, soundfile and scipy.
-Run: python voices.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <walk dir>
+Run: python voices.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <walk dir> [line ...]   all lines, or only those
      python voices.py <model folder> --sample <out dir> <voice>...   the opening line in several voices"""
 import json
 import os
@@ -44,6 +44,8 @@ if dest == "--sample":
 else:
     os.makedirs(f"{dest}/audio/voice", exist_ok=True)
     for i, (key, line) in enumerate(json.load(open(f"{dest}/data/lines.json")).items()):
+        if rest and key not in rest:
+            continue
         x, rate = speak(line["text"], *CAST[line["who"]], seed=i)
         sf.write(f"{dest}/audio/voice/{key}.wav", x, rate, subtype="PCM_16")
         print(f"{key}: {len(x) / rate:.1f} s")

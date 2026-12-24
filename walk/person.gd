@@ -9,6 +9,8 @@ static var _mats := {}
 var who := ""
 var woman := false
 var tag: RefCounted  # who this is in the border
+var look := ""  # the part they play: mother, child and so on
+var part := 0  # and which of the people in that group
 var fresh := true  # just appeared, so do not glide in from somewhere else
 var anim: AnimationPlayer
 var sk: Skeleton3D
@@ -80,6 +82,25 @@ static func dress(mi: MeshInstance3D, who_: String) -> void:
 		mi.set_surface_override_material(i, material(who_, mi.mesh.surface_get_material(i).resource_name))
 
 
+## The light around whoever you point at (see meet.gd), or null to put it out. Hair and lashes are cut from flat cards and stay without.
+func light(m: Material) -> void:
+	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
+		if not mi.has_meta("body"):
+			continue
+		for i in mi.mesh.get_surface_count():
+			var part_: String = mi.mesh.surface_get_material(i).resource_name
+			if part_ == "opacity":
+				continue
+			var own := material(who, part_)
+			if m:
+				var k := who + "_" + part_ + "_lit"
+				if not k in _mats:
+					_mats[k] = own.duplicate()
+				_mats[k].next_pass = m
+				own = _mats[k]
+			mi.set_surface_override_material(i, own)
+
+
 func setup(who_: String, woman_: bool, model := "") -> void:
 	who = who_
 	woman = woman_
@@ -89,6 +110,7 @@ func setup(who_: String, woman_: bool, model := "") -> void:
 	sk.motion_scale = sk.get_bone_global_rest(sk.find_bone("Pelvis")).origin.y / 0.8952
 	for mi in sc.find_children("*", "MeshInstance3D", true, false):
 		dress(mi, who_)
+		mi.set_meta("body", true)
 	for old in sc.find_children("*", "AnimationPlayer", true, false):
 		old.free()
 	anim = AnimationPlayer.new()
@@ -161,9 +183,12 @@ func track(dt: float, at: Vector3, turn: float, v: float, stand: String) -> void
 		fresh = false
 	else:
 		position = position.lerp(at, 1.0 - exp(-dt * 11.0))
-	heading = lerp_angle(heading, turn, 1.0 - exp(-dt * 6.0))
+	var way := angle_difference(heading, turn)
+	heading += way * (1.0 - exp(-dt * 6.0)) if v > 0.18 else clampf(way * (1.0 - exp(-dt * 6.0)), -dt * 3.4, dt * 3.4)
 	rotation.y = heading
-	if v > 0.18:
+	if v <= 0.18 and absf(way) > 0.55 and stand != "crouch" and dt > 0.0:  # small steps on the spot, or the feet would slide around
+		play(pick("walk"), 0.7)
+	elif v > 0.18:
 		var clip := pick("jog" if v > 1.95 else "walk")
 		play(clip, v / (float(_speed[clip].speed) * sk.motion_scale))
 	elif mouth.playing and stand != "report":

@@ -76,6 +76,8 @@ class Agent:
 	var busy := ""  # what the body is doing while standing: check, help, look, or what trouble.gd says
 	var floored := 0.0  # seconds until they are back on their feet
 	var hired := false  # you pay them on top of the regular crew
+	var talking := false  # to you, so they stand still and look at you
+	var sulk := 0.0  # you hurt them: until this time they take no orders
 
 
 class Group:
@@ -99,11 +101,29 @@ class Group:
 	var verdict := ""
 	var tale := 0
 	var skin := 0  # which of the bodies for this part
+	var bodies: Array = []  # the same for each of them, once someone has been taken out of the group
 	var wave := false  # came with many others, see waves.gd
 	var by := "foot"  # how they arrive
 	var wet: Sea.Wet  # set when they came by sea
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
+	var story: Stories.Story  # who each of them is, once you talked to them; see stories.gd
+	var shouted := 0  # how often you told them to stop
+	var acts := {}  # what one of them does with their body for a while: which one -> {"act", "left"}; see force.gd
+	var stun := 0.0  # seconds until they are back on their feet
+	var hurt := false  # and it is one for the hospital
+	var flinched := 0.0  # seconds they keep away from what they saw
+	var flinch := Vector2.ZERO
+	var rest: Group  # the family they were taken out of
+	## Someone who sits in a vehicle. Empty for people on foot. Whoever moves the vehicle fills it in and keeps it up to date:
+	## "at" where they sit, "moving", "door" the spot on the ground beside their door, "leave" what to call so they get out.
+	## It is emptied when they stand on the ground. talk, aim and handcuffs ask only this, never what kind of vehicle it is.
+	var seat := {}
+	var form := Vector2.ZERO  # which way they were standing when you began to talk, so nobody is swung around
+
+	## Is one of them a few steps aside with you?
+	func story_away() -> bool:
+		return story != null and not story.away.is_empty()
 
 
 class Area:
@@ -159,6 +179,9 @@ var weather: Weather
 var _said := {}  # area -> the weather last told
 var checks: Papers
 var newsroom := Newsroom.new()
+var stories: Stories
+var force: Force
+var _own := RandomNumberGenerator.new()  # for what you do in person, so that nobody else's luck changes
 
 signal happened(area: String, what: String, who: RefCounted)
 
@@ -166,6 +189,10 @@ signal happened(area: String, what: String, who: RefCounted)
 func _init(seed_ := 0, mode := Mode.FIRST) -> void:
 	level = Mode.of(mode)
 	weather = Weather.new(seed_)
+	stories = Stories.new(seed_)
+	force = Force.new(seed_)
+	if seed_:
+		_own.seed = seed_ * 31
 	for k in AREAS:
 		var a := Area.new()
 		a.key = k
@@ -255,6 +282,11 @@ func order(area: String, who: Agent, what: String, at := Vector2.ZERO) -> void:
 			continue
 		if not who and newsroom.post(g):  # promised to the news; only an order to them by name breaks that
 			continue
+		if g.sulk > clock:
+			if who:
+				_note(area, "%s does not answer you." % g.name, -1)
+				return
+			continue
 		g.order = what
 		g.spot = at + (Vector2.ZERO if who else Vector2((g.id % 2) * 1.6, (g.id / 2) * 1.6))
 		_drop(g)
@@ -282,13 +314,23 @@ func undrive() -> void:
 	driven = null
 
 
-## Whoever goes around the fence is brought to the gate.
+## Whoever goes around the fence is brought to the gate. by is null when you did it yourself.
 func catch_(a: Area, r: Group, by: Agent) -> void:
 	r.state = "caught"
 	a.count.caught += 1
 	_send(r, [Vector2(3, 4)] if r.pos.x > 0 else [Vector2(-3.4, 9), Vector2(-3, 0), Vector2(3, 0)])
-	_note(a.key, "%s stopped someone %s and is bringing them to the gate." % [by.name, "off a boat" if r.wet else "at the fence"], 1)
+	_note(a.key, "%s stopped someone %s and is bringing them to the gate." % [by.name if by else "You", "off a boat" if r.wet else "at the fence"], 1)
 	happened.emit(a.key, "caught", by)
+
+
+## You shout at someone who runs. Most listen sooner or later; nobody has to. True when they stop.
+func shout_stop(area: String, r: Group) -> bool:
+	var c: float = 0.5 + 0.2 * r.shouted
+	r.shouted += 1
+	if r.state != "runner" or _own.randf() > c:
+		return false
+	catch_(areas[area], r, null)
+	return true
 
 
 func set_open(area: String, on: bool) -> void:
@@ -404,9 +446,12 @@ func _step(dt: float) -> void:
 			_assign(a)
 		for g in a.agents:
 			_agent(a, g, dt)
+	if stories.walking:
+		stories.step(dt, beside)
 	stakes.step(self, dt)
 	works.step(self, dt)
 	trouble.step(self, dt)
+	force.step(self, dt)
 	newsroom.step(self)
 
 
@@ -432,6 +477,7 @@ func _arrive(a: Area, plan := {}) -> Group:
 	g.by = plan.get("by", "foot")
 	g.kind = plan.kind if plan else KINDS[a.rng.rand_weighted(PackedFloat32Array(w))]
 	g.looks = {"family": ["mother", "child"], "asylum": [["elder"], ["youth"]][a.rng.randi() % 2], "worker": ["worker"], "visitor": [["youth"], ["elder"], ["mother"]][a.rng.randi() % 3]}[g.kind]
+	stories.company(g, plan)
 	g.tale = a.rng.randi() % 2
 	g.skin = a.skins.get(g.looks[0], 0)
 	a.skins[g.looks[0]] = g.skin + 1
@@ -464,6 +510,16 @@ static func line_spot(n: int) -> Vector2:
 	return Vector2(19.0 - n % 8 * 2.1 if n / 8 % 2 else 4.3 + n % 8 * 2.1, 3.2 * (n / 8))
 
 
+## Where each person of a group stands: the first in the middle, the child at their hand, a father on the other side.
+const BESIDE := [Vector2.ZERO, Vector2(0.75, -0.15), Vector2(-0.78, -0.1)]
+
+
+static func beside(g: Group, i: int) -> Vector2:
+	var fwd := g.form if g.form != Vector2.ZERO else (g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0))
+	var off: Vector2 = Vector2(1.0, 0.4) if g.kind == "press" and i == 1 else BESIDE[i]
+	return g.pos + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
+
+
 ## Everyone in line has a place in it, and moves up when it gets shorter.
 func _line_up(a: Area) -> void:
 	var l := a.line()
@@ -477,7 +533,7 @@ func _line_up(a: Area) -> void:
 	var n := 0
 	var first := true  # whoever you are talking to does not hold up the people behind them
 	for g in l:
-		if g.state == "line" and a.open and not g.talking and first and g.speed < 0.05:
+		if g.state == "line" and a.open and not g.talking and g.flinched <= 0 and first and g.speed < 0.05:
 			var free := -1
 			for i in lanes.size():
 				if lanes[i] and _staff(a, i):
@@ -492,7 +548,11 @@ func _line_up(a: Area) -> void:
 		var spot := line_spot(n)
 		if g.state == "coming" and g.pos.distance_to(spot) < 1.0:
 			g.state = "line"
-		if g.pos.distance_to(spot) > 0.3 and not g.talking and g.pos.x < 25.0:
+		if g.flinched > 0:  # not back there yet
+			if g.path.is_empty() and g.flinch != Vector2.ZERO:
+				g.path = [g.pos + g.flinch] as Array[Vector2]
+				g.flinch = Vector2.ZERO
+		elif g.pos.distance_to(spot) > 0.3 and not g.talking and g.pos.x < 25.0 and g.stun <= 0:
 			g.path = [spot] as Array[Vector2]
 		if not g.talking:
 			first = false
@@ -507,6 +567,15 @@ func _staff(a: Area, lane: int) -> Agent:
 
 
 func _group(a: Area, g: Group, dt: float) -> void:
+	if g.acts:
+		for i: int in g.acts.keys():
+			g.acts[i].left -= dt
+			if g.acts[i].left <= 0:
+				g.acts.erase(i)
+	g.flinched = maxf(0.0, g.flinched - dt)
+	if g.stun > 0:
+		force.rise(self, a, g, dt)
+		return
 	if g.state == "trouble":
 		trouble.move(self, g, dt)
 		return
@@ -550,7 +619,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 						return
 					_settle(a, g, "process" if v == "detain" else v, false)
 		"tent":
-			if g.path.is_empty():
+			if g.path.is_empty() and not g.talking:
 				g.t += dt
 				if g.t > (sea.tent_time(g) if g.wet else 70.0) and not (g.wet and sea.checked(self, a, g)):
 					g.state = "leaving"
@@ -558,7 +627,7 @@ func _group(a: Area, g: Group, dt: float) -> void:
 						stakes.released(a.key, Stakes.SEA_SHARE if g.wet else 1.0)
 					_send(g, [Vector2(-9.5, 20), Vector2(-9.5, 70)] if g.honest else [Vector2(-3, 0), Vector2(3, -3), Vector2(30, -1), COME[a.key]])
 		"leaving":
-			if g.path.is_empty():
+			if g.path.is_empty() and not g.talking:
 				a.groups.erase(g)
 		"runner":
 			if g.path.is_empty():
@@ -636,7 +705,7 @@ func _drop(g: Agent) -> void:
 ## Shares out the work. Someone with an order only takes that kind of work; the rest go where they are needed.
 func _assign(a: Area) -> void:
 	for g in a.agents:
-		if g.order in ["spot", "follow", "you"]:
+		if g.order in ["spot", "follow", "you", "off"]:
 			g.task = g.order
 	var can := func(kind: String) -> Array:
 		return a.agents.filter(func(g: Agent) -> bool: return g.order == "auto" or g.order == kind)
@@ -692,7 +761,7 @@ func _assign(a: Area) -> void:
 			continue
 		pick.call("help", "help", g)
 	for g in a.agents:
-		if g in taken or g.order in ["spot", "follow", "you"]:
+		if g in taken or g.order in ["spot", "follow", "you", "off"]:
 			continue
 		give.call(g, {"gate": "gate", "help": "wait"}.get(g.order, "patrol"), null, -1)
 
@@ -727,6 +796,11 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 	if g.floored > 0:
 		g.floored -= dt
 		g.speed = 0
+		return
+	if g.talking:
+		g.speed = 0
+		if player.distance_to(g.pos) > 0.3:
+			g.heading = (player - g.pos).normalized()
 		return
 	var to := g.pos
 	var fast := false
@@ -779,8 +853,14 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			fast = o[1]
 			face = o[2]
 			busy = o[3]
-		"wait":
+		"wait", "off":
 			to = WATER + Vector2(-1.1, (g.id - 1.5) * 1.1)
+			if g.task == "off":  # as far from you as the shift allows
+				to += Vector2(-1.6, 2.4)
+				if clock >= g.sulk:
+					g.order = "auto"
+					g.task = ""
+					_note(a.key, "%s is back at work." % g.name, 0)
 		"spot":
 			to = g.spot
 		"follow":
@@ -871,10 +951,18 @@ func _walk(g: Group, dt: float, top: float) -> void:
 				if areas[k].press == g:
 					answer(k, "none")
 		return
+	if not g.talking:
+		g.form = Vector2.ZERO
+	elif g.form == Vector2.ZERO:
+		g.form = g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
 	if g.path.is_empty() or g.talking:
 		g.speed = 0
-		if g.state in ["line", "check", "down"]:
-			g.heading = Vector2(-1, 0) if not g.talking or player.distance_to(g.pos) < 0.3 else (player - g.pos).normalized()
+		if g.talking and player.distance_to(g.pos) > 0.3:  # whatever they were doing, now they look at you
+			g.heading = (player - g.pos).normalized()
+		elif g.flinched > 0 and g.state != "check":
+			pass  # still looking back at it
+		elif g.state in ["line", "check", "down"]:
+			g.heading = Vector2(-1, 0)
 		return
 	var d := g.path[0] - g.pos
 	g.speed = move_toward(g.speed, top, dt * 3)

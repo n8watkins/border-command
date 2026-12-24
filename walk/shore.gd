@@ -501,15 +501,19 @@ func _settled(g: RefCounted) -> bool:
 
 ## What E would do at the water. Empty when it has nothing to do with the sea.
 func can_use() -> String:
+	return at_hand(game.folk.aimed(Meet.FAR))[1]
+
+
+## The same with who it is about: [body, words]. p is who you point at.
+func at_hand(p: Person) -> Array:
 	if not game.here in kits:
-		return ""
+		return [p, ""]
 	var g := _swimmer()
 	if g:
-		return "Throw a line" if g.state == "swim" else ""
-	var p: Person = game.folk.aimed(3.4)
+		return [game.folk.body_of(g), "Throw a line" if g.state == "swim" else ""]
 	if p and _settled(p.tag):
-		return "Talk to them"
-	return "Give them a blanket" if p and _cold(p.tag) else ""
+		return [p, "Talk to " + Chat.pronoun(p.look)]
+	return [p, "Give them a blanket" if p and _cold(p.tag) else ""]
 
 
 func use() -> bool:
@@ -531,9 +535,11 @@ func use() -> bool:
 	if _cold(p.tag, true):
 		_warm(p.tag)
 	game.talk_with = p.tag
+	game.talk_who = p.part
 	game.talk_with.talking = true
 	game.you.do("right", "palm", 1.6)
-	_says(p.tag, 0, SAYS[p.tag.looks[0]])
+	if p.part == 0:
+		_says(p.tag, 0, SAYS[p.tag.looks[0]])
 	_choices()
 	return true
 
@@ -550,44 +556,47 @@ func _warm(g: Border.Group) -> void:
 	game.sim._feel(0.8, 0)
 
 
-## In line at the gate, someone whose words were never recorded.
-func reply(g: Border.Group) -> void:
-	_says(g, 0, "We came by boat. We would like to stay together.")
-
-
 func _says(g: Border.Group, i: int, text: String) -> void:
 	speaks[g.id * 2 + i] = clock + 2.6
-	game.hud.words("%s: %s" % ["CHILD" if i else VOICES[g.looks[0]], text], 3.4)
+	game.chat.say(g, i, text)
 
 
 ## What they said on the beach. It is the same story at the gate.
 func told(g: Border.Group) -> String:
 	var k: Sea.Kin = g.wet.kin
 	var fact := ""
+	var adult: String = VOICES[g.looks[0]].get_slice(" ", 0 if g.looks[0] == "mother" else VOICES[g.looks[0]].get_slice_count(" ") - 1).capitalize()
 	for q: String in Sea.QUESTIONS:
-		if not q in k.asked:
-			continue
 		if q == "papers":
-			fact += "\nPapers: %s" % k.says[q][0]
+			if q in k.asked:
+				fact += "\nPapers: %s" % k.says[q][0]
 			continue
-		fact += "\n%s. %s: %s" % [{"name": "Name", "birthday": "Birthday", "going": "Going"}[q], VOICES[g.looks[0]].get_slice(" ", 0 if g.looks[0] == "mother" else VOICES[g.looks[0]].get_slice_count(" ") - 1).capitalize(), k.says[q][0]]
-		if k.apart:
-			fact += "\n    Child: %s" % k.says[q][1]
+		if q in k.asked or q in k.heard:
+			fact += "\n%s." % {"name": "Name", "birthday": "Birthday", "going": "Going"}[q]
+		if q in k.asked:
+			fact += " %s: %s" % [adult, k.says[q][0]]
+		if q in k.heard:
+			fact += "%s Child: %s" % ["\n   " if q in k.asked else "", k.says[q][1]]
 	return fact
 
 
 func _choices() -> void:
 	var g: Border.Group = game.talk_with
 	var k: Sea.Kin = g.wet.kin
+	var kid: bool = Chat.child(g, game.talk_who)
 	var fact := "An adult and a child, and the story does not quite add up." + told(g)
 	if not k.apart:
 		fact += "\n%s" % ("An agent is coming to stand with the child." if k.want_apart else "The child says nothing with the adult so close.")
+	elif not kid:
+		fact += "\nThe child is a few steps aside. Point at the child to ask."
 	var list := [["1", "Let them go on together"], ["2", "Send to processing"]]
 	if k.apart:
 		list.append(["3", "Keep the child with a care worker"])
-	for i in 4:
-		if not Sea.QUESTIONS[i] in k.asked:
-			list.append([str(i + 4), Sea.QUESTION_NAMES[Sea.QUESTIONS[i]]])
+	if not kid or k.apart:
+		for i in (3 if kid else 4):
+			var q: String = Sea.QUESTIONS[i]
+			if not q in (k.heard if kid else k.asked):
+				list.append([str(i + 4), {"name": "What's your name?", "birthday": "When is your birthday?"}.get(q, Sea.QUESTION_NAMES[q]) if kid else Sea.QUESTION_NAMES[q]])
 	if not k.apart and not k.want_apart:
 		list.append(["8", "Ask the child alone"])
 	# on the side where the child is not
@@ -602,26 +611,27 @@ func choose(g: Border.Group, n: int) -> bool:
 		return false
 	var k: Sea.Kin = g.wet.kin
 	var sea: Sea = game.sim.sea
+	var kid: bool = Chat.child(g, game.talk_who)
 	if n <= 3:
 		if n == 3 and not k.apart:  # not before you have heard the child
 			return true
 		game.you.do("right", ["beckon", "point", "halt"][n - 1], 2.0)
 		game.talk_with = null
 		game.hud.choices("", [])
-		game.hud.words(["YOU: All right. You can go on together.", "YOU: Somebody will make a few calls. You can wait where it is warm.", "YOU: You come with us. The child stays here, with someone who will help."][n - 1], 4.0)
+		game.chat.you(["All right. You can go on together.", "Somebody will make a few calls. You can wait where it is warm.", "You come with us. The child stays here, with someone who will help."][n - 1])
 		sea.judge(game.sim, game.here, g, ["together", "check", "split"][n - 1])
 	elif n == 8:
 		if not k.apart and not k.want_apart:
 			sea.aside(game.sim, g)
-			game.hud.words("YOU: Come and stand over here for a moment. You are not in trouble.", 3.4)
+			game.chat.you("Come and stand over here for a moment. You are not in trouble.")
 			_choices()
-	elif n < 8 and not Sea.QUESTIONS[n - 4] in k.asked:
+	elif n < (7 if kid else 8) and (not kid or k.apart) and not Sea.QUESTIONS[n - 4] in (k.heard if kid else k.asked):
 		var q: String = Sea.QUESTIONS[n - 4]
-		sea.ask(g, q)
+		sea.ask(g, q, kid)
 		if q == "papers":
 			game.hud.words(k.says[q][0], 3.4)
 		else:
-			_says(g, 1 if k.apart else 0, k.says[q][1 if k.apart else 0])
+			_says(g, 1 if kid else 0, k.says[q][1 if kid else 0])
 		_choices()
 	return true
 
@@ -1131,9 +1141,11 @@ func pose_shot(what: String, u: float, v: float, turn: float, tilt: float) -> vo
 		if beside.get(_star.id, Vector2.INF).distance_to(_star.wet.kin.spot) < 0.1:
 			break
 		await game._frames(2)
+	game.chat.turn_to(1)
 	game.choose(6)
 	if what == "sea_decide":
 		game.choose(5)
+		game.chat.turn_to(0)
 		game.choose(7)
 
 
@@ -1205,7 +1217,7 @@ func test(check: Callable, run: Callable) -> void:
 		g.path.append(g.pos + Vector2(3, 0))
 		check.call(can_use() == "", "%s: you let them walk up from the water first" % k)
 		g.path.clear()
-		check.call(can_use() == "Talk to them", "%s: you can ask about the child (%s)" % [k, can_use()])
+		check.call(can_use().begins_with("Talk to "), "%s: you can ask about the child (%s)" % [k, can_use()])
 		game.use()
 		for n in [4, 5, 7]:
 			game.choose(n)
@@ -1219,7 +1231,10 @@ func test(check: Callable, run: Callable) -> void:
 				break
 			run.call(5)
 		run.call(1)
-		check.call(g.wet.kin.apart and "Child:" in game.hud.talk_fact.text, "%s: then the child steps aside, and you hear both answers" % k)
+		check.call(g.wet.kin.apart and not "Child:" in game.hud.talk_fact.text, "%s: then the child steps aside" % k)
+		game.chat.turn_to(1)
+		game.choose(4)
+		check.call(g.wet.kin.heard.size() == 1 and "Child:" in game.hud.talk_fact.text, "%s: and answers for itself" % k)
 		game.choose(1)
 		run.call(5)
 		check.call(g.wet.kin.done and game.talk_with == null and g.state == "caught", "%s: and your decision counts" % k)
