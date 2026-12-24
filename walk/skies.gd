@@ -22,6 +22,7 @@ var rehearse := false:  # draws everything once, while the browser prepares
 		rehearse = on
 		_at = ""  # nothing of it stays for the first real visit
 var flash := 0.0
+var cover := 0.0  # how much of a roof is over you, 0 to 1 (ambience.gd): no rain falls there
 var held := false  # for pictures: the lightning at its brightest, straight ahead
 var drops: MeshInstance3D
 var air: MeshInstance3D
@@ -358,7 +359,7 @@ func _map_tick(w: Weather) -> void:
 
 ## Rain and gale follow what you see; "near" is quieter from above. main.gd keeps the everyday wind.
 func _sound(dt: float, q: Dictionary, near: float) -> void:
-	var rain: float = maxf(q.get("storm", 0.0), q.get("rain", 0.0) * 0.35) * near
+	var rain: float = maxf(q.get("storm", 0.0), q.get("rain", 0.0) * 0.35) * near * (1.0 - cover)
 	var gale: float = maxf(q.get("dust", 0.0), maxf(q.get("wind", 0.0) * 0.55, q.get("storm", 0.0) * 0.45)) * near * lerpf(0.7, 1.1, _gust)
 	for s: Array in [["rain", rain, -8.0], ["gale", gale, -9.0]]:
 		var p: AudioStreamPlayer = game.sounds[s[0]]

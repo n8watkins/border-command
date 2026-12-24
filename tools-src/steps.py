@@ -42,6 +42,24 @@ SOURCES = {
     "553238": ("NachtmahrTV", 0, "2021-01-04", "Walking through puddle"),
     "788342": ("xkeril", 0, "2025-02-08", "Clothes movements (walking foley)"),
     "378064": ("TRNGLE", 0, "2017-01-26", "Backpack movement foley and zipper"),
+    "655366": ("21100495", 0, "2022-10-27", "walking in beach sand.wav"),
+    "543714": ("200221-WeanBekker", 0, "2020-11-10", "Soft sand steps.wav"),
+    # the places (tools-src/ambience.py)
+    "697217": ("dhallcomposer", 0, "2023-07-24", "Looping Gentle Wind Ambience on an Open Desert Plain.wav"),
+    "651241": ("felix.blume", 0, "2022-09-23", "Slight cricket singing with silent breeze recorded at night in the desert at Bagdad California"),
+    "629944": ("kyles", 0, "2022-04-24", "waves medium on sand ocean beach close some froth long.wav"),
+    "574869": ("TRP", 0, "2021-06-08", "Water lapping gurgling under dock 05.mp3"),
+    "360633": ("Pfannkuchn", 0, "2016-09-22", "Stronger wind at a marina, rattling at masts and rigging of the yachts."),
+    "637466": ("kyles", 0, "2022-06-09", "crowd int show movement walla murmur active whispers no steps nice smooth detailed sweetener.flac"),
+    "457594": ("dr19", 0, "2019-01-29", "Rain on tent"),
+    "861350": ("TheKingOfGeeks360", 0, "2026-07-05", "Seabirds - Ring-billed Gull; Single Call, Take 2"),
+    "738675": ("mycompasstv", 0, "2024-06-04", "seagull call / squawk / cry"),
+    "189220": ("Starvolt", 0, "2013-05-23", "Fence Rattle 1 Front.wav"),
+    "261846": ("nathanvladimirovich", 0, "2015-01-20", "Staten Island Ferry Horn.mp3"),
+    "470710": ("I.fekry", 0, "2019-05-18", "traditional stamp.wav"),
+    "461875": ("15FPanska_KristynaHaupt", 0, "2019-02-28", "17_stamp, rubber, plastic.wav"),
+    "463682": ("alec_mackay", 0, "2019-03-16", "paper shuffle.wav"),
+    "395563": ("SoundsForHim", 0, "2017-06-16", "Panting.MP3"),
 }
 # set -> surface -> (recording, from second, to second, which steps in there or None)
 SETS = {
@@ -49,17 +67,20 @@ SETS = {
         "dirt": ("564893", 0, 26, None), "gravel": ("556002", 0, 12.6, None), "hard": ("563968", 0, 11.4, None),
         "wood": ("543685", 0, 25, [6, 7, 8, 12, 13, 14, 18, 19, 20]),  # its boots: the other steps are other shoes
         "metal": ("777604", 2, 40, None), "wet": ("770085", 0, 14.5, None), "water": ("342932", 0, 26.4, None),
+        "sand": ("655366", 0, 10.4, None),
     },
     "b": {  # softer and closer
         "dirt": ("632363", 8, 40, None), "gravel": ("827199", 0, 51, None), "hard": ("456428", 22, 42, None),
         "wood": ("463669", 6.5, 25, None), "metal": ("398937", 0, 40, None), "wet": ("452630", 0, 60, None), "water": ("106395", 0, 7, None),
+        "sand": ("543714", 2, 34, None),
     },
-    "c": {  # crunchy
+    "c": {  # ordinary shoes, which visitors wear
         "dirt": ("452633", 0, 60, None), "gravel": ("530589", 0, 11.4, None), "hard": ("459964", 0, 19.8, None),
         "wood": ("150444", 0, 14, None), "metal": ("749712", 2.5, 22, None), "wet": ("149245", 1.5, 31, None), "water": ("553238", 2, 13, None),
+        "sand": ("655366", 0, 10.4, None),
     },
 }
-LONG = {"water": 0.46, "wet": 0.38, "metal": 0.36}
+LONG = {"water": 0.46, "wet": 0.38, "metal": 0.36, "sand": 0.38}
 # how loud each take is made: see loudness()
 LEVEL = {"a": -24.0, "b": -25.0, "c": -24.0}
 
@@ -186,7 +207,7 @@ def voice(t, which):
         return t + 0.9 * band(t, 220, "low")
     if which == "b":  # soft and near: round edges, warm
         return fade(band(t, 4800, "low") + 0.5 * band(t, [180, 700], "band"), 0.012, 0.09)
-    return band(t, 140, "high") + 1.1 * band(t, 2600, "high")  # crunch
+    return fade(band(band(t, 130, "high"), 3600, "low"), 0.008, 0.08)  # ordinary shoes: light, with the hard edge off
 
 
 def takes(which, surface):
@@ -209,7 +230,7 @@ def takes(which, surface):
     out, added = [], 0
     for n, k in enumerate(best):
         t = fade(prompt(found[k]), 0.004, 0.06)
-        if hits(t) < 2 and surface not in ("water", "wet"):
+        if hits(t) < 2 and surface not in ("water", "wet", "sand"):
             # only the heel was heard: lay the front of another of these steps after it, softer, as the toe
             other = found[best[(n + 2) % TAKES]][: int(0.11 * S)]
             gap = int((0.085 + 0.006 * n) * S)
@@ -218,6 +239,28 @@ def takes(which, surface):
             added += 1
         out.append(level(fade(prompt(voice(t, which)), 0.003, 0.05), LEVEL[which]))
     return out, added
+
+
+# A game in the browser has no reverb for these players, so the echo is in the recording.
+# name -> (early reflections as (seconds, strength), the tail's strength, how long it takes to die away by 60 dB)
+ECHOES = {
+    "room": ([(0.007, 0.62), (0.011, 0.5), (0.017, 0.45), (0.023, 0.34), (0.031, 0.3), (0.043, 0.22)], 0.11, 0.5),  # the jail: hard walls close by
+    "roof": ([(0.012, 0.3), (0.021, 0.18)], 0.035, 0.24),  # under a roof with open sides
+}
+
+
+def echoed(t, name):
+    early, tail, dies = ECHOES[name]
+    n = int(dies * S)
+    ir = np.random.default_rng(3).standard_normal(n) * 10 ** (-3 * np.arange(n) / n) * tail
+    ir[: int(0.02 * S)] = 0
+    ir = band(ir, 4200, "low") * (np.abs(ir).max() / np.abs(band(ir, 4200, "low")).max()) / 4
+    for at, g in early:
+        ir[int(at * S)] += g
+    ir[0] = 1
+    y = np.convolve(t, ir)
+    end = np.flatnonzero(np.abs(y) > np.abs(y).max() * 0.006)[-1] + 1
+    return y[:end]
 
 
 def save(name, x):
@@ -243,6 +286,10 @@ if __name__ == "__main__":
             for n, t in enumerate(made):
                 save(f"{which}_{surface}{n}", t)
             print(which, surface, "lengths", [round(len(t) / S, 2) for t in made], "toe added to", added)
+            if surface == "hard":
+                for name in ECHOES:
+                    for n, t in enumerate(made[:4]):
+                        save(f"{which}_{name}{n}", level(fade(echoed(t, name), 0.002, 0.08), LEVEL[which]))
     # scuffs: a sole dragged over grit (556002 has a row of them) and over boards
     for name, i, a, b in [("grit", "556002", 38, 54), ("board", "150444", 17, 30.5)]:
         x = recording(i, a, b)
@@ -261,6 +308,7 @@ if __name__ == "__main__":
     lines = ["# Credits for the boot sounds", "",
              "Every recording here is in the public domain (Creative Commons CC0 1.0, <https://creativecommons.org/publicdomain/zero/1.0/>), as stated on its own page.",
              "`tools-src/steps.py` fetched the high quality preview of each, turned down its background noise, cut single steps out of it and leveled them.",
+             "The echo under a roof and in the jail is added by the script to the steps on hard floor.",
              "The license was read on 2026-12-23. Dates are the upload dates on the pages.", "",
              "| Recording | Author | Address | Uploaded | Used for |", "|---|---|---|---|---|"]
     for i in used:
