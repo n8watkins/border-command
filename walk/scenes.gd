@@ -667,10 +667,12 @@ func _speak(s: Trouble.Scene) -> void:
 		if game.sim.player.distance_to(s.middle()) < 18.0:
 			tell(WHO.get(s.who[s.said.i].looks[0], ""), s.said.text)
 			if p:
-				p.say(hush(s.said.text))
+				game.voices.say(p, Voices.of(s.who[s.said.i], 0), s.said.text)
 
 
 func tell(who: String, text: String) -> void:
+	if not who:
+		game.voices.you(text)
 	game.hud.note_text.text = "%s: %s" % [who, text] if who else text
 	game.hud.note_box.reset_size()
 	game.hud.note_left = 1.8 + text.length() * 0.05
@@ -1254,7 +1256,7 @@ func selftest(check: Callable, run: Callable) -> void:
 	game._key(KEY_E, true)
 	run.call(2)
 	var said: String = words.call()
-	check.call(menu and not "Grab" in said and not "spray" in said and not "Taser" in said, "with a child there is nothing but words to choose")
+	check.call(menu and not "Grab" in said and not "spray" in said and not "Taser" in said, "with a child there is nothing but words to choose (%s; %s)" % [said, game.meet.now.do])
 	for k: int in [KEY_4, KEY_5, KEY_6]:
 		game._key(k, true)
 	check.call(t.here("tx").doing.is_empty() and t.here("tx").shot.is_empty(), "and no key does anything else")

@@ -30,9 +30,10 @@ const ASK_TIME := 12.0
 const WARM := 0.2
 const QUESTIONS := ["name", "birthday", "going", "papers"]
 const QUESTION_NAMES := {"name": "What is the child's name?", "birthday": "When is the birthday?", "going": "Where are you going?", "papers": "Show me your papers"}
-const BOYS := ["Leo", "Daniel", "Samuel", "Max", "Gabriel", "Adam"]
-const GIRLS := ["Ana", "Nina", "Elena", "Maya", "Sara", "Julia"]
-const MONTHS := ["January", "March", "April", "June", "August", "October", "November"]
+const BOYS := ["Leo", "Oscar", "Theo", "Max", "Gabriel", "Adam"]  # none of them a grown-up's name in papers.gd
+const GIRLS := ["Lina", "Nina", "Salma", "Maya", "Sara", "Mina"]
+const DAYS := [3, 12, 17, 26]  # few enough that every date can be spoken
+const MONTHS := ["January", "March", "April", "June", "August", "October"]
 
 
 class Boat:
@@ -312,7 +313,7 @@ func _kin(rng: RandomNumberGenerator, g: Border.Group) -> Kin:
 	k.child = names[n]
 	var other: String = names[(n + 1 + rng.randi() % (names.size() - 1)) % names.size()]
 	var month: String = MONTHS[rng.randi() % MONTHS.size()]
-	var day := rng.randi_range(3, 26)
+	var day: int = DAYS[rng.randi_range(3, 26) % DAYS.size()]
 	var age := rng.randi_range(7, 9)
 	var they := "She" if k.girl else "He"
 	k.says.name = [["%s." % k.child, "%s." % other, 0], ["%s. At home we say Bibi." % k.child, "Bibi.", 1], ["%s." % k.child, "%s." % k.child, 2]][fits.name]
@@ -331,7 +332,7 @@ static func _th(n: int) -> String:
 
 ## Which of the three children folk.gd shows for a group.
 static func child_skin(g: Border.Group) -> int:
-	return (g.skin + g.skin / 3) % 3
+	return Stories.body(g, g.looks.find("child"), 3)
 
 
 func _boat(b: Border, a: Border.Area, c: Coast, o: Boat, dt: float) -> void:

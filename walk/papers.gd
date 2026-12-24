@@ -11,6 +11,7 @@ const START := 1797897600  # the first day at the border; the camera stamp count
 const COUNTRIES := ["Vandara", "Ostrel", "Caldova", "Merrin"]
 const WOMEN := ["Ana", "Mira", "Leila", "Rosa", "Ines", "Dara", "Sofia", "Nadia", "Elena", "Amara", "Marta", "Lucia", "Tessa", "Yara"]
 const MEN := ["Tomas", "Omar", "Luis", "Daniel", "Karim", "Mateo", "Josef", "Andre", "Samuel", "Rafael", "Emil", "Hassan", "Pavel", "Nico"]
+const SCARF := ["Mira", "Leila", "Nadia", "Amara", "Yara", "Omar", "Karim", "Josef", "Samuel", "Hassan"]  # for the family with the headscarves, so their names go together
 const FAMILY := ["Moreau", "Castell", "Haddan", "Okoro", "Varga", "Salinas", "Petrov", "Lindau", "Marques", "Rahimi", "Duval", "Santoro", "Bekele", "Novak", "Ferrand", "Quiroga"]
 const TOWNS := ["Dunmore", "Alder Falls", "Westbrook", "Pine Harbor", "Redfield", "Lake Orin", "Milton Bay", "Stonebridge"]
 const STAYS := ["1 day", "3 days", "2 weeks", "3 months", "5 months", "1 year"]
@@ -24,6 +25,7 @@ const KINDS := {
 }
 const ASK := ["where", "who", "stay", "what", "child"]
 const QUESTIONS := {"where": "Where are you going?", "who": "Who is waiting for you?", "stay": "How long will you stay?", "what": "What are you coming for?", "child": "Ask the child who is waiting"}
+const FINE := ["What about it? It is right.", "That is how it should be, no?", "I do not see anything wrong with it."]  # nothing wrong there
 const SAID := {"age": "Age", "where": "Going to", "who": "Waiting", "stay": "Staying", "what": "Comes for", "child": "The child says"}
 ## which kind of oddity comes how often. The same for honest mistakes and for false papers, so the kind itself says nothing.
 const ODD := {"photo": 1.4, "expired": 1.2, "born": 1.2, "name": 1.4, "number": 1.0, "office": 0.8, "stamp": 1.0, "where": 0.7, "who": 0.7, "stay": 0.7, "what": 0.6, "alone": 0.8, "child": 1.6}
@@ -140,6 +142,12 @@ static func _one(r: RandomNumberGenerator, list: Array, but = null) -> Variant:
 	return l[r.randi() % l.size()]
 
 
+## The first names for someone who looks like that. Mothers and fathers have names that go together, everyone else any of them.
+static func called(look: String, body: int) -> Array:
+	var all: Array = WOMEN if look == "mother" else MEN
+	return all.filter(func(n: String) -> bool: return (n in SCARF) == (body == 1)) if look in ["mother", "worker"] else all
+
+
 static func make(g: Border.Group, now: int, seed_of: int) -> File:
 	var f := File.new()
 	var r := f.rng
@@ -152,7 +160,7 @@ static func make(g: Border.Group, now: int, seed_of: int) -> File:
 	var old := r.randi_range(years[0], years[1])
 	var d := Time.get_date_dict_from_unix_time(now)
 	var born := Time.get_unix_time_from_datetime_dict({"year": d.year - old, "month": d.month, "day": mini(d.day, 28)}) - r.randi_range(12, 340) * DAY
-	var name: String = "%s %s" % [_one(r, WOMEN if woman else MEN), _one(r, FAMILY)]
+	var name: String = "%s %s" % [_one(r, called(g.looks[0], Stories.body(g, 0, 3))), _one(r, FAMILY)]
 	var year: int = d.year % 100
 	f.card = {"id": "card", "kind": "card", "name": name, "born": born, "number": "%s%s-%06d" % [_letter(r), _letter(r), r.randi_range(100000, 999999)],
 		"until": now + r.randi_range(60, 2200) * DAY, "office": KINDS.card.office, "stamp": KINDS.card.stamp, "photo": 0}
@@ -408,7 +416,7 @@ func explain(f: File, field: String) -> String:
 	if not c:
 		if not field in f.asked:
 			f.asked.append(field)
-		return ["What about it? It is right.", "That is how it should be, no?", "I do not see anything wrong with it."][f.asked.size() % 3]
+		return FINE[f.asked.size() % 3]
 	for x in c.fields:
 		if not x in f.asked:
 			f.asked.append(x)

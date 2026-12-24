@@ -121,7 +121,9 @@ func _caps(list: Array) -> Control:
 			m.draw.connect(_mouse.bind(m, k))
 			r.add_child(m)
 		else:
-			r.add_child(hud.key_cap(k))
+			var cap: Control = hud.key_cap(k)
+			cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # no taller beside a mouse
+			r.add_child(cap)
 	return r
 
 

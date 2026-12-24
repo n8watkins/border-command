@@ -47,6 +47,14 @@ You can give one agent or a whole area an order, talk to anyone in line, and dec
 Whoever you point at lights up, with a line that says who it is and what you can do; that is always the person the next key press is for.
 Whoever you talk to stops, turns to you and waits with their group until you are done.
 In a family everyone answers for themselves, and you can ask a parent to let the child come a few steps aside.
+
+What people tell you can be odd: a birthday that changes, a job that does not match the hands, two parents who tell the trip differently.
+Some of them are not telling the truth, but more of them are nervous, tired or afraid, and both start with the same words.
+Ask again, ask the other one, look at the papers, offer water or say that there is no hurry; pressing people makes them more nervous and proves nothing.
+Looking away, long pauses and a shaking voice mean stress, never guilt, and nothing about how somebody looks says anything about it.
+You hear later how it turned out, and holding an honest family for hours costs you as well.
+Everything people say to you is spoken, and so are your own questions, in the voice of the chief you are.
+
 You can also be one of the agents: the others carry on without them, and you can stop someone going around the fence yourself.
 When something goes wrong the news shows up and asks you about it, at most four times a day in all.
 Promising them a change is binding until seven the next morning: the answer says beforehand what it brings, what it costs and what breaking it costs, and the same promise again that day gives half.
@@ -153,6 +161,9 @@ Each day ends with a report on what happened in every area and what your decisio
 `papers.gd` makes up papers and stories and knows what is wrong with them, and `papers_ui.gd` shows them.
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 `meet.gd` knows who you point at, `stories.gd` what each person in a group knows and says, and `chat.gd` is the one way of talking to them, on the beach too.
+`truth.gd` holds the odd stories, each in an honest and an untrue version, and what someone's nerves do to an answer.
+`voices.gd` says out loud what people say in person: it knows who has which voice and puts the recorded sentences together.
+`Stories.KIN` says which bodies look like one family; one family in ten does not, as often with real parents as with others.
 `force.gd` holds what happens when you lay hands on someone, and `kit.gd` is the belt, the handcuffs and your hands.
 `Group.seat` says where someone sits: fill it for people in a car, and talking, handcuffs and the taser work there too.
 `works.gd` holds everything money can build or hire: one table with levels, prices, ranges and what needs what, and one function for every price.
@@ -187,7 +198,8 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `get_people.py`, `people_tex.py`, `people.sh` | The people in `cast.json`: download, textures, bodies and movements |
 | `card_shot.sh` | Pictures and tests on the Windows graphics card |
 | `speed.mjs` | Times for every scene of the browser version, with `walk/measure.gd`: frames over 16.7 ms, long stops, draws, and shaders prepared too late |
-| `voices.py` | The spoken lines, from `walk/data/lines.json`, with Kokoro |
+| `voices.py` | What comes over the radio and from your agents, from `walk/data/lines.json`, with Kokoro |
+| `voices_people.py` | Everything people say in person, one file per voice in `walk/data/voices`, with Kokoro; `voices_check.py` measures it |
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
@@ -202,6 +214,15 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `shots.sh` | Screenshots without a graphics card or a window |
 
 Godot and Blender live in `.tools/` and the downloaded scans in `assets-src/`; neither is in git.
+
+After changing something people say in person, record what is new; sentences that are already in the work folder are kept:
+
+1. Get `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases) into a folder.
+2. Write the list: `godot --headless --path walk -s res://say_list.gd -- say.json`.
+3. Speak it: `python tools-src/voices_people.py <that folder> walk say.json <work folder>`.
+4. Measure it: `python tools-src/voices_check.py walk`.
+
+The browser version gets the voices in the background while you play, so they never delay the start.
 
 Checks:
 

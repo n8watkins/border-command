@@ -98,15 +98,20 @@ func _clues() -> void:
 		check(s > 0.3 and s < 0.75, "%s: a lie %d%% of the time, else an honest mistake" % [k, roundi(s * 100)])
 	var rates: Array = by_country.values().map(func(x: Array) -> float: return x[0] / float(x[1]))
 	check(rates.max() - rates.min() < 0.05, "the country says nothing (%d%% to %d%% false)" % [roundi(rates.min() * 100), roundi(rates.max() * 100)])
-	# another body for the same person changes nothing about the papers
+	# another body for the same person changes nothing about the papers but a first name that goes with their family
 	var same := true
+	var plain := func(f: Papers.File) -> String:
+		var s := str([f.truth, f.card, f.second, f.say, f.clues.map(func(c: Papers.Clue) -> Array: return [c.id, c.fields, c.why, c.excuse])])
+		for first: String in Papers.WOMEN + Papers.MEN:  # and a relative never has the same one
+			s = s.replace(first, "SOMEONE")
+		return s
 	for i in 400:
 		var g := anyone(i)
 		var one := Papers.make(g, now, i)
 		g.skin = 1 + i % 5
 		var two := Papers.make(g, now, i)
-		same = same and str([one.truth, one.card, one.second, one.say]) == str([two.truth, two.card, two.second, two.say])
-	check(same, "looks change nothing about the papers")
+		same = same and plain.call(one) == plain.call(two)
+	check(same, "looks change nothing about the papers, first names aside")
 	# a lie and a mistake look the same until you ask
 	var b := Border.new(41)
 	for id: String in Papers.ODD:

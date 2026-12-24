@@ -70,7 +70,7 @@ func at() -> Dictionary:
 		return {"p": p, "do": "Let go of " + Chat.pronoun(p.look), "kind": "held"}
 	if p.position.distance_to(game.cam.position) > FAR + 1.0 and _state(p) != "runner" or game.sim.force.cuffing:
 		return out  # close enough for the taser, too far to talk
-	if p.mouth.playing or (p.tag.floored > 0 if p.tag is Border.Agent else p.tag.stun > 0):
+	if p.mouth.playing or game.voices.speaking(p) or (p.tag.floored > 0 if p.tag is Border.Agent else p.tag.stun > 0):
 		return out
 	if p.tag is Border.Agent:
 		out.do = "Talk to " + p.tag.name
@@ -191,7 +191,11 @@ func in_line(ok: Callable, run: Callable) -> Border.Group:
 		for g: Border.Group in game.sim.areas[game.here].line():
 			if g.state == "line" and g.path.is_empty() and ok.call(g) and game.folk.people.has("g%d_0" % g.id):
 				return g
+		if i % 30 == 29 and game.sim.areas[game.here].line().size() < 5:  # hardly anyone comes at night
+			game.sim._arrive(game.sim.areas[game.here])
 		run.call(20)
+	var b: Border = game.sim
+	print("  [nobody came: %s, hour %.1f, paused %s, report %s, in line %s]" % [game.here, b.hour(), game.halted(), game.report.visible, b.areas[game.here].line().map(func(g: Border.Group) -> Array: return [g.id, g.looks, g.state, g.path.size(), g.wet != null, game.folk.people.has("g%d_0" % g.id)])])
 	return null
 
 
@@ -257,7 +261,7 @@ func selftest_each(check: Callable, run: Callable) -> void:
 	var kid: Person = game.folk.person(three, 1)
 	var was := kid.position
 	game._key(KEY_7, true)
-	run.call(140)
+	run.call(220)  # your question, the parent's answer, then the walk
 	check.call(kid.position.distance_to(was) > 1.6 and b.stories.apart(three, 1), "with the parent's word the child comes a few steps aside (%.1f m)" % kid.position.distance_to(was))
 	game.end_talk()
 	check.call(game.talk_with == null and not three.talking, "you say goodbye")

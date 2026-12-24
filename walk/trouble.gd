@@ -325,6 +325,8 @@ func arrest(b: Border, area: String, g: Border.Group, by: Border.Agent, why: Str
 	if s:
 		_blame(s)
 	jail.take(b, area, g, by, why, proof(g, why), by == null or order)
+	if by == null or order:
+		Truth.judge(b, area, g, "detain")
 	if s:
 		s.act.remove_at(s.who.find(g))
 		s.who.erase(g)
@@ -342,7 +344,7 @@ func proof(g: Border.Group, why: String) -> bool:
 		"refused_order":  # whoever was violent did not listen either
 			return not did.is_empty()
 		"doubt":  # anything at all
-			return not did.is_empty() or g.papers == "forged" or g.papers != "none" and not g.honest
+			return not did.is_empty() or g.papers == "forged" or g.papers != "none" and not g.honest or g.story != null and g.story.lie
 	return why in did
 
 

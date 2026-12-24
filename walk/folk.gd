@@ -49,7 +49,7 @@ func body(g: Border.Group, i: int) -> String:
 
 func _give(key: String) -> void:
 	var p: Person = people[key]
-	p.mouth.stop()
+	game.voices.cut(p)
 	p.visible = false
 	p.tag = null
 	if not p.who in spare:
@@ -156,6 +156,13 @@ func sync(dt: float) -> void:
 func _show(p: Person, at: Vector3, dir: Vector2, v: float, stand: String, dt: float, you: Vector3) -> void:
 	if you != Vector3.INF and (p.mouth.playing or p.position.distance_to(you) < 3.4) and not game.kit.act_of(p.tag, p.part)[0] in ["shocked", "behind", "cuffed"]:
 		p.look_spot = you
+		if game.talk_with and game.talk_with == p.tag and p.tag.story and p.part < p.tag.story.souls.size():
+			var nerve: float = p.tag.story.souls[p.part].nerve
+			if nerve > 0.45:  # they look away now and then, and shift about. Honest people do it just as often
+				if sin(game.clock * 1.3 + p.tag.id) + sin(game.clock * 0.7 + p.part) > 1.9 - nerve * 1.6:
+					p.look_spot = you + p.global_basis.x * (2.2 if p.tag.id % 2 else -2.2) - Vector3(0, 0.9, 0)
+				if not stand:
+					stand = "nervous"
 	p.track(dt, at, atan2(-dir.x, dir.y), v, stand)
 
 
