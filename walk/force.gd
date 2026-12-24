@@ -83,6 +83,9 @@ func why_not(b: Border, area: String, tag: RefCounted, i: int, how: String) -> S
 			var k: int = q.looks.find("child")
 			if k >= 0 and (q.story.away[k].at if q.story and q.story.away.has(k) else Border.beside(q, k)).distance_to(at) < room:
 				return "Child too close"
+		var run: Trouble.Scene = b.trouble.scenes.get(area)
+		if run and run.kid != Vector2.INF and run.kid.distance_to(at) < room:  # one that ran off alone
+			return "Child too close"
 	if how == "cuffs":
 		return _no_cuffs(b, area, tag)
 	if how == "grab" and tag is Border.Group and tag.state == "custody":

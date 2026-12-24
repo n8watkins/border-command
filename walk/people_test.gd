@@ -93,6 +93,15 @@ func _children() -> void:
 	fam.pos = other.pos + Vector2(0.4, 0.4)
 	b.player = other.pos + Vector2(-1.4, 0)
 	check(b.force.why_not(b, "tx", other, 0, "taser") == "Child too close" and b.force.why_not(b, "tx", other, 0, "spray") == "Child too close", "no taser and no spray with a child right there")
+	fam.pos = other.pos + Vector2(20, 0)
+	b.areas.tx.groups.assign([other])
+	check(b.force.why_not(b, "tx", other, 0, "spray") == "", "with nobody else around, spray can be used")
+	var run_ := Trouble.Scene.new()
+	run_.area = "tx"
+	run_.kind = "child"
+	run_.kid = other.pos + Vector2(0.4, 0.4)
+	b.trouble.scenes["tx"] = run_
+	check(b.force.why_not(b, "tx", other, 0, "taser") == "Child too close" and b.force.why_not(b, "tx", other, 0, "spray") == "Child too close", "nor with a child right there who ran off alone")
 
 
 func _force() -> void:
