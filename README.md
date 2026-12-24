@@ -20,7 +20,7 @@ In a browser every call to the graphics card is expensive, so `web_calls.html` d
 A kind of surface that is first drawn during play stops the game while its shader is prepared: show it once in `_warm()` or `_rehearse()` behind the loading screen, and keep one material of its kind.
 
 The start screen is part of the web page (`tools-src/menu/`), so it is there before the game is.
-Everything on it works while the game downloads: start, how to play and settings.
+Everything on it works while the game downloads: start, how to play, settings and credits.
 Press start early and the first day begins by itself once everything is there.
 On a line that proves fast in the first second the film and the music come at once.
 Otherwise the music waits until the whole game is downloaded and the film until it stands by, so they never hold it up; until then there is a still.
@@ -135,7 +135,7 @@ Each day ends with a report on what happened in every area and what your decisio
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money, click a card of Arrivals along the top to go where that group comes |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, 1-7 or the wheel choose a tool from your belt and a click uses it, E talks, steps in, throws a line or hands over a blanket, while you talk 1-9 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it, and looking at anyone else, for your belt), G gate, F flashlight (at night), Tab or, past the last tool, three more scrolls out while standing still to go back up |
-| Anywhere | M map, Esc menu (how to play, settings, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
+| Anywhere | M map, Esc menu (how to play, settings, credits, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
@@ -156,6 +156,7 @@ Each day ends with a report on what happened in every area and what your decisio
 `pause.gd` is the menu under Esc, and `options.gd` keeps the settings: in the browser where the start screen keeps them too, on the PC in a file.
 `quality.gd` sets how good the picture is.
 `data/howto.json` holds the keys that the start screen and the pause menu show, so a new key goes there.
+`data/credits.json` holds the credits that both show, so a new asset goes there and in the list below; `credits.gd` puts the licenses in full behind them.
 `steps.gd` sounds your boots, clothes and breath and the feet of those near you, by the ground under them and what they are doing; `BOOTS`, `AGENT_BOOTS` and `SHOES` there pick who wears what.
 `ambience.gd` plays each place's own sounds under everything: wind, insects, surf, the harbor, the people waiting, rain on a roof; the numbers at its top are the mix.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
