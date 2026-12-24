@@ -211,6 +211,7 @@ func aimed(far: float) -> Person:
 	var best: Person
 	var hit := false
 	var top := INF
+	var aside := INF
 	var fwd: Vector3 = -game.cam.global_basis.z
 	var flat := Vector2(fwd.x, fwd.z).normalized()
 	for k in people:
@@ -229,7 +230,14 @@ func aimed(far: float) -> Person:
 		var high: float = game.cam.global_position.y + fwd.y * long - p.position.y  # where you look at them
 		var on := side < (0.17 if kid else 0.23) and high > 0.0 and high < (1.35 if kid else 1.85)
 		var off := long if on else 1.0 - f
+		if on and hit and p.tag is Border.Group and p.tag.seated and best.tag == p.tag:  # side by side in a car: whoever you look at, not the nearer one
+			if side < aside:
+				best = p
+				aside = side
+				top = minf(top, off)
+			continue
 		if on and not hit or on == hit and off < top:
+			aside = side
 			best = p
 			top = off
 			hit = on

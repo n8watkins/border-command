@@ -332,7 +332,7 @@ func step_out(g: Border.Group) -> void:
 		g.pos = g.car.door()
 		g.heading = g.car.right()  # so whoever is with them stands behind them along the car, clear of the open door
 		g.form = g.heading if g.talking else Vector2.ZERO
-		if g.looks.size() > 2:  # and the father has the place at the door
+		if g.looks.size() > 2 or g.talking:  # and the father, or you, have the place at the door
 			g.pos -= g.car.dir * 0.8
 		g.speed = 0.0
 

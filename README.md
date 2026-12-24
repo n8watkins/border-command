@@ -152,7 +152,8 @@ Each day ends with a report on what happened in every area and what your decisio
 `jail.gd` and `cells.gd` do the same for the jail; `Trouble.arrest()` is the one way to detain someone.
 `meet.gd` knows who you point at, `stories.gd` what each person in a group knows and says, and `chat.gd` is the one way of talking to them, on the beach too.
 `force.gd` holds what happens when you lay hands on someone, and `kit.gd` is the belt, the handcuffs and your hands.
-`Group.seat` says where someone sits: fill it for people in a car, and talking, handcuffs and the taser work there too.
+`Group.seat` says where someone sits: `cars.gd` fills it for people in a car, so you can point at each of them, talk, ask them out and handcuff them.
+Spray, the taser and a grab need them out of the car first.
 `works.gd` holds everything money can build or hire: one table with levels, prices, ranges and what needs what, and one function for every price.
 `Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.

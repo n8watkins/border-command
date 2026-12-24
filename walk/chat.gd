@@ -232,8 +232,18 @@ func choose(n: int) -> void:
 func _out_of_car(g: Border.Group) -> void:
 	game.after(you("Would you step out of the car, please?") * 0.6, func() -> void:
 		if game.talk_with == g:
-			game.sim.cars.ask_out(g))
+			game.sim.cars.ask_out(g)
+			game.after(Cars.OUT + 0.4, _face.bind(g)))
 	game.after(4.0, show)
+
+
+## You turn to whoever you talk to, once they stand somewhere else.
+func _face(g: Border.Group) -> void:
+	var p := person(g, game.talk_who)
+	if game.talk_with == g and not g.seated and p:
+		var d: Vector3 = p.eyes() - game.cam.position
+		game.yaw = atan2(-d.x, -d.z)
+		game.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.5, 0.3)
 
 
 ## A bottle from your belt. False when they are not thirsty.
