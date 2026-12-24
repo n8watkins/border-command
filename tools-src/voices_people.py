@@ -23,7 +23,7 @@ CAST = {"ana": ("af_bella", 0.98, 1.0, ""), "dora": ("ef_dora", 0.98, 1.0, "es")
         "puck": ("am_puck", 1.02, 1.0, ""), "eko": ("am_echo", 0.98, 1.0, ""), "marco": ("em_alex", 0.98, 1.0, "es"),
         "hart": ("af_heart", 1.08, 1.0, ""), "liam": ("am_liam", 1.04, 1.0, ""), "onyx": ("am_onyx", 1.0, 1.0, ""), "nova": ("af_nova", 1.02, 1.0, ""),
         "vega": ("af_sarah", 1.0, 1.0, ""), "dalton": ("am_adam", 0.98, 1.0, ""), "reyes": ("am_eric", 1.02, 1.0, ""),
-        "girl": ("af_sky", 0.94, 1.25, ""), "boy": ("af_nova", 0.94, 1.20, "")}
+        "girl": ("af_jessica", 0.90, 1.27, ""), "boy": ("af_heart", 0.90, 1.22, "")}
 OWN = {"Buenos días.", "Buenas tardes.", "Buenas noches."}
 READ = {"": 1.0, "calm": 0.95, "nervous": 1.07, "upset": 1.13}
 LEVEL = -20.0  # dB, the loud parts of every sentence

@@ -482,7 +482,10 @@ func after(sec: float, f: Callable) -> void:
 
 ## The chief of an area calls in when something happens where you are not looking.
 func _heard(area: String, what: String, who: RefCounted) -> void:
-	if what == "wave_soon":
+	var yours := mode == "ground" and area == here and sim.driven == null  # you are the chief who would call, so it is only written
+	if what == "wave_soon" and yours:
+		hud.note(sim.waves.call_text(who).get_slice(" here. ", 1))
+	elif what == "wave_soon":
 		hud.tell(CHIEF[area], sim.waves.call_text(who))
 	elif what == "wave_over":
 		desk.strip.over(who)
@@ -497,6 +500,9 @@ func _heard(area: String, what: String, who: RefCounted) -> void:
 		return
 	if what in ["boat", "swim"] and mode == "ground":
 		hud.note(("" if area == here else Border.NAMES[area] + ": ") + ("A boat is adrift, and there are people in the water." if what == "swim" else "A boat is coming in at %s." % Sea.COAST[area].place))
+	if what == "press" and yours:
+		hud.note("A news crew is here. They want to talk to you.")
+		return
 	if auto or (mode != "map" and area == here and what != "press"):
 		return
 	var key := "%s_%s" % [CHIEF[area], what]
@@ -1254,6 +1260,7 @@ func _trace() -> void:
 		"flags": desk.flags.list.map(func(q: Dictionary) -> String: return "%s %s" % [q.what, q.area]), "opened": desk.flags.opened.get("what", ""), "trouble": sim.trouble.here(here).kind if here and sim.trouble.here(here) else "", "stage": sim.trouble.here(here).stage if here and sim.trouble.here(here) else "", "day": sim.day, "hour": snappedf(sim.hour(), 0.1), "radio": hud.radio.visible, "urgent": hud.urgent_text.text, "can": meet.now.do, "name": meet.called(meet.now.p) if meet.now.p else "", "tool": kit.tool(), "cuffing": sim.force.cuffing.get("stage", ""), "talk": talk_with != null, "who": talk_who if talk_with else -1,
 		"near": folk.people.values().filter(func(p: Person) -> bool: return mode == "ground" and p.tag is Border.Group and p.position.distance_to(pos) < 14.0).map(func(p: Person) -> Array:
 			return [p.tag.id, p.part, p.tag.looks[p.part] if p.part < p.tag.looks.size() else "", p.tag.looks.size(), p.tag.state, snappedf(p.position.x, 0.01), snappedf(p.position.y + (0.95 if p.who.begins_with("child") else 1.4), 0.01), snappedf(p.position.z, 0.01), snappedf(p.tag.speed, 0.1), snappedf(p.tag.stun, 0.1)]),
+		"reports": sim.stakes.reports.slice(-4).map(func(q: Dictionary) -> String: return "%s: %s" % [q.from, q.text]),
 		"voices": [voices.banks.keys(), voices.missing.size(), voices.talking.size()],
 		"odd": sim.areas[here].groups.filter(func(g: Border.Group) -> bool: return mode == "ground" and g.story != null and g.story.sit != "").map(func(g: Border.Group) -> Array: return [g.id, g.story.sit, g.story.lie, g.story.souls.map(func(q: Stories.Soul) -> float: return snappedf(q.nerve, 0.01))]) if here else [],
 		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text}))
