@@ -75,13 +75,19 @@ try {
   const hold = async (keys, ms, f, r) => {
     await page.waitForTimeout(500 * slow);
     const a = last;
+    const moved = () => {
+      const dx = last.x - a.x, dz = last.z - a.z, c = Math.cos(a.yaw), n = Math.sin(a.yaw);
+      return [-dx * n - dz * c, dx * c - dz * n];
+    };
+    const far = () => { const [w, d] = moved(); return (!f || Math.abs(w) > 0.7) && (!r || Math.abs(d) > 0.7); };
     for (const k of keys) await page.keyboard.down(k);
-    await page.waitForTimeout(ms * (soft ? 2 : 1));
+    await page.waitForTimeout(ms);
+    if (soft) for (let i = 0; i < 300 && !far(); i++) await page.waitForTimeout(100); // at one frame per second a step takes a while
     const v = last;
     for (const k of keys) await page.keyboard.up(k);
-    await page.waitForTimeout(600 * slow);
-    const dx = last.x - a.x, dz = last.z - a.z, c = Math.cos(a.yaw), s = Math.sin(a.yaw);
-    const fw = -dx * s - dz * c, ri = dx * c - dz * s;
+    await page.waitForTimeout(600);
+    if (soft) for (let i = 0; i < 150 && last.v >= 0.3; i++) await page.waitForTimeout(100);
+    const [fw, ri] = moved();
     const good = (f ? Math.sign(fw) === f && Math.abs(fw) > 0.5 : Math.abs(fw) < 0.6) && (r ? Math.sign(ri) === r && Math.abs(ri) > 0.5 : Math.abs(ri) < 0.6) && last.v < 0.3;
     if (!good) bad++;
     console.log(good ? "OK  " : "FAIL", keys.join("+"), "forward", fw.toFixed(2), "right", ri.toFixed(2), "fps", v.fps, "stops", last.v);
