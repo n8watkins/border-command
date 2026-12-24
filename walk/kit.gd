@@ -185,7 +185,7 @@ func _child_first(g: Border.Group, p: Person) -> void:
 	g.talking = true
 	game.you.do("left", "palm", 2.0)
 	if g.seated:
-		game.chat.you("Everybody out of the car, please. The child first, over there. Nobody will hurt you.")
+		game.chat.you(Stories.BY_CAR.all_out)
 		b.cars.ask_out(g)
 		game.after(Cars.OUT + 0.4, func() -> void:
 			if not g.seated and g.talking:

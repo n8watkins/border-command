@@ -4,6 +4,14 @@ extends RefCounted
 ## The adult who answers for a family has the papers (papers.gd); this is about the people. No drawing here; see chat.gd.
 ## Whoever came by sea with a child has their story from sea.gd, and it is told here in the same way.
 
+## What is only said by people in a car, or to them. In one place, so that say_list.gd has it recorded.
+const BY_CAR := {
+	"dry": "Thirsty. It is hot in the car.",
+	"trip": ["I drove through the night.", "By car, two days. I slept at a gas station.", "I drove. It is my cousin's car."],
+	"walk": "We have been driving since yesterday. My sister is waiting for us.",
+	"out": "Would you step out of the car, please?",
+	"all_out": "Everybody out of the car, please. The child first, over there. Nobody will hurt you.",
+}
 ## What you can ask, by who you ask. "you" is who they are.
 const ASK := {
 	"family": ["you", "name", "birthday", "with", "okay"],
@@ -136,7 +144,7 @@ func _tell(b: Border, g: Border.Group, r: RandomNumberGenerator, file: Papers.Fi
 	var st := g.story
 	var kid := _find(st, "child")
 	var dad := _find(st, "father")
-	var dry: String = ("Thirsty. It is hot in the car." if g.car else "Thirsty. We have been standing a long time.") if g.thirst > 0.45 else ["Tired. We have been up since four.", "A little tired. It is all right.", "Better, now that we are here."][r.randi() % 3]
+	var dry: String = (BY_CAR.dry if g.car else "Thirsty. We have been standing a long time.") if g.thirst > 0.45 else ["Tired. We have been up since four.", "A little tired. It is all right.", "Better, now that we are here."][r.randi() % 3]
 	var month: String = Sea.MONTHS[r.randi() % Sea.MONTHS.size()]
 	var day: int = Sea.DAYS[r.randi() % Sea.DAYS.size()]
 	var rode: bool = kid and not dad and r.randf() < 0.45 and not g.car  # an uncle drove them, and went home again
@@ -168,7 +176,7 @@ func _tell(b: Border, g: Border.Group, r: RandomNumberGenerator, file: Papers.Fi
 				s.says["with"] = "We came on the boat."
 		else:
 			s.says.you = "%s. I am %d." % [s.name, s.age]
-			s.says.trip = ["I drove through the night.", "By car, two days. I slept at a gas station.", "I drove. It is my cousin's car."][r.randi() % 3] if g.car else ["On foot, the last part. A bus before that.", "By bus, then walking.", "I got a ride to the last town. From there I walked."][r.randi() % 3]
+			s.says.trip = BY_CAR.trip[r.randi() % 3] if g.car else ["On foot, the last part. A bus before that.", "By bus, then walking.", "I got a ride to the last town. From there I walked."][r.randi() % 3]
 			s.says.why = {"asylum": "I could not wait any longer.", "worker": "They need people now, not next month.", "visitor": "It was the first day I could get away."}.get(g.kind, "It had to be today.")
 
 

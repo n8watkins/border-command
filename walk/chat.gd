@@ -92,7 +92,7 @@ func _opening(g: Border.Group, i: int) -> void:
 	elif Papers.by_boat(g):
 		say(g, i, "We came by boat. We would like to stay together.")
 	elif g.kind == "family":
-		say(g, i, ("We have been driving since yesterday. My sister is waiting for us." if g.car else "We have been walking since yesterday. My sister is waiting for us.") if i == 0 else "They are with me. My wife has the papers.")
+		say(g, i, (Stories.BY_CAR.walk if g.car else "We have been walking since yesterday. My sister is waiting for us.") if i == 0 else "They are with me. My wife has the papers.")
 
 
 ## You turn to someone else of the same group.
@@ -264,7 +264,7 @@ func choose(n: int) -> void:
 
 ## Everybody out of the car. They stay beside it while you talk, and get back in when you leave it at that.
 func _out_of_car(g: Border.Group) -> void:
-	game.after(you("Would you step out of the car, please?") * 0.6, func() -> void:
+	game.after(you(Stories.BY_CAR.out) * 0.6, func() -> void:
 		if game.talk_with == g:
 			game.sim.cars.ask_out(g)
 			game.after(Cars.OUT + 0.4, _face.bind(g)))

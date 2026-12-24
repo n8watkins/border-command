@@ -2,7 +2,8 @@
 The list comes from the game itself:
   godot --headless --path walk -s res://say_list.gd -- say.json
 Run: python voices_people.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <walk dir> say.json <work folder> [voice ...]
-Sentences already in the work folder are kept, so only new ones are spoken. Needs kokoro-onnx, scipy and ffmpeg with libvorbis.
+Sentences already in the work folder are kept, so only new ones are spoken. With --add at the end, so are those already in
+walk/data/voices, for when the work folder is on another computer: the new ones are put behind them. Needs kokoro-onnx, scipy and ffmpeg with libvorbis.
 
 How a sentence is read ("calm", "nervous", "upset") is set by the sentence, and is the same in the honest and the untrue version.
 Every recording is Ogg Vorbis, mono. Their first pages are the same bytes, so a voice keeps them once ("head").
@@ -77,6 +78,27 @@ def head_of(b):
         at += size
 
 
+def sound_setup(head):
+    """What the sound is decoded with: the first pages without the name of the program that wrote them."""
+    at, out = 0, b""
+    while at < len(head):
+        n = head[at + 26]
+        size = 27 + n + sum(head[at + 27 : at + 27 + n])
+        out += head[at + 27 + n : at + size]
+        at += size
+    return out[:30], out[out.index(b"\x05vorbis") :]
+
+
+def recorded(path):
+    """The head, the list and the sound of a voice that is there already."""
+    if not os.path.exists(path):
+        return b"", {}, b""
+    b = open(path, "rb").read()
+    at = 4 + struct.unpack_from("<I", b)[0]
+    d, b = json.loads(b[4:at]), b[at:]
+    return b[: d["head"]], d["say"], b[d["head"] :]
+
+
 def loudness(x):
     """Twenty digits a second, for the lips."""
     n = RATE // 20
@@ -86,14 +108,19 @@ def loudness(x):
 
 
 def main():
-    model, walk, list_, work, *only = sys.argv[1:]
+    add = "--add" in sys.argv
+    model, walk, list_, work, *only = [a for a in sys.argv[1:] if a != "--add"]
     say = json.load(open(list_))
     os.makedirs(f"{walk}/data/voices", exist_ok=True)
     kokoro = None
     for voice in only or say:
         os.makedirs(f"{work}/{voice}", exist_ok=True)
-        out, blob, head = {}, b"", b""
+        head, out, blob = recorded(f"{walk}/data/voices/{voice}.bin") if add else (b"", {}, b"")
+        if add and not set(say[voice]) - set(out):
+            continue
         for text, reading in sorted(say[voice].items()):
+            if text in out:
+                continue
             key = hashlib.sha1(repr((CAST[voice], READ[reading], LEVEL, text)).encode()).hexdigest()[:16]
             f = f"{work}/{voice}/{key}"
             if not os.path.exists(f + ".npy"):
@@ -112,7 +139,7 @@ def main():
                 os.rename(f + ".tmp.ogg", f + ".ogg")
             b = open(f + ".ogg", "rb").read()
             h = head_of(b)
-            assert not head or b[:h] == head, f"{voice}: the first pages differ in {text!r}"
+            assert not head or sound_setup(b[:h]) == sound_setup(head), f"{voice}: the first pages differ in {text!r}"
             head = head or b[:h]
             out[text] = [len(head) + len(blob), len(b) - h, round(len(x) / RATE, 3), loudness(x)]
             blob += b[h:]
