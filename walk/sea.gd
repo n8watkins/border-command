@@ -71,7 +71,8 @@ class Kin:
 	var child := ""
 	var girl := false
 	var says := {}  # question -> [what the adult says, what the child says, 2 fits / 1 could be / 0 does not fit]
-	var asked: Array[String] = []
+	var asked: Array[String] = []  # what you asked the adult
+	var heard: Array[String] = []  # and the child, a few steps aside
 	var want_apart := false
 	var apart := false  # the child stands aside with an agent
 	var spot := Vector2.ZERO  # where the child stands then
@@ -639,9 +640,10 @@ func throw_line(b: Border, k: String, g: Border.Group) -> void:
 		g.wet.by_you = true
 
 
-func ask(g: Border.Group, q: String) -> void:
-	if not q in g.wet.kin.asked:
-		g.wet.kin.asked.append(q)
+func ask(g: Border.Group, q: String, child := false) -> void:
+	var list: Array[String] = g.wet.kin.heard if child else g.wet.kin.asked
+	if not q in list:
+		list.append(q)
 
 
 ## The child steps aside, but never alone: it waits until an agent stands there. If you are one of the agents, you are that agent.
