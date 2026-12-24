@@ -107,6 +107,12 @@ class Group:
 	var wet: Sea.Wet  # set when they came by sea
 	var spotted := false  # a camera tower has seen them go around, and every agent knows
 	var file: Papers.File  # what they show and tell; see Papers.of()
+	var car: Cars.Car  # theirs, when they came by car; see cars.gd
+	var seated := false  # and they are in it, so it moves them
+	var boxed := 0.0  # seconds without getting anywhere on foot among the cars
+	var boxed_at := Vector2.INF
+	var squeeze := false  # on a way that was looked for between the cars, see Cars.way_round
+	var waited := 0.0  # seconds in line
 	var story: Stories.Story  # who each of them is, once you talked to them; see stories.gd
 	var shouted := 0  # how often you told them to stop
 	var acts := {}  # what one of them does with their body for a while: which one -> {"act", "left"}; see force.gd
@@ -131,6 +137,7 @@ class Area:
 	var rng := RandomNumberGenerator.new()
 	var agents: Array[Agent] = []
 	var groups: Array[Group] = []
+	var cars: Array[Cars.Car] = []
 	var open := true
 	var closed_for := 0.0
 	var next := 4.0
@@ -176,6 +183,8 @@ var sea: Sea
 var trouble: Trouble
 var works: Works
 var weather: Weather
+var cars: Cars
+var patrol: Patrol  # the agency's own car, for agents and for you
 var _said := {}  # area -> the weather last told
 var checks: Papers
 var newsroom := Newsroom.new()
@@ -189,6 +198,9 @@ signal happened(area: String, what: String, who: RefCounted)
 func _init(seed_ := 0, mode := Mode.FIRST) -> void:
 	level = Mode.of(mode)
 	weather = Weather.new(seed_)
+	works = Works.new(level)
+	cars = Cars.new(seed_)
+	patrol = Patrol.new()
 	stories = Stories.new(seed_)
 	force = Force.new(seed_)
 	if seed_:
@@ -204,12 +216,14 @@ func _init(seed_ := 0, mode := Mode.FIRST) -> void:
 			g.id = i
 			g.name = CREW[k][i][0]
 			g.woman = CREW[k][i][1]
-			g.pos = [DESKS[0], DESKS[1], Vector2(-2.0, 16), WATER + Vector2(-1.2, 0)][i]
+			g.pos = [Cars.desk(k, 0), Cars.desk(k, 1), Vector2(-2.0, 16), WATER + Vector2(-1.2, 0)][i]
 			a.agents.append(g)
 		# the day has already started when you arrive
 		for i in 3:
 			_arrive(a)
-			a.groups[-1].pos = Vector2(5.0 + i * 5.0, 0.0)
+			if not a.groups[-1].car:
+				a.groups[-1].pos = Vector2(5.0 + i * 5.0, 0.0)
+		cars.settle_in(a)
 	_note("", weather.forecast(1), 0)
 	_note("", "Your shift starts. All three areas are open.", 0)
 	_mark()
@@ -217,7 +231,6 @@ func _init(seed_ := 0, mode := Mode.FIRST) -> void:
 	stakes = Stakes.new(seed_)
 	waves = Waves.new(seed_, level)
 	trouble = Trouble.new(seed_)
-	works = Works.new(level)
 	stakes.works = works
 	checks = Papers.new(seed_)
 	stakes.day_start(self)
@@ -381,7 +394,7 @@ func answer(area: String, choice: String) -> void:
 		_:
 			_mood(Newsroom.NONE[0], Newsroom.NONE[1])
 			_note(area, "No comment. The report ran without your side.", -1)
-	_send(a.press, [Vector2(-9.5, -20), Vector2(-9.5, -60)])
+	_send(a.press, [Vector2(-9.5, 14), Vector2(-9.5, 70)] if Cars.has(area) else [Vector2(-9.5, -20), Vector2(-9.5, -60)])
 	a.press.state = "leaving"
 	a.press = null
 	a.story = ""
@@ -441,6 +454,8 @@ func _step(dt: float) -> void:
 						order(a.key, o, "auto")
 		sea.step(self, a, dt)
 		_line_up(a)
+		cars.step(self, a, dt)
+		patrol.step(self, a, dt)
 		for g in a.groups.duplicate():
 			_group(a, g, dt)
 		if fmod(clock, 1.0) < dt:
@@ -501,6 +516,7 @@ func _arrive(a: Area, plan := {}) -> Group:
 	else:
 		_send(g, [Vector2(31, 0), Vector2(22, 0)])
 	a.groups.append(g)
+	cars.arrive(self, a, g)
 	return g
 
 
@@ -523,13 +539,13 @@ static func beside(g: Group, i: int) -> Vector2:
 
 ## Everyone in line has a place in it, and moves up when it gets shorter.
 func _line_up(a: Area) -> void:
-	var l := a.line()
+	var l := a.line().filter(func(g: Group) -> bool: return not g.car)  # the lanes for cars are in cars.gd
 	l.sort_custom(func(x: Group, y: Group) -> bool: return x.place < y.place)
 	var lanes := []
-	for i in works.lanes(a.key):
+	for i in (1 if Cars.has(a.key) else works.lanes(a.key)):
 		lanes.append(true)
 	for g in a.groups:
-		if g.lane >= 0 and g.state in ["check", "caught"]:
+		if g.lane >= 0 and not g.car and g.state in ["check", "caught"]:
 			lanes[g.lane] = false
 	var n := 0
 	var first := true  # whoever you are talking to does not hold up the people behind them
@@ -562,7 +578,7 @@ func _line_up(a: Area) -> void:
 
 func _staff(a: Area, lane: int) -> Agent:
 	for g in a.agents:
-		if g.task == "gate" and g.lane == lane and g.pos.distance_to(DESKS[lane]) < 0.6:
+		if g.task == "gate" and g.lane == lane and g.pos.distance_to(Cars.desk(a.key, lane)) < 0.6:
 			return g
 	return null
 
@@ -585,10 +601,17 @@ func _group(a: Area, g: Group, dt: float) -> void:
 		return
 	if g.wet and sea.group(self, a, g, dt):
 		return
-	_walk(g, dt, RUN if g.state == "runner" else WALK)
+	if not g.seated:
+		_walk(g, dt, RUN if g.state == "runner" else WALK, a)
+	if g.car and g.state in ["leaving", "tent"]:  # their car takes them from here
+		if g.car.phase == "lane" and not g.seated and g.path.is_empty():
+			cars.step_in(g)
+		return
 	match g.state:
 		"line", "coming":
-			g.thirst += dt * (0.0035 if a.open else 0.006) * heat() * weather.thirst(a.key) * Stakes.THIRST[stakes.care_now()]
+			if g.state == "line":
+				g.waited += dt
+			g.thirst += dt * (cars.sun(g) if g.seated else 1.0) * (0.0035 if a.open else 0.006) * heat() * weather.thirst(a.key) * Stakes.THIRST[stakes.care_now()]
 			if g.thirst > 1.0 and g.state == "line":
 				g.state = "down"
 				g.t = 0
@@ -608,11 +631,14 @@ func _group(a: Area, g: Group, dt: float) -> void:
 					g.helped = false  # whoever helped them may have been called away: then someone else has to come
 					if g.thirst < 0.5:
 						g.state = "line"
+						if g.car and not g.seated:  # back to the wheel
+							g.state = "caught"
+							_send(g, [g.car.door()])
 		"check":
 			var s := _staff(a, g.lane)
 			if g.path.is_empty() and s and not g.talking:
 				g.t += dt
-				if g.t > (Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0)) * weather.slow(a.key):
+				if g.t > (Stakes.CHECK_TIME[stakes.pay_now()] + (8.0 if careful else 0.0)) * weather.slow(a.key) * (Cars.READY if g.car else 1.0):
 					var v: String = rules[g.kind]
 					if v == "in":
 						v = checks.agent_check(self, a, g)
@@ -643,6 +669,8 @@ func _group(a: Area, g: Group, dt: float) -> void:
 		"caught":
 			if g.path.is_empty():
 				g.state = "line"
+				if g.car:
+					cars.step_in(g)
 
 
 func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
@@ -656,7 +684,8 @@ func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
 	match v:
 		"in":
 			g.state = "leaving"
-			_send(g, _through(g, [Vector2(-9.5, 4), Vector2(-9.5, 70)]))
+			if not g.car:
+				_send(g, _through(g, [Vector2(-9.5, 4), Vector2(-9.5, 70)]))
 			if g.papers == "forged" and by_you and g.file and g.file.shown:
 				pass  # you had the papers in your hands; what you missed comes out later
 			elif g.papers == "forged":
@@ -670,7 +699,8 @@ func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
 			g.state = "tent"
 			_feel(-0.1, 0.2)
 			var n := a.in_tent()
-			_send(g, _through(g, [Vector2(-9.0, 7), TENT + Vector2(1.5 * (n % 3) - 1.5, 1.4 * (n / 3 % 2))]))
+			if not g.car:
+				_send(g, _through(g, [Vector2(-9.0, 7), TENT + Vector2(1.5 * (n % 3) - 1.5, 1.4 * (n / 3 % 2))]))
 			if n > stakes.tent_room():
 				_feel(-1.5, 0)
 				_note(a.key, "The processing tent is over capacity.", -1)
@@ -678,13 +708,16 @@ func _settle(a: Area, g: Group, v: String, by_you: bool) -> void:
 				_call_press(a, "crowded")
 		"back":
 			g.state = "leaving"
-			_send(g, [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), COME[a.key]] if g.pos.x < 1 else [g.pos + Vector2(1, -3), Vector2(30, -1), COME[a.key]])
+			if not g.car:
+				_send(g, [Vector2(2.6, -2.6), Vector2(20, -5), Vector2(30, -1), COME[a.key]] if g.pos.x < 1 else [g.pos + Vector2(1, -3), Vector2(30, -1), COME[a.key]])
 			if g.honest or g.kind == "family":
 				_feel(-2.5, 0.8)
 				if g.papers == "none":
 					_call_press(a, "turned")
 			else:
 				_feel(0, 1.2)
+	if g.car:
+		cars.settle(self, g, v)
 	happened.emit(a.key, v, g)
 	if by_you:
 		_note(a.key, "You decided: %s." % VERDICT_NAMES[v].to_lower(), 0)
@@ -742,20 +775,28 @@ func _assign(a: Area) -> void:
 		if g.state == "runner" and _seen(a, g):
 			pick.call("fence", "chase", g, _cut_off(g))
 	var want := 1 if a.waiting() < 3 else (2 if a.waiting() < 5 else 3)
-	for i in works.lanes(a.key):
+	var n := -1
+	var posts := cars.posts(self, a)
+	if Cars.has(a.key):
+		want = maxi(want, cars.fronts(a))
+	for i: int in posts:
+		n += 1
 		var checking := a.groups.any(func(g: Group) -> bool: return g.state == "check" and g.lane == i)
-		if i >= want and not checking and not a.agents.any(func(g: Agent) -> bool: return g.order == "gate" and not g in taken):
+		if n >= want and not checking and not a.agents.any(func(g: Agent) -> bool: return g.order == "gate" and not g in taken):
 			continue
 		var list: Array = can.call("gate")
 		var now := list.filter(func(g: Agent) -> bool: return g.task == "gate" and g.lane == i and not g in taken)
-		var g: Agent = now[0] if now else nearest.call(list, DESKS[i])
+		# whoever stands at another booth that is needed stays there: it is a long walk, and that lane would wait too
+		var free := list.filter(func(g: Agent) -> bool: return not (Cars.has(a.key) and g.task == "gate" and g.lane != i and g.lane in posts))
+		var g: Agent = now[0] if now else nearest.call(free, Cars.desk(a.key, i))
 		if g:
 			give.call(g, "gate", null, i)
 	# whoever is already giving someone water finishes that first
 	for g in a.agents:
 		if g.task == "help" and not g in taken and g.target and g.target.state in ["line", "coming", "check", "down"] and g.target.thirst > 0.03 and g.order in ["auto", "help"]:
 			taken.append(g)
-	var dry := a.line().filter(func(g: Group) -> bool: return g.thirst > 0.42)
+	# in the shade of a car thirst hardly grows, so waiting for a parched driver is waiting for nothing: from when you could give them a bottle too
+	var dry := a.line().filter(func(g: Group) -> bool: return g.thirst > (Cars.DRY if g.seated else 0.42))
 	dry.sort_custom(func(x: Group, y: Group) -> bool: return x.thirst > y.thirst)
 	for g: Group in dry.slice(0, 2):
 		if a.agents.any(func(o: Agent) -> bool: return o in taken and o.target == g):
@@ -809,13 +850,15 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 	var busy := ""
 	match g.task:
 		"gate":
-			to = DESKS[g.lane] if g.lane >= 0 else Vector2(-5.4, -2.6 + g.id * 1.7)
+			to = Cars.desk(a.key, g.lane) if g.lane >= 0 else Vector2(-5.4, -2.6 + g.id * 1.7)
 			for q in a.groups:
 				if q.state == "check" and q.lane == g.lane and q.path.is_empty():
 					busy = "check"
 					face = q.pos - g.pos
+			if busy == "" and Cars.has(a.key) and g.lane:
+				face = Vector2(0.6, 1)  # toward the next car
 		"patrol":
-			var ends := Vector2(-20, -5) if g.id % 2 == 0 and a.agents.filter(func(o: Agent) -> bool: return o.task == "patrol").size() > 1 else Vector2(9, 40)
+			var ends := (Vector2(-56, -37) if Cars.has(a.key) else Vector2(-20, -5)) if g.id % 2 == 0 and a.agents.filter(func(o: Agent) -> bool: return o.task == "patrol").size() > 1 else Vector2(9, 40)
 			to = Vector2(-2.2, ends.y if g.beat > 0 else ends.x)
 			if g.pos.distance_to(to) < 1.0:
 				g.beat = -g.beat
@@ -834,7 +877,7 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			if not q or not q in a.groups or q.state not in ["line", "coming", "down", "check"]:
 				g.task = ""
 			else:
-				to = q.pos + Vector2(-0.3, 1.1)
+				to = Cars.beside(q)
 				fast = q.state == "down" or g.pos.distance_to(to) > 3
 				face = q.pos - g.pos
 				if g.pos.distance_to(to) < 0.8:
@@ -879,15 +922,25 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 			face = q.face
 			fast = q.fast
 			busy = q.busy
+	to = patrol.agent(self, a, g, Cars.reach(a, to), dt)
+	if to == Vector2.INF:  # at the wheel
+		return
 	var last := to
 	to = Sea.toward(a.key, g.pos, to)
 	var d := to - g.pos
 	# the only way through the fence is the gate
 	if signf(to.x) != signf(g.pos.x) and absf(g.pos.x) + absf(to.x) > 0.5:
-		if absf(g.pos.y) > 2.4:
-			d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, -2.0, 2.0)) - g.pos
-		elif absf(to.y) > 2.4:  # all the way through before turning, or they hang on the gatepost
-			d = Vector2(1.2 if g.pos.x < 0 else -1.2, clampf(g.pos.y, -2.0, 2.0)) - g.pos
+		var way := Vector2(-2.4, 2.4)
+		var least := INF
+		for q: Vector2 in Cars.openings(a.key):
+			var far := absf(g.pos.y - clampf(g.pos.y, q.x, q.y)) + absf(to.y - clampf(to.y, q.x, q.y))
+			if far < least:
+				least = far
+				way = q
+		if g.pos.y < way.x or g.pos.y > way.y:
+			d = Vector2(-1.2 if g.pos.x < 0 else 1.6, clampf(g.pos.y, way.x + 0.4, way.y - 0.4)) - g.pos
+		elif to.y < way.x or to.y > way.y:  # all the way through before turning, or they hang on the gatepost
+			d = Vector2(1.2 if g.pos.x < 0 else -1.2, clampf(g.pos.y, way.x + 0.4, way.y - 0.4)) - g.pos
 	if g.task != "patrol" and last.distance_to(g.pos) > 30:
 		fast = true  # a long way to go
 	var top := RUN + 0.35 if fast else WALK
@@ -895,8 +948,9 @@ func _agent(a: Area, g: Agent, dt: float) -> void:
 		top = Sea.pace(a.key, g.pos, top)
 	if d.length() > 0.25:
 		g.speed = move_toward(g.speed, minf(top, 0.4 + d.length() * 1.5), dt * 4)
-		g.pos += d.normalized() * minf(g.speed * dt, d.length())
-		g.heading = d.normalized()
+		var from := g.pos
+		g.pos = Cars.walk(a, from, d.normalized() * minf(g.speed * dt, d.length()), g.pos + d)
+		g.heading = (g.pos - from).normalized() if g.pos != from else d.normalized()
 		g.busy = ""
 	else:
 		g.speed = 0
@@ -917,8 +971,9 @@ func _call_press(a: Area, story: String, fresh := true) -> void:
 	g.kind = "press"
 	g.looks = ["reporter", "camera"]
 	g.state = "asking"
-	g.pos = Vector2(-9.5, -46)
-	_send(g, [Vector2(-9.5, -14), PRESS])
+	# where cars leave on that side, the crew comes from the other one
+	g.pos = Vector2(-9.5, 60) if Cars.has(a.key) else Vector2(-9.5, -46)
+	_send(g, [Vector2(-9.5, 14 if Cars.has(a.key) else -14), PRESS])
 	a.groups.append(g)
 	a.press = g
 	a.story = story
@@ -933,6 +988,7 @@ func press_ready(a: Area) -> bool:
 # ---------------------------------------------------------------- small things
 func _send(g: Group, way: Array) -> void:
 	g.path.clear()
+	g.squeeze = false
 	var from := g.pos
 	for p: Vector2 in way:
 		if g.wet:
@@ -941,7 +997,7 @@ func _send(g: Group, way: Array) -> void:
 		g.path.append(p)
 
 
-func _walk(g: Group, dt: float, top: float) -> void:
+func _walk(g: Group, dt: float, top: float, a: Area = null) -> void:
 	if g.state == "asking" and g.path.is_empty():
 		g.t += dt
 		g.speed = 0
@@ -970,8 +1026,14 @@ func _walk(g: Group, dt: float, top: float) -> void:
 	if d.length() <= g.speed * dt + 0.02:
 		g.pos = g.path.pop_front()
 	else:
-		g.pos += d.normalized() * g.speed * dt
-	if d.length() > 0.01:
+		var from := g.pos
+		var go := d.normalized() * g.speed * dt
+		if a and g.squeeze:
+			g.pos = Cars.squeeze(a, from, go)
+		else:
+			g.pos = Cars.walk(a, from, go, g.path[0]) if a else from + go
+		d = g.pos - from
+	if d.length() > 0.001:
 		g.heading = d.normalized()
 
 

@@ -4,6 +4,14 @@ extends RefCounted
 ## The adult who answers for a family has the papers (papers.gd); this is about the people. No drawing here; see chat.gd.
 ## Whoever came by sea with a child has their story from sea.gd, and it is told here in the same way.
 
+## What is only said by people in a car, or to them. In one place, so that say_list.gd has it recorded.
+const BY_CAR := {
+	"dry": "Thirsty. It is hot in the car.",
+	"trip": ["I drove through the night.", "By car, two days. I slept at a gas station.", "I drove. It is my cousin's car."],
+	"walk": "We have been driving since yesterday. My sister is waiting for us.",
+	"out": "Would you step out of the car, please?",
+	"all_out": "Everybody out of the car, please. The child first, over there. Nobody will hurt you.",
+}
 ## What you can ask, by who you ask. "you" is who they are.
 const ASK := {
 	"family": ["you", "name", "birthday", "with", "okay"],
@@ -136,10 +144,10 @@ func _tell(b: Border, g: Border.Group, r: RandomNumberGenerator, file: Papers.Fi
 	var st := g.story
 	var kid := _find(st, "child")
 	var dad := _find(st, "father")
-	var dry: String = "Thirsty. We have been standing a long time." if g.thirst > 0.45 else ["Tired. We have been up since four.", "A little tired. It is all right.", "Better, now that we are here."][r.randi() % 3]
+	var dry: String = (BY_CAR.dry if g.car else "Thirsty. We have been standing a long time.") if g.thirst > 0.45 else ["Tired. We have been up since four.", "A little tired. It is all right.", "Better, now that we are here."][r.randi() % 3]
 	var month: String = Sea.MONTHS[r.randi() % Sea.MONTHS.size()]
 	var day: int = Sea.DAYS[r.randi() % Sea.DAYS.size()]
-	var rode: bool = kid and not dad and r.randf() < 0.45  # an uncle drove them, and went home again
+	var rode: bool = kid and not dad and r.randf() < 0.45 and not g.car  # an uncle drove them, and went home again
 	for s in st.souls:
 		if not s.says.is_empty():
 			continue
@@ -168,7 +176,7 @@ func _tell(b: Border, g: Border.Group, r: RandomNumberGenerator, file: Papers.Fi
 				s.says["with"] = "We came on the boat."
 		else:
 			s.says.you = "%s. I am %d." % [s.name, s.age]
-			s.says.trip = ["On foot, the last part. A bus before that.", "By bus, then walking.", "I got a ride to the last town. From there I walked."][r.randi() % 3]
+			s.says.trip = BY_CAR.trip[r.randi() % 3] if g.car else ["On foot, the last part. A bus before that.", "By bus, then walking.", "I got a ride to the last town. From there I walked."][r.randi() % 3]
 			s.says.why = {"asylum": "I could not wait any longer.", "worker": "They need people now, not next month.", "visitor": "It was the first day I could get away."}.get(g.kind, "It had to be today.")
 
 
@@ -254,6 +262,8 @@ func aside(b: Border, g: Border.Group, i: int, home: Vector2) -> void:
 	if side.dot(home - g.pos) < 0.0:
 		side = -side
 	var to := g.pos + side * ASIDE + from.normalized() * 0.5
+	if b.player_area:
+		to = Cars.reach(b.areas[b.player_area], to)
 	if g.pos.x > 0.5:
 		to.x = maxf(to.x, 1.0)
 	of(b, g).away[i] = {"to": to, "at": home, "back": false}
@@ -295,6 +305,17 @@ func step(dt: float, home: Callable) -> void:
 			walking.erase(g)
 
 
+## Back with the others.
+func join(b: Border, a: Border.Area, one: Border.Group, g: Border.Group) -> void:
+	of(b, g)
+	of(b, one)
+	g.bodies = range(g.looks.size()).map(func(k: int) -> int: return body(g, k, 3)) + [body(one, 0, 3)]
+	g.looks = g.looks + one.looks
+	g.story.souls.append(one.story.souls[0])
+	one.rest = null
+	a.groups.erase(one)
+
+
 # ---------------------------------------------------------------- when one of them is taken away
 ## That one grown-up as a group of their own. An adult alone with a child keeps the child here, and jail.gd sends a care worker.
 ## The rest of a family goes to the tent and waits there; the rest of a news crew packs up.
@@ -312,7 +333,7 @@ func single(b: Border, a: Border.Area, g: Border.Group, i: int) -> Border.Group:
 	one.papers = g.papers
 	one.honest = g.honest
 	one.state = "asking" if g.kind == "press" else ("line" if g.state == "ashore" else g.state)
-	one.pos = Border.beside(g, i)
+	one.pos = Force.where(g, i)
 	one.heading = g.heading
 	one.place = g.place
 	one.thirst = g.thirst
@@ -326,7 +347,7 @@ func single(b: Border, a: Border.Area, g: Border.Group, i: int) -> Border.Group:
 	g.story.lie = false
 	var left := range(g.looks.size()).filter(func(k: int) -> bool: return k != i)
 	left.sort_custom(func(x: int, y: int) -> bool: return g.looks[x] != "child" and g.looks[y] == "child")
-	if i == 0:
+	if i == 0 and not g.seated:
 		g.pos = Border.beside(g, left[0])
 	var kid := g.looks.find("child")
 	var bodies: Array = left.map(func(k: int) -> int: return body(g, k, 3))
@@ -355,5 +376,8 @@ func single(b: Border, a: Border.Area, g: Border.Group, i: int) -> Border.Group:
 		g.state = "tent"
 		g.lane = -1
 		g.t = -240.0  # as long as it takes
-		b._send(g, b._through(g, [Vector2(-9.0, 7), Border.TENT + Vector2(1.5, 1.4)]))
+		if g.car and g.car.phase == "lane":  # they wait in secondary with their car
+			b.cars.settle(b, g, "process")
+		elif not g.car:
+			b._send(g, b._through(g, [Vector2(-9.0, 7), Border.TENT + Vector2(1.5, 1.4)]))
 	return one

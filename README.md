@@ -149,9 +149,13 @@ Each day ends with a report on what happened in every area and what your decisio
 | Map | A and D choose an area and W goes in, or click an area or scroll in on it, click Washington DC for orders and money, click a card of Arrivals along the top to go where that group comes |
 | Area | Tab puts you in the boots of the area's chief (Vega, Dalton or Reyes), scroll zooms (all the way in to stand there), WASD or the arrow keys move, middle-drag or right-drag looks around, click an agent to pick them, E to be them, 1-5 give orders, G opens or closes the gate, B builds and hires (then click a marked spot), T goes to the trouble, N opens the first flag or puts it away (on the map too), J shows the jail, Space pauses |
 | On the ground | WASD or the arrow keys walk, Shift jogs, mouse looks, 1-7 or the wheel choose a tool from your belt and a click uses it, E talks, steps in, throws a line or hands over a blanket, while you talk 1-9 choose what to say or do, with papers in your hands or a family on the beach 1-3 decide and 4-8 ask, with papers 9 detains, click or Tab and Space mark, E asks about a mark and Esc gives them back, hold Q for the order wheel (or, looking at trouble, for what you can do about it, and looking at anyone else, for your belt), G gate, F flashlight (at night), Tab or, past the last tool, three more scrolls out while standing still to go back up |
+| Driving (Texas) | E at the door of the patrol SUV gets in, W and S drive and back up, A and D steer, Space brakes, mouse looks, V switches between the driver's seat and the view from behind, F lights, E gets out once it stands still |
 | Anywhere | M map, Esc menu (how to play, settings, credits, a new shift), F11 full screen, F3 frames per second and which graphics chip draws them |
 
 `border.gd` is the simulation of the border, `sea.gd` the arrivals by sea, and `stakes.gd` holds the orders, money, towns, reports and endings; none of them knows anything about the screen.
+`cars.gd` holds the rules for people who come by car (lanes, booths, secondary inspection, who waits for whom), and `traffic.gd` draws the cars.
+`patrol.gd` holds the rules for the agency's own car, whoever drives it, and `drive.gd` puts you at the wheel.
+`Cars.AT` lists the places that have car lanes; so far that is only Texas.
 `shore.gd` shows the sea arrivals: boats, lines, how people swim, and the questions you can ask.
 `mode.gd` is the one table for how hard the game is: a row for Normal and one for Hard, with every day's groups, what people who get past cost, and the money.
 `waves.gd` plans the groups that arrive together, and `known()` is the one place to ask what is known about a group.
@@ -165,7 +169,8 @@ Each day ends with a report on what happened in every area and what your decisio
 `voices.gd` says out loud what people say in person: it knows who has which voice and puts the recorded sentences together.
 `Stories.KIN` says which bodies look like one family; one family in ten does not, as often with real parents as with others.
 `force.gd` holds what happens when you lay hands on someone, and `kit.gd` is the belt, the handcuffs and your hands.
-`Group.seat` says where someone sits: fill it for people in a car, and talking, handcuffs and the taser work there too.
+`Group.seat` says where someone sits: `cars.gd` fills it for people in a car, so you can point at each of them, talk, ask them out and handcuff them.
+Spray, the taser and a grab need them out of the car first.
 `works.gd` holds everything money can build or hire: one table with levels, prices, ranges and what needs what, and one function for every price.
 `Works.fund_add()` is the one way to pay extra into the building fund, and `sight.gd` knows what hides the ground from a camera.
 `yard.gd` draws what was built and the circles around it, and `shop.gd` is the panel.
@@ -177,6 +182,10 @@ Each day ends with a report on what happened in every area and what your decisio
 `steps.gd` sounds your boots, clothes and breath and the feet of those near you, by the ground under them and what they are doing; `BOOTS`, `AGENT_BOOTS` and `SHOES` there pick who wears what.
 `ambience.gd` plays each place's own sounds under everything: wind, insects, surf, the harbor, the people waiting, rain on a roof; the numbers at its top are the mix.
 `folk.gd` puts bodies on it, `desk.gd` is the map and the view from above, `hud.gd` is what you see on the ground, `world.gd` builds one area, and `main.gd` moves between the views.
+
+In Texas about eight in ten groups come by car.
+They line up in two lanes, stop at a booth, hand their papers out of the window and drive on, park in secondary inspection or turn around.
+Beside the lanes is a small line for people on foot, and some still walk through the desert, away from the gate.
 
 California is the San Diego coast: the patrol road follows the fence down over the bluff to a beach, and the fence ends in the surf.
 There is a second way down farther along the bluff.
@@ -203,6 +212,7 @@ The scripts in `tools-src/` write everything under `walk/data`, `walk/models`, `
 | `pack_textures.py` | Game-size copies of the scanned textures |
 | `plants.py` (Blender) | Near and far versions of the scanned plants and rocks |
 | `build_props.py` (Blender) | Fence, watchtower, SUV, cacti, backpack, jugs, helicopter |
+| `build_cars.py` (Blender) | The cars, near, middle and far, with their cabins, doors, license plates and reflection |
 | `get_template.py` | The Windows and browser parts of Godot's export kit |
 | `setup.sh` | A clean computer ready to build and test |
 | `keys.mjs` | A test of the browser version with real keys and a mouse, with or without a graphics card |
@@ -248,6 +258,8 @@ The font and the scans keep their own licenses, listed below.
 Ground, rust, rock and plant scans and the skies are from [Poly Haven](https://polyhaven.com) (CC0, public domain).
 The B612 Mono font is under the SIL Open Font License (`walk/fonts/OFL.txt`), and so is Big Shoulders Display (`walk/fonts/OFL-BigShoulders.txt`).
 The people and their movements are from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT, `walk/models/people/LICENSE.md`), with the uniforms repainted.
+The cars are based on "[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5)" by [Comrade1280](https://sketchfab.com/comrade1280), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) (license checked 2026-12-23, file from the public Objaverse dataset).
+Changes made: paint of any color with new materials and reflections, a driver's door that opens, a new cabin with seats, dashboard and steering wheel, new lamps, made-up license plates, cargo, dust and wear, and simpler versions for farther away.
 The voices are generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 The boots, scuffs and gear, and the sounds of the places, are public domain (CC0) field recordings from [Freesound](https://freesound.org), each listed with its author in `walk/audio/steps/CREDITS.md` and `walk/audio/beds/CREDITS.md`.
 Everything else was made for this project, the music and the sounds of rain, wind and thunder too: they are made with code.

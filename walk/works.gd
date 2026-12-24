@@ -25,7 +25,7 @@ const ITEMS := {
 	]},
 	"lane": {"name": "Extra gate lane", "at": "gate", "most": 1, "levels": [
 		{"name": "Lane 3", "price": 50, "hours": 3.0,
-			"does": "A third desk at the gate, so a long line gets shorter. An agent has to work it."},
+			"does": "A third desk or booth, so a long line gets shorter. An agent has to work it."},
 	]},
 	"agent": {"name": "New agent", "at": "crew", "most": 3, "levels": [
 		{"name": "Agent", "price": 20, "a_day": 8, "hours": 1.0,
@@ -33,12 +33,12 @@ const ITEMS := {
 	]},
 }
 ## Where towers and masts can stand in each area: "at" is (u, v), "say" what the place is good for.
-## In El Paso most people who go around the gate do it 24 to 42 m on one side of it, the others 12 to 21 m on the other.
+## In El Paso most people who go around the gate do it 24 to 42 m on one side of it, the others 37 to 45 m on the other, past the car lanes.
 ## "later" is why nothing can be built there yet; take it out once people come that way.
 const SPOTS := {
 	"tx": [
-		{"at": Vector2(-5.0, -33.0), "say": "Far out on the short way around the gate."},
-		{"at": Vector2(-5.0, -16.0), "say": "Right on the short way around the gate."},
+		{"at": Vector2(-5.0, -56.0), "say": "Far out on the way around the car lanes."},
+		{"at": Vector2(-5.0, -41.0), "say": "Right on the way around the car lanes."},
 		{"at": Vector2(-5.0, 17.0), "say": "Close to the gate, with a view of its line."},
 		{"at": Vector2(-5.0, 33.0), "say": "In the middle of the long way around, which most people take."},
 		{"at": Vector2(-5.0, 51.0), "say": "Beyond the long way around the gate."},
@@ -63,7 +63,7 @@ const LETTERS := "ABCDEF"
 const BACK := 0.5  # what you get back of the price when you take something down
 const LIT := 34.0  # how far an agent sees someone standing in the light of a mast
 const UNPAID := 3.0 * Border.HOUR  # how long people you hired stay without pay
-const ROAD := Vector2(-9.5, -46.0)  # where new people come from, and go back to
+const ROAD := Vector2(-9.5, -46.0)  # where new people come from, and go back to; from the other side where cars use the road
 const NAMES := [["Ibarra", true], ["Novak", false], ["Whitfield", true], ["Okafor", false], ["Tran", true], ["Salas", false], ["Brandt", true], ["Pruitt", false], ["Marsh", true], ["Delgado", false], ["Kerr", true], ["Yazzie", false]]
 
 
@@ -161,6 +161,10 @@ func day_start() -> void:
 
 
 # ---------------------------------------------------------------- what is there
+static func road(k: String) -> Vector2:
+	return Vector2(ROAD.x, 60.0) if Cars.has(k) else ROAD
+
+
 static func spot_at(k: String, spot: int) -> Vector2:
 	return SPOTS[k][spot].at
 
@@ -314,7 +318,7 @@ func let_go(b: Border, k: String, g: Border.Agent, unpaid := false) -> bool:
 	b.areas[k].agents.erase(g)
 	hired_n[k] -= 1
 	going[k].append(g)
-	g.set_meta("way", ([Vector2(1.4, 0.0), Vector2(-3.0, 0.0)] if g.pos.x > -0.5 else []) + [Vector2(ROAD.x, minf(g.pos.y, 3.0)), ROAD])
+	g.set_meta("way", ([Vector2(1.4, 0.0), Vector2(-3.0, 0.0)] if g.pos.x > -0.5 else []) + ([Vector2(ROAD.x, 6.0), road(k)] if Cars.has(k) else [Vector2(ROAD.x, minf(g.pos.y, 3.0)), ROAD]))
 	b._note(k, "%s left: there was no money to pay them." % g.name if unpaid else "You let %s go." % g.name, -1 if unpaid else 0)
 	return true
 
@@ -329,7 +333,7 @@ func _arrive(b: Border, k: String, who: Dictionary) -> void:
 	g.name = who.name
 	g.woman = who.woman
 	g.hired = true
-	g.pos = ROAD
+	g.pos = road(k)
 	g.heading = Vector2(0, 1)
 	a.agents.append(g)
 	hired_n[k] += 1

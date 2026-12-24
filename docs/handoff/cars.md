@@ -1,5 +1,7 @@
 # Cars in Texas: report of the lane, 2026-12-23 18:32
 
+**This is the older report: `docs/lanes/cars.md` says where the lane stands now.**
+
 Not ready to merge.
 Two things block it: public trust falls too far, and handcuffs and the taser on people in cars have not been tried with real keys.
 San Diego is not started.

@@ -34,6 +34,8 @@ var routes: Routes  # the ways the next group will take
 var skies: Skies  # the weather
 var sheet: PapersUi  # someone's papers, held up in front of you
 var yard: Yard  # what you had built
+var traffic: Traffic  # people who come by car
+var drive: Drive  # you at the wheel
 var meet: Meet  # who you point at
 var kit: Kit  # what is on your belt
 var readout: Readout  # F3
@@ -161,6 +163,12 @@ func _ready() -> void:
 	folk = Folk.new()
 	add_child(folk)
 	folk.build(self)
+	traffic = Traffic.new()
+	add_child(traffic)
+	drive = Drive.new()
+	add_child(drive)
+	traffic.build(self)
+	drive.build(self)
 	you = You.new()
 	add_child(you)
 	you.build(self)
@@ -295,6 +303,9 @@ func _rehearse() -> void:
 	for i in 400:
 		sim.tick(0.1)
 	ready_ = true
+	sim.cars.fill(sim, sim.areas.tx, 14)  # cars near and far, or the first line you walk up to stops the game
+	await _stand("tx", 6, -9.0, -35, -3)
+	await _frames(6)
 	await _stand("tx", -9.5, 0.5, -88, -3)
 	scenes.warm = true
 	sheet.rehearse()
@@ -326,6 +337,8 @@ func _rehearse() -> void:
 	await _frames(2)
 	sim.clock = 15 * Border.HOUR  # and once more in the dark, with your flashlight on
 	await _frames(4)
+	await _stand("tx", 6, -9.0, -35, -3)
+	await _frames(4)
 	torch.visible = false
 	scenes.warm = false
 	skies.rehearse = false
@@ -334,6 +347,7 @@ func _rehearse() -> void:
 	rehearsing = false
 	folk.clear()
 	go_map()
+	chief_at.clear()
 	map_zoom = 0
 	zooming = false
 	remove_child(world)
@@ -597,7 +611,9 @@ func chief_name(k: String) -> String:
 
 ## Where this area's chief is, or behind the booths at the start of the day, with the whole gate in view and room to walk.
 func chief_spot() -> Vector2:
-	return chief_at.get(here, Vector2(-9.5, 0.5))
+	if here in sim.cars.chiefs:  # they may have stepped out of a lane
+		chief_at[here] = sim.cars.chiefs[here]
+	return chief_at.get(here, Vector2(-9.5, -5.5) if Cars.has(here) else Vector2(-9.5, 0.5))  # with the lanes for cars in view, too
 
 
 ## From above you see the chief standing where you left them.
@@ -612,7 +628,10 @@ func _show_chief(dt: float) -> void:
 		chief.setup(look_, look_ == "bell")
 	var at := chief_spot()
 	chief.visible = true
-	chief.track(dt, shore.at(at), chief_turn, 0.0, "")
+	var go: Vector2 = sim.cars.aside.get(here, at) - at
+	if go.length() > 0.1:
+		chief_turn = atan2(-go.x, go.y)
+	chief.track(dt, shore.at(at), chief_turn, Cars.HURRY if go.length() > 0.1 else 0.0, "")
 
 
 func take(g: Border.Agent) -> void:
@@ -643,6 +662,9 @@ func land(at := Vector2.INF) -> void:
 	if p.distance_to(Vector2(-4.4, -7.1)) < 2.6:
 		p = Vector2(-7.4, -5.5)
 	p = Cells.beside(p)
+	var clear := world.at(p.x, p.y)
+	clear = Vector3(traffic.push(Vector2(clear.x, clear.z)).x, 0, traffic.push(Vector2(clear.x, clear.z)).y)
+	p = world.uv(clear)
 	for i in 3:  # nor in someone's back
 		for q in sim.areas[here].agents + sim.areas[here].groups:
 			if q != sim.driven:
@@ -670,7 +692,10 @@ func land(at := Vector2.INF) -> void:
 func _leave_ground() -> void:
 	if not sim.driven:
 		chief_at[here] = world.uv(pos)
+		if Cars.has(here):
+			sim.cars.chiefs[here] = chief_at[here]
 		chief_turn = yaw
+	drive.out()
 	end_talk()
 	scenes.shut()
 	wheel = false
@@ -848,6 +873,9 @@ func use() -> void:
 		"shore":
 			shore.use()
 			return
+		"drive":
+			drive.use()
+			return
 	var p: Person = to.p
 	if p.tag is Border.Agent:
 		var w := "bell" if p.woman else "ortiz"
@@ -922,8 +950,12 @@ func _verdict(g: Border.Group, v: String) -> void:
 	hud.choices("", [])
 	var area := here
 	after(shout("you_" + v) + 0.1, func() -> void:
-		if p and p.tag == g and "%s_%s" % [g.looks[0], v] in lines:
-			speak_as(p, "%s_%s" % [g.looks[0], v])
+		var say := "%s_%s" % [g.looks[0], v]
+		if p and p.tag == g and say in lines:
+			if g.car and "walked" in lines[say].text:
+				chat.say(g, 0, "Then I drove all this way to be told no by a stranger.")
+			else:
+				speak_as(p, say)
 		sim.decide(area, g, v))
 
 
@@ -1048,7 +1080,14 @@ func _key(k: int, down: bool) -> void:
 		KEY_M:
 			go_map()
 		KEY_F:
-			torch_on = not torch_on
+			if drive.on:
+				drive.lamps = not drive.lamps
+				traffic.stir()
+			else:
+				torch_on = not torch_on
+		KEY_V:
+			if drive.on:
+				drive.behind = not drive.behind
 		KEY_TAB:
 			if mode == "ground":
 				rise()
@@ -1208,6 +1247,8 @@ func _process(dt: float) -> void:
 			you.visible = mode == "ground" and fly > 0.93
 			post_rect.visible = mode == "ground" and fly > 0.5
 		Gauge.lap("camera")
+		traffic.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
+		Gauge.lap("cars")
 		folk.sync(dt * (1.0 if mode == "ground" else maxf(pace, 0.0)))
 		Gauge.lap("people")
 		shore.sync(dt)
@@ -1224,10 +1265,13 @@ func _process(dt: float) -> void:
 		Gauge.lap("sky")
 		yard.tick(dt)
 		Gauge.lap("yard")
-		torch.visible = mode == "ground" and torch_on and world.dark > 0.3
-		if torch.visible:
+		var lamps: bool = drive.lamps if drive.on else torch_on
+		torch.visible = mode == "ground" and lamps and world.dark > 0.3
+		drive.light(torch)
+		if torch.visible and not drive.on:
 			var near: float = cam.position.distance_to(meet.now.p.position) if meet.now.p else 9.0
 			torch.light_energy = move_toward(torch.light_energy, TORCH * lerpf(0.28, 1.0, smoothstep(1.2, 5.5, near)), dt * 14.0)
+		drive.tick(dt)
 		world.animate(clock, sim.areas[here].open, dt)
 		world.get_node("Motes").position = cam.position
 	else:
@@ -1259,7 +1303,7 @@ func _trace() -> void:
 	if now - _traced < 100:
 		return
 	_traced = now
-	print("TRACE ", JSON.stringify({"mode": mode, "halted": halted(), "asks": start.visible, "set": options.trace(), "at": hud.pause.trace(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
+	print("TRACE ", JSON.stringify({"mode": mode, "clock": snappedf(clock, 0.01), "halted": halted(), "asks": start.visible, "set": options.trace(), "at": hud.pause.trace(), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(yaw, 0.001), "pitch": snappedf(pitch, 0.001), "eye": snappedf(cam.position.y, 0.01),
 		"u": snappedf(world.uv(pos).x, 0.1) if world else 0.0, "w": snappedf(world.uv(pos).y, 0.1) if world else 0.0,
 		"v": snappedf(vel.length(), 0.01), "mouse": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "fps": Engine.get_frames_per_second(), "height": snappedf(height, 0.1), "zooming": zooming, "fu": snappedf(focus.x, 0.1), "fv": snappedf(focus.y, 0.1), "turn": snappedf(turn_, 0.01), "chosen": chosen, "here": here,
 		"story": hud.talk_fact.text if hud.talk_box.visible else "", "sea": shore.trace() if mode != "map" else [],
@@ -1270,7 +1314,19 @@ func _trace() -> void:
 		"reports": sim.stakes.reports.slice(-4).map(func(q: Dictionary) -> String: return "%s: %s" % [q.from, q.text]),
 		"voices": [voices.banks.keys(), voices.missing.size(), voices.talking.size()],
 		"odd": sim.areas[here].groups.filter(func(g: Border.Group) -> bool: return mode == "ground" and g.story != null and g.story.sit != "").map(func(g: Border.Group) -> Array: return [g.id, g.story.sit, g.story.lie, g.story.souls.map(func(q: Stories.Soul) -> float: return snappedf(q.nerve, 0.01))]) if here else [],
-		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text}))
+		"public": snappedf(sim.public, 0.1), "said": hud.note_text.text, "cars": _trace_cars()}))
+
+
+## Where the doors are that you can walk up to: of the patrol car, and of whoever waits at a booth.
+func _trace_cars() -> Dictionary:
+	if not Cars.has(here):
+		return {}
+	var c := sim.patrol.of(here).car
+	var at := []
+	for g in sim.areas[here].groups:
+		if g.car and g.seated and g.state in ["line", "check"] and g.car.nose().x < 1.0:
+			at.append([snappedf(g.car.door().x, 0.1), snappedf(g.car.door().y, 0.1)])
+	return {"on": drive.on, "speed": snappedf(c.speed, 0.1), "at": [snappedf(c.mid().x, 0.1), snappedf(c.mid().y, 0.1)], "door": [snappedf(c.door().x, 0.1), snappedf(c.door().y, 0.1)], "windows": at, "waiting": Cars.words(sim.areas[here])}
 
 
 func _overhead(dt: float) -> void:
@@ -1302,6 +1358,9 @@ func _move(dt: float) -> void:
 		jog = Input.is_physical_key_pressed(KEY_SHIFT)
 	if sim.trouble.you_down > 0:
 		want = Vector2.ZERO
+	if drive.on:
+		drive.move(want, drive.brake if auto else Input.is_physical_key_pressed(KEY_SPACE), dt)
+		return
 	if want.length() > 1:
 		want = want.normalized()
 	var sp := JOG if jog else WALK
@@ -1315,9 +1374,10 @@ func _move(dt: float) -> void:
 	var far: Dictionary = World.LIMITS[here]
 	p.y = clampf(p.y, -far.walk[1], -far.walk[0])
 	var l := world.line(-p.y)
-	var gateway: bool = absf(was.y) < 4.3 and world.leaf_at > 0.9
+	var hole := traffic.way_out(was.y)
+	var gateway := hole != Vector2.ZERO
 	if gateway and absf(was.x) < 0.7:
-		p.y = clampf(p.y, -world.gate - 4.25, -world.gate + 4.25)
+		p.y = clampf(p.y, -world.gate - hole.y, -world.gate - hole.x)
 	elif was.x <= 0 and not gateway:
 		p.x = minf(p.x, l.y - 0.48)
 	elif was.x > 0 and not gateway:
@@ -1328,6 +1388,7 @@ func _move(dt: float) -> void:
 		for cz in range(-1, 2):
 			for o in world.solids.get(Vector2i(floori(p.x / 4) + cx, floori(p.y / 4) + cz), []):
 				p = _apart(p, Vector2(o.x, o.y), o.z + 0.25)
+	p = traffic.push(p)
 	for k in folk.people:
 		var b: Person = folk.people[k]
 		p = _around(p, Vector2(b.position.x, b.position.z), 0.5, dir)
@@ -1361,6 +1422,14 @@ func _apart(p: Vector2, c: Vector2, r: float) -> Vector2:
 
 
 func _camera(dt: float) -> void:
+	if drive.on:
+		drive.camera(dt)
+		smear = Vector2.ZERO
+		flare = 0.0
+		post.set_shader_parameter("flare", 0.0)
+		post.set_shader_parameter("smear", smear)
+		post.set_shader_parameter("t", fmod(clock, 60.0))
+		return
 	# the camera is strapped to a vest: it lags behind the turn and overshoots a little
 	var target := Vector2(look.x + wrapf(yaw - look.x, -PI, PI), pitch)
 	var stiff := lerpf(900.0, 170.0, sway)
@@ -1505,6 +1574,10 @@ func _shot(q: PackedStringArray) -> void:
 		sim.clock = fposmod(float(what.substr(1)) - Border.DAWN, 24.0) * Border.HOUR
 	if q.size() > 8:  # and this weather: kind:level+kind:level
 		_hold_weather(q[1], q[8])
+	traffic.stage(what, float(q[3]) - 7.0, float(q[4])) if what.begins_with("cars ") else traffic.parked.clear()  # in front of you
+	if what.begins_with("queue"):  # so many cars in the lanes
+		sim.cars.fill(sim, sim.areas[q[1]], int(what.get_slice(" ", 1)))
+	drive.out()
 	if what == "report":  # the end of the first day, played by the rules as they stand
 		sim.clock = Border.DAY * sim.day - 1.0
 		for i in 20:
@@ -1550,6 +1623,8 @@ func _shot(q: PackedStringArray) -> void:
 	else:
 		await _stand(q[1], float(q[3]), float(q[4]), float(q[5]), float(q[6]))
 		await _frames(3)
+		if what.begins_with("drive"):
+			drive.stage(what, float(q[3]), float(q[4]), deg_to_rad(float(q[5])))
 		if what.begins_with("trouble"):  # where you stand is then measured from the scene
 			await scenes.stage(what, Vector2(float(q[3]), float(q[4])), float(q[5]), float(q[6]))
 		elif what.begins_with("jail"):
@@ -1690,11 +1765,15 @@ func _smooth() -> void:
 
 
 func _bench() -> void:
-	for q in [["tx", "ground"], ["tx", "line"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
+	for q in [["tx", "queue"], ["tx", "queue above"], ["tx", "ground"], ["tx", "line"], ["ca", "ground"], ["fl", "ground"], ["ca", "beach"], ["tx", "area"], ["ca", "area"], ["fl", "area"], ["ca", "shore"]]:
 		if args.bench and q[0] != args.bench:  # --bench=ca for one area only
 			continue
 		if q[1] == "ground":
 			await _stand(q[0], -8, -3, -80, -3)
+		elif q[1] == "queue":  # beside a full queue
+			_hold_weather("tx", "clear")
+			sim.cars.fill(sim, sim.areas.tx, 14)
+			await _stand("tx", 6, -9.0, -35, -3)
 		elif q[1] == "line":  # in front of the first in line, close enough to talk to them
 			await _stand(q[0], 0.9, 0.1, 30, 0)
 		elif q[1] == "beach":  # back along the beach at the bluff and the crossing
@@ -1721,6 +1800,52 @@ func _bench() -> void:
 		script = Time.get_ticks_usec() - script
 		print("BENCH %s %s fps=%.1f worst_ms=%.1f script_ms=%.2f draws=%d tris=%d people=%d" % [q[0], q[1], 240.0 / ((last - a) / 1e6), worst / 1000.0, script / 60000.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), folk.people.size()])
+
+
+## Into the patrol car with E, along the fence, another view, and out again.
+func _drive_test(check: Callable, run: Callable) -> void:
+	if here != "tx" or mode != "ground":
+		await enter("tx")
+		run.call(40)
+		land(Vector2(-14, 20))
+		run.call(30)
+	for q in sim.areas.tx.agents:  # nobody else takes it
+		q.order = "gate"
+	sim.patrol = Patrol.new()
+	var c := sim.patrol.of("tx").car
+	var at := c.door()
+	pos = world.at(at.x - 0.2, at.y)
+	var to := world.at(c.mid().x, c.mid().y) - pos
+	yaw = atan2(-to.x, -to.z)
+	pitch = 0.0
+	look = Vector2(yaw, pitch)
+	run.call(2)
+	check.call(can_use() == "Drive", "at the door of the patrol car you can drive it (%s)" % can_use())
+	_key(KEY_E, true)
+	run.call(20)
+	check.call(drive.on and you.visible and you.body.position.distance_to(world.at(c.seat().x, c.seat().y)) < 1.0 and sim.player.distance_to(c.seat()) < 0.1, "E puts you at the wheel")
+	auto_move = Vector2(0, 1)
+	run.call(60)
+	auto_move = Vector2.ZERO
+	check.call(c.speed > 5.0 and c.mid().y > 18.0, "W drives it (%.0f km/h)" % (c.speed * 3.6))
+	check.call(can_use() == "", "nobody gets out while it moves")
+	_key(KEY_V, true)
+	run.call(20)
+	check.call(cam.position.distance_to(world.at(c.mid().x, c.mid().y)) > 4.0, "V shows it from behind")
+	_key(KEY_V, true)
+	drive.brake = true
+	run.call(80)
+	drive.brake = false
+	check.call(c.speed == 0.0 and can_use() == "Get out", "the brake stops it")
+	_key(KEY_E, true)
+	run.call(5)
+	check.call(not drive.on and you.visible and world.uv(pos).distance_to(c.mid()) < 2.6 and world.uv(pos).distance_to(c.mid()) > 1.2, "and E lets you out beside it")
+	# going up to the view from above leaves the car where it is
+	pos = world.at(c.door().x, c.door().y)
+	drive.use() if drive.can_use() else null
+	rise()
+	run.call(30)
+	check.call(mode == "area" and not drive.on and sim.patrol.of("tx").idle(), "and nobody is left at the wheel when you go up")
 
 
 ## From the gate down the patrol road to the ocean, and everything that should stop you there.
@@ -1808,10 +1933,11 @@ func _selftest() -> void:
 		var before: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
 		land(Vector2(-7.5, 3))
 		run.call(1200)
+		await get_tree().process_frame  # steps without a real frame pile up work, and thousands of them take minutes to catch up on
 		var now: float = sim.areas[others[0]].count["in"] + sim.areas[others[1]].count["in"] + sim.areas[others[0]].count.process + sim.areas[others[1]].count.process
 		check.call(now > before, "%s: the other two kept working (%d more people)" % [k, now - before])
 		# walk into the fence
-		pos = world.at(-3, -14)
+		pos = world.at(-3, -45 if Cars.has(k) else -14)
 		yaw = -PI / 2
 		auto_move = Vector2(0, 1)
 		run.call(140)
@@ -1829,9 +1955,13 @@ func _selftest() -> void:
 		go_map()
 		run.call(30)
 		check.call(mode == "map" and world.get_parent() == null, "%s: back to the map" % k)
+		await get_tree().process_frame
 	await shore.test(check, run)
+	await get_tree().process_frame
 	await steps.selftest(check, run)
+	await get_tree().process_frame
 	await ambience.selftest(check, run)
+	await get_tree().process_frame
 	begin(Mode.FIRST)
 	# orders by wheel and from above
 	await enter("tx")
@@ -1861,6 +1991,7 @@ func _selftest() -> void:
 	check.call(bell.pos.distance_to(Vector2(-6, -30)) < 1.0 and bell.task == "you", "the agent goes where you go")
 	check.call(sim.areas.tx.agents.any(func(q: Border.Agent) -> bool: return q != bell and q.task == "gate"), "the others keep the gate going without them")
 	var r: Border.Group = sim.areas.tx.groups[0]
+	sim.cars.abandon(r)
 	r.state = "runner"
 	r.path = [Vector2(-7, -10)] as Array[Vector2]
 	r.pos = Vector2(-6, -28)
@@ -1882,13 +2013,14 @@ func _selftest() -> void:
 	var stands := func(q: Border.Group) -> bool: return q.state == "line" and q.path.is_empty()  # and is not still walking up
 	while (sim.trouble.here("tx") or not sim.areas.tx.line().any(stands)) and tries < 80:
 		run.call(40)
+		await get_tree().process_frame
 		tries += 1
 	var g: Border.Group = sim.areas.tx.line().filter(stands)[0]
-	land(g.pos + Vector2(0, 1.6))
+	land(Cars.beside(g) if g.seated else g.pos + Vector2(0, 1.6))
 	yaw = 0
 	g.talking = true  # hold them there while the camera comes down
 	run.call(25)
-	pos = world.at(g.pos.x, g.pos.y - 1.5)
+	pos = world.at(Cars.beside(g).x, Cars.beside(g).y) if g.seated else world.at(g.pos.x, g.pos.y - 1.5)
 	run.call(2)
 	yaw = atan2(-(folk.body_of(g).position.x - pos.x), -(folk.body_of(g).position.z - pos.z))
 	look = Vector2(yaw, pitch)
@@ -1909,6 +2041,7 @@ func _selftest() -> void:
 	await kit.selftest(check, run)
 	sim.trouble.on = true
 	await scenes.selftest(check, run)
+	await _drive_test(check, run)
 	# the news in person
 	rise()
 	sim.areas.fl.press_wait = 0

@@ -87,12 +87,12 @@ func _opening(g: Border.Group, i: int) -> void:
 	var key: String = game._tale(g)
 	# the recorded lines are for whoever answers for the group, and speak of two people and a son
 	var fits: bool = i == 0 and not Papers.by_boat(g) and (g.kind != "family" or g.looks.size() == 2 and not game.sim.stories.of(game.sim, g).souls[1].girl)
-	if p and fits and key in game.lines:
+	if p and fits and key in game.lines and not (g.car and "walk" in game.lines[key].text):
 		game.speak_as(p, key)
 	elif Papers.by_boat(g):
 		say(g, i, "We came by boat. We would like to stay together.")
 	elif g.kind == "family":
-		say(g, i, "We have been walking since yesterday. My sister is waiting for us." if i == 0 else "They are with me. My wife has the papers.")
+		say(g, i, (Stories.BY_CAR.walk if g.car else "We have been walking since yesterday. My sister is waiting for us.") if i == 0 else "They are with me. My wife has the papers.")
 
 
 ## You turn to someone else of the same group.
@@ -187,9 +187,9 @@ func show() -> void:
 		if g.thirst > 0.25 and not gave:
 			list.append(["5", "Give them water"])
 		list.append(["6", "Ask about something"])
-		if g.looks.has("child") and not g.story_away() and g.state in HOLDING:
+		if g.looks.has("child") and not g.story_away() and not g.seated and g.state in HOLDING:
 			list.append(["7", "Ask to speak with the child a few steps aside"])
-		list.append(["8", "Take hold of " + pronoun(g.looks[i])])
+		list.append(["8", "Ask them to step out of the car" if g.seated else "Take hold of " + pronoun(g.looks[i])])
 	game.hud.choices(fact, list + [["E", "Leave it to your agents" if g.state in HOLDING else "That is all"]])
 
 
@@ -251,13 +251,33 @@ func choose(n: int) -> void:
 		6:
 			asking = true
 			show()
+		8 when g.seated:
+			_out_of_car(g)
 		8:
 			var p := person(g, i)
 			game.end_talk()
 			game.kit.force("grab", p)
 		7:
-			if g.looks.has("child") and not g.story_away() and g.state in HOLDING:
+			if g.looks.has("child") and not g.story_away() and not g.seated and g.state in HOLDING:
 				_aside(g)
+
+
+## Everybody out of the car. They stay beside it while you talk, and get back in when you leave it at that.
+func _out_of_car(g: Border.Group) -> void:
+	game.after(you(Stories.BY_CAR.out) * 0.6, func() -> void:
+		if game.talk_with == g:
+			game.sim.cars.ask_out(g)
+			game.after(Cars.OUT + 0.4, _face.bind(g)))
+	game.after(4.0, show)
+
+
+## You turn to whoever you talk to, once they stand somewhere else.
+func _face(g: Border.Group) -> void:
+	var p := person(g, game.talk_who)
+	if game.talk_with == g and not g.seated and p:
+		var d: Vector3 = p.eyes() - game.cam.position
+		game.yaw = atan2(-d.x, -d.z)
+		game.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.5, 0.3)
 
 
 ## They answer once you have finished. The answer is made then, so whatever you did just before counts.

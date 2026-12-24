@@ -27,7 +27,14 @@ func calm(s: int) -> Border:
 func waiting(b: Border, ok: Callable) -> Border.Group:
 	for i in 7000:
 		for g: Border.Group in b.areas.tx.line():
-			if g.state == "line" and g.path.is_empty() and ok.call(g):
+			if g.car and ok.call(g):  # as if they had walked up; the cars have their own part of this in cars_test.gd
+				b.areas.tx.cars.erase(g.car)
+				g.car = null
+				g.seated = false
+				g.seat = {}
+				g.lane = -1
+				g.pos = Vector2(8, 2)
+			elif g.state == "line" and g.path.is_empty() and ok.call(g):
 				b.player = g.pos + Vector2(-1.4, 0.2)
 				return g
 		b.tick(0.1)

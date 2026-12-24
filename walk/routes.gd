@@ -3,6 +3,7 @@ extends Node3D
 ## The ways a group will take, lit softly on the ground from the moment the chief calls it in. Only in the view from above.
 
 const GATE_WIDE := 2.4
+const LANES_WIDE := 7.0
 const AROUND_WIDE := 6.0
 const ACROSS := 4  # pieces across a ribbon, so it lies on uneven ground
 
@@ -34,6 +35,10 @@ func _ribbon(tint: Color) -> MeshInstance3D:
 
 ## From where people first appear to the front of the line.
 static func to_gate(area: String) -> Array[Vector2]:
+	if Cars.has(area):  # most of them come by car
+		var q: Dictionary = Cars.AT[area]
+		var v: float = (q.lanes[0] + q.lanes[1]) / 2.0
+		return [Vector2(90, v), Vector2(31, v), Vector2(4, v)] as Array[Vector2]
 	return [Border.COME[area], Vector2(31, 0), Vector2(22, 0), Vector2(4, 0)] as Array[Vector2]
 
 
@@ -46,6 +51,8 @@ static func around(w: Waves.Wave) -> Array[Vector2]:
 			v += q.v
 			n += 1
 	v = v / n if n else 0.0
+	if Cars.has(w.area):  # through the open desert, all the way
+		return Cars.around(v)
 	return [Vector2(31, 0), Vector2(20, v), Vector2(0, v), Vector2(-18, v + 4.5)] as Array[Vector2]
 
 
@@ -59,7 +66,7 @@ func tick(dt: float) -> void:
 	if w and w.id != _shown:
 		_shown = w.id
 		_light = 0.0
-		gate.mesh = _lay(to_gate(w.area), GATE_WIDE)
+		gate.mesh = _lay(to_gate(w.area), LANES_WIDE if Cars.has(w.area) else GATE_WIDE)
 		side.mesh = _lay(around(w), AROUND_WIDE)
 		side.visible = game.sim.waves.known(w).around > 0
 	visible = _light > 0.0

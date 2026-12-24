@@ -756,7 +756,7 @@ func tick(dt: float) -> void:
 	for k: String in cards:
 		var a: Border.Area = sim.areas[k]
 		var l: Label = cards[k].find_child("s", true, false)
-		l.text = "%s\n%d waiting, %d in processing\n%s" % [_status(k), a.waiting(), a.in_tent(), Weather.NAMES.get(sim.weather.kind(k), "Clear")]
+		l.text = "%s\n%s, %d in processing\n%s" % [_status(k), Cars.words(a), a.in_tent(), Weather.NAMES.get(sim.weather.kind(k), "Clear")]
 		others[k].get_parent().visible = k != game.here
 		others[k].text = "%s: %s" % [Border.NAMES[k], _status(k).to_lower()]
 		var c: Color = TONE[sim.state(k)]

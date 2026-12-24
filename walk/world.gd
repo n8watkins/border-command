@@ -13,7 +13,7 @@ const SEA := {"ca": -13.4, "fl": -2.0}
 ## How far you get in an area, in (u, v) like the border. land: where you can come down, focus: what the camera above can look at,
 ## walk: first and last meter ahead, left of the road and right of the fence on foot.
 const LIMITS := {
-	"tx": {"land": [Vector2(-30, -40), Vector2(22, 60)], "focus": [Vector2(-60, -80), Vector2(46, 150)], "walk": [-9.0, 205.0], "left": 30.0, "right": 44.0},
+	"tx": {"land": [Vector2(-30, -58), Vector2(40, 60)], "focus": [Vector2(-60, -80), Vector2(70, 150)], "walk": [-9.0, 205.0], "left": 30.0, "right": 44.0},
 	"ca": {"land": [Vector2(-205, -185), Vector2(68, 235)], "focus": [Vector2(-205, -185), Vector2(68, 215)], "walk": [-130.0, 300.0], "left": 200.0, "right": 70.0},
 	"fl": {"land": [Vector2(-30, -40), Vector2(22, 60)], "focus": [Vector2(-60, -80), Vector2(46, 150)], "walk": [-9.0, 205.0], "left": 30.0, "right": 33.0},
 }
@@ -296,6 +296,7 @@ func _ground_material() -> ShaderMaterial:
 	m.set_shader_parameter("noise_t", tex("noise.png"))
 	m.set_shader_parameter("gate", gate)
 	m.set_shader_parameter("harbor", float(area == "fl"))
+	m.set_shader_parameter("cars", float(Cars.has(area)))
 	m.set_shader_parameter("green", float(area == "ca"))
 	m.set_shader_parameter("beach", -11.0 if area == "ca" else -100.0)
 	m.set_shader_parameter("tide", water)
@@ -829,6 +830,21 @@ func _set_pieces() -> void:
 		l.position = Vector3(t[0], t[1] + 18.4, t[2])
 		add_child(l)
 		beacons.append(l)
+	if not Cars.has(area):  # there it is one you can drive, see patrol.gd
+		_suv()
+	# patrol helicopter, far off
+	heli = Node3D.new()
+	add_child(heli)
+	var hb := MeshInstance3D.new()
+	hb.mesh = model("heli")["heli_body"]
+	heli.add_child(hb)
+	rotor = MeshInstance3D.new()
+	rotor.mesh = model("heli")["heli_rotor"]
+	rotor.position = Vector3(0, 1.8, -0.5)
+	heli.add_child(rotor)
+
+
+func _suv() -> void:
 	var s: Array = data.suv
 	var car := _place("suv", "near_suv", Vector3(s[0], ground(s[0], s[2]) + 0.02, s[2]), 0.16)
 	# settle the car on the slope
@@ -853,16 +869,6 @@ func _set_pieces() -> void:
 		if not cc in solids:
 			solids[cc] = []
 		solids[cc].append(Vector3(s[0] + f.x * k * 0.55, s[2] + f.z * k * 0.55, 1.25))
-	# patrol helicopter, far off
-	heli = Node3D.new()
-	add_child(heli)
-	var hb := MeshInstance3D.new()
-	hb.mesh = model("heli")["heli_body"]
-	heli.add_child(hb)
-	rotor = MeshInstance3D.new()
-	rotor.mesh = model("heli")["heli_rotor"]
-	rotor.position = Vector3(0, 1.8, -0.5)
-	heli.add_child(rotor)
 
 
 ## A point of the crossing on the ground: u meters past the fence, v meters along it from the gate.
@@ -891,14 +897,18 @@ func _put(file: String, name_: String, u: float, v: float, yaw := 0.0) -> MeshIn
 
 
 func _site() -> void:
-	_put("gatehouse", "gatehouse", 0, 0)
-	lids.append(_put("gatehouse", "roof", 0, 0))
+	var cars := Cars.has(area)
+	if cars:
+		_crossing()
+	else:
+		_put("gatehouse", "gatehouse", 0, 0)
+		lids.append(_put("gatehouse", "roof", 0, 0))
 	for s in [-1, 1]:
 		leaves.append(_put("gatehouse", "leaf", 0.22, 2.35 * s))
 	lids.append(_put("camp", "tent", Border.TENT.x, Border.TENT.y))
 	_put("camp", "waterstand", -1.9, 7.4)
 	_fly(_put("camp", "flag", -7.6, -8.6, 0.4))
-	for p: Vector2 in [Vector2(-11.6, -9.0), Vector2(-11.6, 9.4), Vector2(8, -6.5), Vector2(20, 9.0)]:
+	for p: Vector2 in ([Vector2(-13.4, -9.6), Vector2(-11.6, 9.4), Vector2(8, -6.5), Vector2(16, -28.6)] if cars else [Vector2(-11.6, -9.0), Vector2(-11.6, 9.4), Vector2(8, -6.5), Vector2(20, 9.0)]):
 		_put("camp", "mast", p.x, p.y, PI if p.x > 0 else 0.0)
 		_solid(p.x, p.y, 0.4)
 		var l := SpotLight3D.new()
@@ -908,7 +918,7 @@ func _site() -> void:
 		lamps.append([l, 16.0])
 		l.spot_angle = 52
 		var from := at(p.x, p.y) + Vector3(0, 8.6, 0)
-		l.transform = Transform3D(Basis(), from).looking_at(at(-3.0 if p.x < 0 else p.x - 3.0, p.y * 0.3))
+		l.transform = Transform3D(Basis(), from).looking_at(at(-3.0 if p.x < 0 else p.x - 3.0, p.y * (0.3 if p.y > -20.0 else 0.65)))
 		add_child(l)
 	for v in [-1.7, 1.7]:  # under the canopy
 		var o: Light3D
@@ -941,15 +951,58 @@ func _site() -> void:
 	rail.append(Transform3D(Basis(Vector3.UP, PI / 2), at(2.0, 3.9)))
 	_kind = "rail"
 	_multi(model("camp")["rail"], rail, 0, 220, true, at(10, 0))
-	for v in [-10.8, 21.5]:
+	for v in [21.5] if cars else [-10.8, 21.5]:
 		for k in [-1.8, 1.8]:
 			_put("camp", "barrier", -9.5 + k * 2.0, v, 0.1 * k)
 			for e in [-1.0, 0.0, 1.0]:
 				_solid(-9.5 + k * 2.0, v + e, 0.4)
-	for q in [[-3.35, -1.0, 0.65], [-3.35, 1.0, 0.65], [-0.9, -4.9, 0.3], [-0.9, 4.9, 0.3], [-6.3, -4.9, 0.3], [-6.3, 4.9, 0.3], [-6.3, 0, 0.3],
+	for q in [[-3.35, -1.0, 0.65], [-4.0, 2.0, 0.4] if cars else [-3.35, 1.0, 0.65], [-3.0, 2.0, 0.4] if cars else [-3.35, 1.0, 0.65], [-0.9, -4.9, 0.3], [-0.9, 4.9, 0.3], [-6.3, -4.9, 0.3], [-6.3, 4.9, 0.3], [-6.3, 0, 0.3],
 			[-3.6, -7.1, 1.5], [-5.2, -7.1, 1.5], [-1.9, 6.8, 0.5], [-1.9, 7.4, 0.5], [-1.9, 8.0, 0.5], [-7.6, -8.6, 0.2],
 			[-18.5, 9.2, 0.6], [-18.5, 11.0, 0.6], [-18.5, 13.0, 0.6], [-18.5, 15.0, 0.6], [-18.5, 16.8, 0.6], [-12.5, 9.0, 0.15], [-12.5, 13.0, 0.15], [-12.5, 17.0, 0.15]]:
 		_solid(q[0], q[1], q[2])
+
+
+## Where people drive over the border: lanes with booths under a canopy, inspection bays across the road, and the lane back.
+func _crossing() -> void:
+	var q: Dictionary = Cars.AT[area]
+	_put("crossing", "walkway", 0, 0)
+	lids.append(_put("crossing", "walkroof", 0, 0))
+	for v: float in q.lanes:
+		_put("crossing", "island", 0, v)
+		for p: Vector2 in [Vector2(-5.6, -2.76), Vector2(-3.9, -2.76), Vector2(-2.85, -2.76), Vector2(-1.8, -2.76), Vector2(1.0, -2.76), Vector2(3.05, -2.76)]:
+			_solid(p.x, v + p.y, 0.62 if p.x < -1.0 and p.x > -5.0 else 0.35)
+	lids.append(_put("crossing", "plazaroof", 0, q.lanes[1] - 0.1))
+	var mid := Vector2(-20.9, (q.bays[0] + q.bays[-1]) / 2)
+	_put("crossing", "bays", mid.x, mid.y)
+	lids.append(_put("crossing", "bayroof", mid.x, mid.y))
+	for i in 5:
+		for u: float in [-5.7, 5.7]:
+			_solid(mid.x + u, mid.y + 6.8 - 3.4 * i, 0.22)
+	_put("crossing", "bench", -21.5, q.wait.y - 1.5)
+	for u in 5:
+		_solid(-18.4 - 1.5 * u, q.wait.y - 2.0, 0.5)
+	for r: Vector2 in q.gate:
+		for v: float in [r.x - 0.33, r.y + 0.37]:
+			_put("crossing", "gatepost", 0, v)
+			_solid(0, v, 0.3)
+	var cones := []
+	for i in 9:
+		for v: float in [q.lanes[0] - 2.5, q.lanes[1] - 2.5]:
+			cones.append(Transform3D(Basis(), at(5.0 + i * 3.0, v)))
+	for i in 5:
+		cones.append(Transform3D(Basis(), at(5.0 + i * 3.0, q.lanes[2] - 2.6)))
+	_kind = "rail"
+	_multi(model("crossing")["delineator"], cones, 0, 160, true, at(16, q.lanes[1]))
+	for v: float in [q.lanes[0], q.lanes[2]]:  # light under the canopy; the lamps are of one type, which costs no extra shaders
+		var o := SpotLight3D.new()
+		o.spot_range = 9
+		o.spot_angle = 72
+		o.rotation.x = -PI / 2
+		o.light_color = Color(1.0, 0.88, 0.70)
+		o.light_energy = 2.6
+		o.position = at(-2.4, v) + Vector3(0, 4.8, 0)
+		lamps.append([o, 5.0])
+		add_child(o)
 
 
 ## Makes the flag one model that blows in the wind, its paint kept in the vertices.

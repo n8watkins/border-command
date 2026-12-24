@@ -86,7 +86,7 @@ func scroll(way: int, factor: float) -> bool:
 
 # ---------------------------------------------------------------- the click
 func click() -> void:
-	if game.halted() or game.wheel or game.talk_with or game.scenes.menu or game.scenes.cells.menu or _swap > 0 or game.sim.force.cuffing:
+	if game.drive.on or game.halted() or game.wheel or game.talk_with or game.scenes.menu or game.scenes.cells.menu or _swap > 0 or game.sim.force.cuffing:
 		return
 	var p: Person = game.meet.at().p
 	match tool():
@@ -184,8 +184,15 @@ func _child_first(g: Border.Group, p: Person) -> void:
 		return
 	g.talking = true
 	game.you.do("left", "palm", 2.0)
-	game.chat.you("Let the child stand over there first. Nobody will hurt you.")
-	b.stories.aside(b, g, kid, Border.beside(g, kid))
+	if g.seated:
+		game.chat.you(Stories.BY_CAR.all_out)
+		b.cars.ask_out(g)
+		game.after(Cars.OUT + 0.4, func() -> void:
+			if not g.seated and g.talking:
+				b.stories.aside(b, g, kid, Border.beside(g, kid)))
+	else:
+		game.chat.you("Let the child stand over there first. Nobody will hurt you.")
+		b.stories.aside(b, g, kid, Border.beside(g, kid))
 	game.after(16.0, func() -> void:
 		if game.talk_with != g and b.force.cuffing.get("tag") != g and b.force.held.get("g") != g and g.state != "custody" and g.stun <= 0:
 			g.talking = false
@@ -397,9 +404,11 @@ func tick(dt: float) -> void:
 		_swap -= dt
 		if _swap <= DRAW:
 			_in_hand = tool()
+	elif game.drive.on:
+		pass  # both hands on the wheel
 	elif game.you.right in ["spray", "taser"] and _in_hand == "hands":
 		game.scenes._grip(game.you.right + "_b", game.you.body)  # taken from the belt for a moment
-	if _in_hand in ["spray", "taser", "torch", "water", "radio"] and not game.sim.force.cuffing and game.you.visible:
+	if _in_hand in ["spray", "taser", "torch", "water", "radio"] and not game.sim.force.cuffing and game.you.visible and not game.drive.on:
 		game.scenes._grip(_in_hand + "_b", game.you.body)
 	var f: Force = game.sim.force
 	if f.shot and f.shot.n > _shot:
@@ -416,7 +425,7 @@ func tick(dt: float) -> void:
 	else:
 		_close = 0.0
 		_walk_them()
-	_belt.visible = not game.wheel and not game.sheet.visible
+	_belt.visible = not game.wheel and not game.sheet.visible and not game.drive.on
 	_belt.modulate.a = 0.45 if game.hud.talk_box.visible else 1.0  # the numbers are for the talk then
 	var show_ := "%d %d %s %s %s" % [now, ceili(f.taser), game.torch_on, f.cuffing.is_empty(), game.hud.talk_box.visible]
 	if show_ != _drawn:
@@ -594,6 +603,15 @@ func selftest(check: Callable, run: Callable) -> void:
 	run.call(10)
 	game._key(KEY_4, true)
 	run.call(20)
+	if g.seated:
+		for i in 60:  # until the car stands
+			if g.car.still():
+				break
+			run.call(5)
+		check.call(b.force.why_not(b, game.here, g, 0, "taser") == "Ask them to step out first", "not through the window of a car")
+		g.talking = true
+		b.cars.step_out(g)
+		run.call(20)
 	var p: Person = game.folk.person(g, 0)
 	meet.stand_by(p, 3.0)
 	run.call(1)
@@ -612,6 +630,7 @@ func selftest(check: Callable, run: Callable) -> void:
 		b.force.taser = 0.0
 		b.force.use(b, game.here, g, 0, "taser")
 	run.call(3)
+	g.talking = false
 	check.call(g.stun > 0 and p.sk.get_node("Bend").act == "shocked", "you can tase someone in line, and they go down")
 	check.call(b.public < was - 5.0 and b.trouble.tape[-1].you, "and trust falls with it (%.0f to %.0f): %s" % [was, b.public, b.trouble.tape[-1].text])
 	check.call(b.areas[game.here].press != null or b.newsroom.visits > 0, "the news comes")
@@ -644,6 +663,10 @@ func selftest(check: Callable, run: Callable) -> void:
 	meet.stand_by(p, 1.4)
 	click()
 	check.call(b.force.cuffing.get("tag") == g, "handcuffs: they are told to turn around")
+	for i in 60:
+		if not g.seated:  # out of the car first
+			break
+		run.call(1)
 	run.call(46)
 	var back := Vector2(-sin(p.heading), cos(p.heading))
 	check.call(back.dot((g.pos - b.player).normalized()) > 0.8, "they turn their back to you")

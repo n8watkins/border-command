@@ -143,7 +143,7 @@ func cover(x: float, z: float) -> String:
 		if x < box.position.x or x > box.end.x or z < box.position.z or z > box.end.z:
 			continue
 		var q := w.uv(Vector3(x, 0, z))
-		return "room" if q.x < Jail.FRONT + 1.5 and q.y < 1.0 else "roof"
+		return "room" if q.x < Jail.FRONT + 1.5 and q.y < 1.0 and q.y > -20.0 else "roof"
 	return ""
 
 
@@ -169,6 +169,7 @@ func under(x: float, z: float) -> String:
 	# the same places the ground is painted: see shaders/ground.gdshader
 	var off_road := absf(x - w.line(-z).x)
 	var paved: bool = (q.x > -13.0 and q.x < 26.0 and q.y > -9.8 and q.y < 9.4) or (q.x > -20.3 and q.x < -12.3 and q.y > 7.9 and q.y < 18.1)
+	paved = paved or Cars.paved(game.here, q.x, q.y) or Cars.has(game.here) and off_road < 3.5 and q.y < -8.5  # the car lanes and the way in
 	if game.here == "fl":
 		paved = paved or off_road < 3.6 or q.x > -14.5  # beyond the harbor's paving, lawn
 	var beach: bool = game.here == "ca" and y < -10.1
@@ -379,6 +380,8 @@ func _others(dt: float) -> void:
 	var people: Dictionary = game.folk.people
 	for k: String in people:
 		var p: Person = people[k]
+		if not p.tag or p.tag is Border.Group and p.tag.seated or p.tag is Border.Agent and p.tag.busy == "drive":  # they are driving
+			continue
 		var at := p.position
 		var was: Vector3 = _was_at.get(p, at)
 		_was_at[p] = at
@@ -439,9 +442,9 @@ func _find(want: String) -> Vector3:
 func selftest(check: Callable, run: Callable) -> void:
 	watching = true
 	# [area, surface, start (u or x from the road, v), turned to, wet]: yaw 0 walks toward +v, -PI / 2 toward +u
-	for q: Array in [["tx", "dirt", "road", -30.0, 0.0, 0.0], ["tx", "gravel", "find", 0.0, 0.0, 0.0], ["tx", "sand", "find", 0.0, 0.0, 0.0],
+	for q: Array in [["tx", "dirt", "road", 40.0, 0.0, 0.0], ["tx", "gravel", "find", 0.0, 0.0, 0.0], ["tx", "sand", "find", 0.0, 0.0, 0.0],
 			["tx", "hard", -9.5, -5.0, 0.0, 0.0], ["tx", "roof", -3.6, -3.0, 0.0, 0.0], ["tx", "room", -17.4, -5.0, 0.0, 0.0],
-			["tx", "wet", "road", -30.0, 0.0, 0.45], ["tx", "puddle", "find", 0.0, 0.0, 1.0], ["ca", "water", "sea", 0.0, 0.0, 0.0],
+			["tx", "wet", "road", 40.0, 0.0, 0.45], ["tx", "puddle", "find", 0.0, 0.0, 1.0], ["ca", "water", "sea", 0.0, 0.0, 0.0],
 			["fl", "hard", "road", -20.0, 0.0, 0.0], ["fl", "metal", 35.6, 38.0, -PI / 2, 0.0], ["fl", "wood", 40.4, 34.0, 0.0, 0.0],
 			["fl", "wood", 40.4, 34.0, 0.0, 1.0]]:
 		var k: String = q[0]

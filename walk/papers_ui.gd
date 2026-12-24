@@ -749,7 +749,8 @@ func selftest_detain(check: Callable, run: Callable) -> void:
 		tries += 1
 	g = a.line().filter(fits)[0]
 	g.talking = true
-	game.pos = game.world.at(g.pos.x - 1.4, g.pos.y - 0.6)
+	var at := Cars.beside(g) if g.seated else g.pos + Vector2(-1.4, -0.6)
+	game.pos = game.world.at(at.x, at.y)
 	run.call(3)
 	game.talk_with = g
 	dress(g.kind, "false", "stamp")

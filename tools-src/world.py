@@ -117,14 +117,27 @@ def coast(x, s, h):
 def pad(x, s):
     """1 on the level ground of the crossing, 0 away from it."""
     u, v = x - fence_x(s), s - GATE
-    return sm(-34, -24, u) * (1 - sm(34, 62, u)) * sm(-24, -13, v) * (1 - sm(19, 31, v))
+    k = sm(-34, -24, u) * (1 - sm(34, 62, u)) * sm(-24, -13, v) * (1 - sm(19, 31, v))
+    if AREA == "tx":  # the car lanes with secondary inspection behind them, and the road they come by
+        k = np.maximum(k, sm(-52, -37, u) * (1 - sm(34, 62, u)) * sm(-68, -57, v) * (1 - sm(-13, 0, v)))
+        k = np.maximum(k, sm(0, 20, u) * (1 - sm(230, 260, u)) * sm(-52, -38, v) * (1 - sm(-8, 4, v)))
+    return k
+
+
+def rise(x, s):
+    """Texas: the road from Mexico comes over a low rise, so cars appear behind it."""
+    u = x - fence_x(s)
+    return 2.6 * sm(60, 138, u) - 7.0 * sm(138, 190, u) if AREA == "tx" else 0.0
+
+
+CAR_GATES = [(-26.83, -9.33), (-36.81, -31.82)] if AREA == "tx" else []  # openings for cars, along the fence from the gate
 
 
 def height(x, s):
     h = land(x, s)
     level = {"tx": 0.55, "ca": 0.6, "fl": 0.0}[AREA]
     k = pad(x, s)
-    return h * (1 - k) + (level + 0.02 * (fbm(x / 1.7, s / 1.7, 3) - 0.45)) * k
+    return h * (1 - k) + (level + rise(x, s) + 0.02 * (fbm(x / 1.7, s / 1.7, 3) - 0.45)) * k
 
 
 def land(x, s):
@@ -220,7 +233,7 @@ for r, h in ((1500, 95), (2600, 230), (4200, 420)):
     meta["rings"].append(dict(r=r, h=[round(float(v), 1) for v in prof]))
 
 pts = []
-PARK = (-13.2, 50.0)  # the parked SUV: distance from fence, distance ahead
+PARK = (-13.4, 85.0) if AREA == "tx" else (-13.2, 50.0)  # the parked SUV: distance from fence, distance ahead
 
 
 def h1(x, s):
@@ -267,6 +280,12 @@ def spread(kinds, n, box, dist, sc, clump=0.0, sinkd=0.05, clear=0.0):
         cell = 24 if wide[0] < x < wide[1] and wide[2] < s < wide[3] else 96
         put(kinds[int(np.floor(x / cell) * 7 + np.floor(-s / cell) * 3) % len(kinds)], x, s, R.uniform(*sc), sinkd)
         c += 1
+
+
+def driven(p):
+    """Where cars go in Texas. Plants are taken out afterwards, so that all others stay where they were."""
+    u, v = p[1] - float(fence_x(-p[3])), -p[3] - GATE
+    return (-38 < u < 0 and -57 < v < -8) or (-1 < u < 200 and -40 < v < -7) or (-13.5 < u < -7 and -170 < v < -50)
 
 
 sr = (-20, 240)
@@ -338,6 +357,9 @@ else:
             put(["palm_a", "palm_b"][k % 2], float(road_x(q)) - 6.5, q, 1.0 + 0.1 * (k % 3), 0.1)
     scatter(["palm_a", "palm_b", "lucida_e"], 700, (-300, -75), (-60, 620), 9, (0.9, 1.5), 0.3)
 
+if AREA == "tx":
+    pts = [p for p in pts if not driven(p)]
+
 # fence panels, 2.5 m each, laid end to end along the curve
 pan, s = [], -150.0
 while s < (290 if AREA == "ca" else 640):  # in California it ends out in the surf
@@ -345,7 +367,7 @@ while s < (290 if AREA == "ca" else 640):  # in California it ends out in the su
     L = (1 + dx * dx) ** 0.5
     mid = s + 1.25 / L
     xm = float(fence_x(mid))
-    if abs(mid - GATE) > 4.7:  # the gate goes here
+    if abs(mid - GATE) > 4.7 and not any(a < mid - GATE < b for a, b in CAR_GATES):  # the gate goes here
         pan.append([round(xm, 3), round(h1(xm, mid), 3), round(-mid, 3), round(float(np.arctan2(-dx, 1)), 4)])
     s += 2.5 / L
 

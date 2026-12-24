@@ -11,6 +11,7 @@ uniform sampler2D rocky_n : hint_normal, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D tread : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_t : filter_linear_mipmap, repeat_enable;
 uniform float gate = 60.0;
+uniform float cars = 0.0;  // 1 where there are car lanes, as in cars.gd
 uniform float harbor = 0.0;  // 1 for paved harbor land with lawns
 uniform float green = 0.0;  // 1 where winter rain keeps the hills green
 uniform float beach = -100.0;  // below this height the ground is sand
@@ -111,18 +112,65 @@ void fragment() {
 	float edge = (mid.r - 0.5) * 1.6;
 	float site = smoothstep(-13.4, -12.6, u + edge * 0.5) * smoothstep(27.0, 25.0, u + edge) * smoothstep(-10.2, -9.4, v + edge * 0.5) * smoothstep(9.8, 9.0, v + edge * 0.5);
 	site = max(site, smoothstep(-20.6, -20.0, u) * smoothstep(-12.0, -12.6, u) * smoothstep(7.6, 8.2, v) * smoothstep(18.4, 17.8, v));
+	float lanes_ = 0.0;  // the car lanes, the inspection bays behind them, and the ways in and out
+	if (cars > 0.5) {
+		float e = edge * 0.35;
+		float in_ = smoothstep(-37.0, -36.4, u + e) * smoothstep(-27.6, -27.0, v + e) * smoothstep(-9.0, -9.5, v + e);
+		float out_ = smoothstep(-34.6, -34.0, u + e) * smoothstep(-37.0, -36.5, v + e) * smoothstep(-31.4, -31.9, v + e);
+		float back_ = smoothstep(-34.9, -34.4, u + e) * smoothstep(-29.0, -29.6, u + e) * smoothstep(-55.4, -54.8, v + e) * smoothstep(-9.0, -9.6, v + e);
+		float join_ = smoothstep(-34.9, -34.4, u + e) * smoothstep(-8.0, -8.6, u + e) * smoothstep(-54.8, -54.2, v + e) * smoothstep(-49.2, -49.8, v + e);
+		float wait_ = smoothstep(-29.6, -29.0, u + e) * smoothstep(-12.2, -12.8, u + e) * smoothstep(-31.9, -31.4, v + e) * smoothstep(-27.0, -27.4, v + e);
+		float along_ = smoothstep(3.7, 3.4, a + e * 0.5) * smoothstep(-8.0, -9.0, v);
+		lanes_ = clamp(in_ + out_ + back_ + join_ + wait_ + along_, 0.0, 1.0);
+		site = max(site, lanes_);
+	}
 	float road_on = harbor * step(a, 3.6);
 	float paved = clamp(max(max(site, harbor * smoothstep(-14.6, -14.4, u)), road_on), 0.0, 1.0);
 	float tar = max(1.0 - harbor, road_on);
 	vec3 pave = mix(vec3(0.40, 0.39, 0.37), vec3(tar_tone, tar_tone, tar_tone * 1.05), tar) * (0.62 + grain * 1.1) * mix(0.9, 1.06, big.g) * (1.0 - 0.18 * (1.0 - harbor * 0.7) * smoothstep(0.5, 0.75, mid.r));
+	if (cars > 0.5) {  // concrete under the canopy and in the inspection bays, as at real booths: asphalt goes soft where cars stand, and is a black hole in the shade
+		float pad = step(-7.9, u) * step(u, 3.3) * step(-25.6, v) * step(v, -9.6);
+		pad = max(pad, step(-27.0, u) * step(u, -14.4) * step(-26.5, v) * step(v, -12.7));
+		vec2 cut = abs(fract(vec2(u + 0.4, v + 0.5) / vec2(3.75, 5.0)) - 0.5) * vec2(3.75, 5.0);
+		float joint = max(smoothstep(1.855, 1.87, cut.x), smoothstep(2.48, 2.495, cut.y));
+		pave = mix(pave, vec3(0.50, 0.485, 0.45) * (0.76 + grain * 0.7) * mix(0.88, 1.06, big.g) * (1.0 - 0.45 * joint * (1.0 - smoothstep(20.0, 60.0, dist))), pad);
+	}
 	vec2 slab = abs(fract(vec2(u, v) / 5.0) - 0.5) * 5.0;
 	pave *= 1.0 - (1.0 - tar) * 0.45 * smoothstep(2.46, 2.49, max(slab.x, slab.y)) * (1.0 - smoothstep(30.0, 90.0, dist)) * smoothstep(0.90, 0.97, flat_);  // no slabs on the slope of a quay
 	float worn = smoothstep(0.25, 0.55, mid.b + grain * 0.4);
 	float paint = step(abs(u - 1.35), 0.14) * step(abs(v), 3.3) + step(abs(abs(v) - 3.45), 0.06) * step(u, 1.4) * step(-6.6, u);
+	float gold = 0.0;
+	if (cars > 0.5 && v < -8.5) {
+		paint = 0.0;
+		float ins = step(-27.0, v) * step(v, -9.4);
+		float l = -8.0 - v;  // lanes are 5 m apart, their middles at -13, -18 and -23
+		float mid_l = abs(fract(l / 5.0) - 0.5) * 5.0;  // from the edge between two lanes: 0 is the middle... of the gap
+		float div = 2.5 - mid_l;
+		float in_lane = step(v, -10.5) * step(-25.5, v);
+		paint += ins * step(3.6, u) * step(abs(div), 0.06) * step(-22.0, v) * step(v, -13.5) * step(fract(u / 7.0), 0.45);
+		paint += step(abs(v + 10.45), 0.07) * step(-6.0, u) + step(abs(v + 25.6), 0.07) * step(3.6, u);
+		paint += in_lane * step(abs(u - 3.0), 0.16) * step(mid_l, 1.75);  // stop here until it is your turn
+		paint += step(abs(v + 32.2), 0.06) * step(-7.0, u) + step(abs(v + 36.4), 0.06) * step(-7.0, u);
+		float bay = -11.1 - v;  // bays are 3.4 m apart
+		paint += step(-27.0, u) * step(u, -14.4) * step(-26.5, v) * step(v, -12.7) * step(1.65, abs(fract(bay / 3.4) - 0.5) * 3.4 + 0.0);
+		// arrows on the way to the booths and on the way out
+		float t_ = mod(u, 26.0) - 12.0;
+		float across = in_lane > 0.5 ? mid_l : abs(v + 34.3);
+		float shaft = step(0.0, t_) * step(t_, 1.6) * step(across, 0.09);
+		float way_ = in_lane > 0.5 ? t_ + 1.1 : 2.7 - t_;
+		float head_ = step(0.0, way_) * step(way_, 1.1) * step(across, way_ * 0.36);
+		paint += (shaft + head_) * step(8.0, u) * step(u, 64.0) * max(in_lane, step(abs(v + 34.3), 2.0));
+		gold = lanes_ * step(abs(a - 0.13), 0.05) * step(v, -8.6);
+		// where tires and oil have been
+		float rub = exp(-pow((mid_l - 0.78) / 0.24, 2.0)) * in_lane * smoothstep(60.0, 30.0, u) * step(-7.0, u);
+		float drip = exp(-pow(mid_l / 0.35, 2.0)) * in_lane * smoothstep(40.0, 10.0, u) * step(-7.0, u) * smoothstep(0.3, 0.7, mid.g);
+		pave *= 1.0 - lanes_ * (0.20 * rub + 0.30 * drip);
+	}
 	pave = mix(pave, vec3(0.62, 0.60, 0.54), clamp(paint, 0.0, 1.0) * worn * 0.8);
+	pave = mix(pave, vec3(0.62, 0.42, 0.08), clamp(gold, 0.0, 1.0) * worn * 0.8);
 	float line = harbor * step(a, 0.07) * step(fract(v / 6.0), 0.55) + harbor * step(abs(a - 3.35), 0.05);
 	pave = mix(pave, vec3(0.62, 0.42, 0.08), clamp(line, 0.0, 1.0) * worn * 0.8);
-	pave = mix(pave, col, (1.0 - harbor) * smoothstep(0.55, 0.8, mid.g * 0.7 + grain * 0.5) * blown);  // blown-in sand
+	pave = mix(pave, col, (1.0 - harbor) * smoothstep(0.55, 0.8, mid.g * 0.7 + grain * 0.5) * blown * (1.0 - 0.6 * lanes_));  // blown-in sand
 	col = mix(col, grain * vec3(0.52, 0.80, 0.28) * mix(0.8, 1.15, mid.r), harbor * (1.0 - paved));
 	col = mix(col, pave, paved);
 	nor = mix(nor, mix(vec3(0.5, 0.5, 1.0), gn, 0.22), paved);

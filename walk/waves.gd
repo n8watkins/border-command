@@ -43,7 +43,7 @@ class Wave:
 	var area := ""
 	var type := ""
 	var at := 0.0  # hours after seven in the morning when the first of them arrive
-	var who: Array[Dictionary] = []  # {"kind", "around", "v", "by", "father"}: one for each group, in the order they come; "by" is how they arrive, so far always on foot
+	var who: Array[Dictionary] = []  # {"kind", "around", "v", "by", "father"}: one for each group, in the order they come; "by" is how they arrive: "foot", or "car" where cars.gd has lanes
 	var long_way := true  # which way those take who go around
 	var stage := "planned"  # planned, called, coming, here (all have arrived), done
 	var came := 0
@@ -163,6 +163,7 @@ func _wave(day: int, type: String, at: float) -> Wave:
 		w.who[order[i]].around = true
 	for q in w.who:
 		q.father = q.kind == "family" and _kin.randf() < Stories.FATHERS
+	Cars.plan(w)
 	return w
 
 

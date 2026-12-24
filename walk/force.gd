@@ -44,6 +44,8 @@ static func child(tag: RefCounted, i: int) -> bool:
 static func where(tag: RefCounted, i: int) -> Vector2:
 	if tag is Border.Agent:
 		return tag.pos
+	if tag.seat.has("each"):
+		return tag.seat.each.call(i)
 	return tag.seat.get("at", Border.beside(tag, i))
 
 
@@ -68,6 +70,8 @@ func why_not(b: Border, area: String, tag: RefCounted, i: int, how: String) -> S
 			return "Get them out of the water first"
 		if tag.seat.get("moving", false):
 			return "The car is moving"
+		if how != "cuffs" and tag.seat.get("inside", false):
+			return "Ask them to step out first"
 	if b.trouble.you_down > 0 or b.trouble.you_blind > 0 and how != "grab":
 		return "Not right now"
 	if how == "taser" and taser > 0:
@@ -239,7 +243,10 @@ func _scare(b: Border, a: Border.Area, at: Vector2, who: RefCounted, how: String
 			gone += 1
 			g.state = "leaving"
 			g.verdict = "left"
-			b._send(g, [g.pos + Vector2(1, -3), Vector2(30, -1), Border.COME[a.key]])
+			if g.car:
+				b.cars.settle(b, g, "back")
+			else:
+				b._send(g, [g.pos + Vector2(1, -3), Vector2(30, -1), Border.COME[a.key]])
 	if gone:
 		b._note(a.key, "%s left the line after what they saw." % ("Somebody" if gone == 1 else "%d groups" % gone), -1)
 
@@ -288,11 +295,12 @@ func _cuff(b: Border, dt: float) -> void:
 		if tag.seat.has("leave") and not c.has("asked"):
 			c.asked = true
 			tag.seat.leave.call()
+		if tag.seat.is_empty():  # whoever moves the car has let them out
+			c.stage = "turn"
+			c.t = 0.0
+			return
 		tag.seat["open"] = clampf(c.t / GET_OUT, 0.0, 1.0)
-		if c.t < GET_OUT or not tag.seat:
-			if not tag.seat:
-				c.stage = "turn"
-				c.t = 0.0
+		if c.t < GET_OUT:
 			return
 		var d: Vector2 = tag.seat.get("door", tag.pos) - where(tag, c.i)
 		tag.seat["at"] = where(tag, c.i) + d.normalized() * minf(dt * 1.0, d.length())
@@ -354,10 +362,14 @@ func rise(b: Border, a: Border.Area, g: Border.Group, dt: float) -> void:
 		return
 	b.stories.back(g)
 	if g.hurt and g.state != "custody":
+		b.cars.abandon(g)
 		g.state = "leaving"
 		g.verdict = "hospital"
 		b._send(g, b._through(g, [Vector2(-9.5, 4), Vector2(-9.5, 70)]))
 	elif g.state == "line" and rng.randf() < 0.3:
 		g.state = "leaving"
 		g.verdict = "left"
-		b._send(g, [g.pos + Vector2(1, -3), Vector2(30, -1), Border.COME[a.key]])
+		if g.car:
+			b.cars.settle(b, g, "back")
+		else:
+			b._send(g, [g.pos + Vector2(1, -3), Vector2(30, -1), Border.COME[a.key]])

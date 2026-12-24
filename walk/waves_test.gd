@@ -70,7 +70,7 @@ func _plans_of(mode: String) -> void:
 				var share := w.who.filter(func(q: Dictionary) -> bool: return q.around).size() / float(w.who.size())
 				groups += w.who.size()
 				fits = fits and Waves.TYPES[w.type].area == w.area and (d == 0 or w.at >= hours[0] and w.at <= hours[1])
-				fits = fits and absf(share - table[d].around[int(night)]) < 0.1 and w.who.all(func(q: Dictionary) -> bool: return q.by == "foot")
+				fits = fits and absf(share - table[d].around[int(night)]) < 0.1 and w.who.all(func(q: Dictionary) -> bool: return q.by == "foot" or q.by == "car" and Cars.has(w.area) and not q.around)
 				ends = maxf(ends, w.at + w.who.size() * Waves.TYPES[w.type].gap / Border.HOUR)
 				if i:
 					var between: float = w.at - list[i - 1].at

@@ -28,10 +28,10 @@ def paints():
     )
 
 
-def gatehouse():
-    """Origin at the gate, on the fence line. Our side is -x."""
+def gatehouse(walk=False):
+    """Origin at the gate, on the fence line. Our side is -x. walk: with one desk, for the few who come on foot beside the car lanes."""
     p = paints()
-    b = Build("gatehouse")
+    b = Build("walkway" if walk else "gatehouse")
     # canopy over both lanes
     for x in (-6.3, -0.9):
         for y in (-4.9, 0.0, 4.9):
@@ -39,7 +39,7 @@ def gatehouse():
                 continue
             b.box((x, y, 1.85), (0.24, 0.24, 3.7), p["steel"], bevel=0.015)
             b.box((x, y, 0.35), (0.5, 0.5, 0.7), p["concrete"], bevel=0.03)
-    roof = Build("roof")  # its own piece, so the view from above can look through it
+    roof = Build("walkroof" if walk else "roof")  # its own piece, so the view from above can look through it
     roof.box((-3.6, 0, 3.86), (6.6, 11.0, 0.32), p["white"], bevel=0.02)
     for s in (-1, 1):  # two roof slopes with standing seams
         t = Matrix.Rotation(s * math.radians(13), 3, "Y")
@@ -52,7 +52,17 @@ def gatehouse():
         roof.box((-0.28, y, 3.86), (0.04, 0.5, 0.26), p["dark"])
     roof.box((-0.27, 0, 4.0), (0.05, 5.4, 0.62), p["navy"])
     # desks: one per lane, with a screen, a scanner and a sneeze guard
-    for s in (-1, 1):
+    if walk:  # a steel table for bags instead of the second one
+        b.box((-3.5, 2.0, 0.80), (1.9, 0.62, 0.05), p["steel"], bevel=0.01)
+        for x in (-4.3, -2.7):
+            for y in (1.76, 2.24):
+                b.tube((x, y, 0), (x, y, 0.79), 0.022, p["steel"])
+        b.box((-3.5, 2.0, 0.28), (1.7, 0.5, 0.03), p["steel"])
+        for x in (-5.4, -4.2, -3.0, -1.8):
+            b.tube((x, 2.75, 0), (x, 2.75, 1.05), 0.025, p["steel"])
+        for z in (0.55, 1.05):
+            b.tube((-5.4, 2.75, z), (-1.8, 2.75, z), 0.025, p["steel"])
+    for s in (-1,) if walk else (-1, 1):
         y = 1.0 * s
         b.box((-3.35, y, 0.52), (0.55, 1.25, 1.04), p["white"], bevel=0.02)
         b.box((-3.35, y, 1.07), (0.68, 1.36, 0.05), p["teal"], bevel=0.01)
@@ -75,6 +85,8 @@ def gatehouse():
     # where the fence stops
     for y in (-4.85, 4.85):
         b.box((0, y, 2.0), (0.32, 0.32, 5.6), p["steel"], bevel=0.02)
+    if walk:
+        return [b.done(), roof.done()]
     leaf = Build("leaf")  # one sliding half, closed when centered on 0
     for k in range(17):
         leaf.box((0, -2.2 + k * 0.275, 1.35), (0.04, 0.04, 2.4), p["steel"])
@@ -84,6 +96,130 @@ def gatehouse():
         leaf.box((0, y, 1.35), (0.09, 0.09, 2.5), p["teal"])
     leaf.box((0.05, 0, 1.75), (0.03, 0.9, 0.5), p["amber"])
     export("gatehouse", [b.done(), roof.done(), leaf.done()])
+
+
+def crossing():
+    """The car lanes, in pieces that world.gd puts in place. +x is toward Mexico, +y along the fence toward the people on foot."""
+    p = paints()
+    obs = gatehouse(True)
+    # what stands beside each lane: the origin is the middle of the lane on the fence line, the driver's side is -y
+    i = Build("island")
+    out = [(-5.6, -2.05), (2.6, -2.05), (3.3, -2.35), (3.3, -3.2), (2.6, -3.5), (-5.6, -3.5), (-6.0, -3.2), (-6.0, -2.35)]
+    n = len(out)
+    for k in range(n):
+        (x0, y0), (x1, y1) = out[k], out[(k + 1) % n]
+        i.face([(x0, y0, 0), (x0, y0, 0.15), (x1, y1, 0.15), (x1, y1, 0)], p["amber"])
+    i.face([(x, y, 0.15) for x, y in out][::-1], p["concrete"])
+    # the booth: 2.7 by 1.15 m, glass all around above the counter, a door to the lane
+    cx, cy = -2.85, -2.76
+    x0, x1, y0, y1 = cx - 1.35, cx + 1.35, cy - 0.575, cy + 0.575
+    i.box((cx, y0, 0.70), (2.7, 0.06, 1.1), p["wall"], bevel=0.01)
+    i.box((x0, cy, 0.70), (0.06, 1.15, 1.1), p["wall"], bevel=0.01)
+    i.box((x1, cy, 0.70), (0.06, 1.15, 1.1), p["wall"], bevel=0.01)
+    i.box((cx - 0.93, y1, 0.70), (0.84, 0.06, 1.1), p["wall"], bevel=0.01)
+    i.box((cx + 0.93, y1, 0.70), (0.84, 0.06, 1.1), p["wall"], bevel=0.01)
+    for x in (x0, x1):
+        for y in (y0, y1):
+            i.box((x, y, 1.45), (0.09, 0.09, 2.6), p["dark"], bevel=0.01)
+    for x in (cx - 0.5, cx + 0.5):
+        i.box((x, y1, 1.45), (0.06, 0.07, 2.6), p["dark"], bevel=0.008)
+        i.box((x, y0, 1.45), (0.05, 0.06, 2.6), p["dark"], bevel=0.008)
+    for z in (1.25, 2.42):
+        i.box((cx, y0, z), (2.7, 0.07, 0.06), p["dark"])
+        if z > 2:  # the door is open below that
+            i.box((cx, y1, z), (2.7, 0.07, 0.06), p["dark"])
+        for x in (x0, x1):
+            i.box((x, cy, z), (0.07, 1.15, 0.06), p["dark"])
+    i.box((cx, cy, 2.62), (3.05, 1.42, 0.16), p["white"], bevel=0.03)
+    i.box((cx, cy, 2.62), (3.09, 1.46, 0.07), p["teal"])
+    i.box((cx, cy, 2.525), (1.4, 0.18, 0.03), p["lamp"])
+    i.box((x1 - 0.32, cy, 1.02), (0.5, 1.05, 0.04), p["steel"])  # counter with a screen, and a stool
+    i.box((x1 - 0.28, cy - 0.1, 1.28), (0.05, 0.46, 0.30), p["dark"], Matrix.Rotation(math.radians(-8), 3, "Y"), bevel=0.006)
+    i.box((x1 - 0.48, cy + 0.05, 1.05), (0.16, 0.40, 0.02), p["dark"])
+    i.tube((cx, cy, 0.15), (cx, cy, 0.78), 0.03, p["steel"])
+    i.tube((cx, cy, 0.78), (cx, cy, 0.84), 0.18, p["dark"], 16)
+    # posts of the canopy, bollards, and the reader on the way in
+    for x in (-5.0, 1.0):
+        i.box((x, cy, 2.45), (0.26, 0.26, 4.9), p["steel"], bevel=0.02)
+        i.box((x, cy, 0.62), (0.42, 0.42, 0.95), p["amber"], bevel=0.03)
+    for x, y in ((3.05, -2.45), (3.05, -3.1), (2.2, -2.3), (-0.2, -2.3), (-5.55, -2.3), (-5.55, -3.2)):
+        i.tube((x, y, 0.1), (x, y, 1.1), 0.075, p["amber"], 14)
+        i.ball((x, y, 1.1), (0.15, 0.15, 0.09), p["amber"], 14)
+        i.tube((x, y, 0.80), (x, y, 0.90), 0.078, p["white"], 14, None, False)
+    i.box((1.9, -2.42, 0.85), (0.10, 0.10, 1.4), p["steel"])
+    i.box((1.9, -2.36, 1.55), (0.34, 0.20, 0.30), p["dark"], bevel=0.03)
+    i.box((-6.0 + 0.32, -2.76, 0.62), (0.40, 0.34, 0.95), p["wall"], bevel=0.03)  # what moves the barrier
+    i.box((-6.0 + 0.32, -2.76, 1.12), (0.44, 0.38, 0.06), p["teal"], bevel=0.01)
+    obs.append(i.done())
+    a = Build("arm")  # turns around its origin, over the lane toward +y
+    a.tube((-0.06, 0, 0), (0.12, 0, 0), 0.07, p["dark"], 14)
+    a.box((0, -0.45, 0), (0.07, 0.5, 0.16), p["dark"], bevel=0.02)
+    for k in range(9):
+        a.box((0, 0.10 + 0.21 + k * 0.42, 0), (0.05, 0.42, 0.10), p["red"] if k % 2 else p["white"])
+    obs.append(a.done())
+    r = Build("plazaroof")  # a flat canopy over the booths; origin in the middle of the lanes, on the fence line
+    X0, X1, Y = -7.4, 2.6, 8.7
+    r.box(((X0 + X1) / 2, 0, 5.18), (X1 - X0, Y * 2, 0.55), p["white"], bevel=0.03)
+    for x, d in ((X0 - 0.02, 0.05), (X1 + 0.02, 0.05)):
+        r.box((x, 0, 5.02), (d, Y * 2 + 0.06, 0.16), p["teal"])
+    for y in (-Y - 0.02, Y + 0.02):
+        r.box(((X0 + X1) / 2, y, 5.02), (X1 - X0, 0.05, 0.16), p["teal"])
+    for lane in (5.1, 0.1, -4.9):
+        for x in (-5.2, -2.4, 0.6):
+            r.box((x, lane, 4.89), (1.3, 0.26, 0.05), p["lamp"])
+        r.box((X1 + 0.10, lane, 5.45), (0.10, 1.9, 0.72), p["dark"], bevel=0.02)  # the sign of the lane
+    for x in (X0 + 0.8, X1 - 0.8):
+        r.box((x, 0, 4.86), (0.16, Y * 2 - 0.4, 0.10), p["steel"])
+    obs.append(r.done())
+    # secondary inspection: cars drive in from the road (+x) and out at the far end
+    s = Build("bays")
+    t = Build("bayroof")
+    lines = [6.8, 3.4, 0.0, -3.4, -6.8]
+    for y in lines:
+        for x in (-5.7, 5.7):
+            s.box((x, y, 1.6), (0.18, 0.18, 3.2), p["steel"], bevel=0.015)
+            s.box((x, y, 0.45), (0.30, 0.30, 0.9), p["amber"], bevel=0.02)
+    t.box((0, 0, 3.32), (13.2, 14.6, 0.26), p["white"], bevel=0.03)
+    for x in (-6.62, 6.62):
+        t.box((x, 0, 3.32), (0.05, 14.66, 0.14), p["teal"])
+    for y in (-7.32, 7.32):
+        t.box((0, y, 3.32), (13.2, 0.05, 0.14), p["teal"])
+    for y in lines[:-1]:
+        for x in (-3.4, 3.4):
+            t.box((x, y - 1.7, 3.17), (1.4, 0.22, 0.05), p["lamp"])
+    obs += [s.done(), t.done()]
+    w = Build("bench")  # with some shade, for whoever waits; looks toward +y
+    for x in (-3.3, 0, 3.3):
+        w.box((x, -0.75, 1.25), (0.09, 0.09, 2.5), p["steel"], bevel=0.01)
+    w.box((0, -0.35, 2.52), (7.4, 1.7, 0.06), p["teal"], Matrix.Rotation(math.radians(6), 3, "X"))
+    for x in (-2.2, 0, 2.2):
+        for k in range(4):
+            w.box((x, -0.62 + k * 0.11, 0.45), (1.9, 0.09, 0.035), p["wood"], bevel=0.008)
+        for k in range(3):
+            w.box((x, -0.72, 0.62 + k * 0.12), (1.9, 0.03, 0.09), p["wood"], bevel=0.008)
+        for e in (-0.7, 0.7):
+            w.box((x + e, -0.45, 0.22), (0.05, 0.42, 0.44), p["steel"])
+            w.box((x + e, -0.74, 0.62), (0.05, 0.03, 0.50), p["steel"])
+    obs.append(w.done())
+    d = Build("delineator")
+    d.tube((0, 0, 0), (0, 0, 0.05), 0.17, p["dark"], 14)
+    d.tube((0, 0, 0.05), (0, 0, 1.0), 0.045, p["amber"], 10, 0.04)
+    for z in (0.70, 0.86):
+        d.tube((0, 0, z), (0, 0, z + 0.08), 0.047, p["white"], 10, None, False)
+    obs.append(d.done())
+    c = Build("closed")  # what shuts a lane nobody works yet: a board on legs with two lamps
+    for y in (-1.0, 1.0):
+        c.box((0, y, 0.55), (0.06, 0.06, 1.1), p["steel"])
+        c.box((0, y, 0.03), (0.75, 0.07, 0.06), p["dark"])
+        c.ball((0.0, y, 1.2), (0.16, 0.16, 0.18), p["amber"], 12)
+    for z in (0.52, 0.95):
+        for k in range(8):
+            c.box((0, -1.05 + 0.15 + k * 0.30, z), (0.04, 0.30, 0.22), p["red"] if k % 2 else p["white"])
+    obs.append(c.done())
+    g = Build("gatepost")
+    g.box((0, 0, 2.0), (0.32, 0.32, 5.6), p["steel"], bevel=0.02)
+    obs.append(g.done())
+    export("crossing", obs)
 
 
 def camp():
@@ -333,7 +469,7 @@ def skies():
             im.save()
 
 
-for fn in (gatehouse, camp, palm, harbor, skies):
+for fn in (gatehouse, crossing, camp, palm, harbor, skies):
     if ONLY and fn.__name__ not in ONLY:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)

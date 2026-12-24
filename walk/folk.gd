@@ -71,6 +71,13 @@ func sync(dt: float) -> void:
 		var p: Person = people[key] if key in people else _take(key, "bell" if g.woman else ["ortiz", "cole"][g.id / 2 % 2])
 		p.tag = g
 		p.part = 0
+		var ride: Patrol.Ride = game.sim.patrol.of(a.key)
+		if ride and ride.by == g:
+			if game.traffic.near(ride.car):
+				_seat(p, ride.car, 0, "drive", p.fresh, dt)
+			else:
+				_give(key)
+			continue
 		var stand := ""
 		if g.busy == "check":
 			stand = "check" if fmod(game.sim.clock + g.id * 3.0, 9.0) < 5.0 else "listen"
@@ -89,6 +96,9 @@ func sync(dt: float) -> void:
 		_show(p, game.shore.at(g.pos), g.heading if turned[1] == Vector2.INF else g.pos - turned[1], g.speed, stand, dt, you)
 		game.shore.pose_agent(p, g, dt)
 	for g in a.groups:
+		if g.car and g.seated:
+			_in_car(g, dt, you, seen)
+			continue
 		var fwd := g.heading.normalized() if g.heading.length() > 0.01 else Vector2(-1, 0)
 		for i in g.looks.size():
 			var key := "g%d_%d" % [g.id, i]
@@ -148,9 +158,46 @@ func sync(dt: float) -> void:
 				game.shore.pose(p, g, i, spot, dt)
 			else:
 				_show(p, w.at(at.x, at.y), face, speed, stand, dt, you)
+	for c: Cars.Car in a.cars if "cars" in a else []:
+		if c.officer and c.phase != "lane" and game.traffic.near(c):  # an agent drives it away
+			var key := "c%d" % c.id
+			seen[key] = true
+			var new_ := not key in people
+			var p: Person = _take(key, "cole") if new_ else people[key]
+			_seat(p, c, 0, "drive", new_, dt)
 	for k in people.keys():
 		if not k in seen:
 			_give(k)
+
+
+## People in their car, each in a seat and each their own, so any of them can be looked at and talked to.
+func _in_car(g: Border.Group, dt: float, you: Vector3, seen: Dictionary) -> void:
+	if not game.traffic.near(g.car):
+		return
+	for i in g.looks.size():
+		var key := "g%d_%d" % [g.id, i]
+		seen[key] = true
+		if key in people and people[key].look != g.looks[i]:
+			_give(key)
+		var new_ := not key in people
+		var p: Person = _take(key, body(g, i)) if new_ else people[key]
+		p.look = g.looks[i]
+		p.part = i
+		p.tag = g
+		p.look_spot = Vector3.INF
+		var seat := Traffic.place(g, i)
+		if you != Vector3.INF and (p.mouth.playing or g.talking or p.position.distance_to(you) < 3.4):
+			p.look_spot = you
+		elif i == 0 and g.state == "check" and g.lane > 0:  # the agent at the window
+			var at := Cars.desk(game.here, g.lane)
+			p.look_spot = game.world.at(at.x, at.y) + Vector3(0, 1.6, 0)
+		_seat(p, g.car, seat, game.traffic.act(g, i), new_, dt)
+
+
+func _seat(p: Person, c: Cars.Car, seat: int, act: String, new_: bool, dt: float) -> void:
+	game.traffic.sit(p, c, seat)
+	game.scenes.bend(p, act, new_)
+	p.track(dt, p.position, p.heading, 0.0, "")
 
 
 func _show(p: Person, at: Vector3, dir: Vector2, v: float, stand: String, dt: float, you: Vector3) -> void:
@@ -171,6 +218,7 @@ func aimed(far: float) -> Person:
 	var best: Person
 	var hit := false
 	var top := INF
+	var aside := INF
 	var fwd: Vector3 = -game.cam.global_basis.z
 	var flat := Vector2(fwd.x, fwd.z).normalized()
 	for k in people:
@@ -189,7 +237,14 @@ func aimed(far: float) -> Person:
 		var high: float = game.cam.global_position.y + fwd.y * long - p.position.y  # where you look at them
 		var on := side < (0.17 if kid else 0.23) and high > 0.0 and high < (1.35 if kid else 1.85)
 		var off := long if on else 1.0 - f
+		if on and hit and p.tag is Border.Group and p.tag.seated and best.tag == p.tag:  # side by side in a car: whoever you look at, not the nearer one
+			if side < aside:
+				best = p
+				aside = side
+				top = minf(top, off)
+			continue
 		if on and not hit or on == hit and off < top:
+			aside = side
 			best = p
 			top = off
 			hit = on
