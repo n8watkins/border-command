@@ -73,7 +73,18 @@ var placing := false
 var _slow := 0.0
 
 
+## Only what changes is passed on: a theme color set again, even the same one, lays out and draws the whole panel anew,
+## and all of them together took longer than the rest of a frame.
+static func tint(c: Control, what: String, to: Color) -> void:
+	if not c.has_theme_color_override(what) or c.get_theme_color(what) != to:
+		c.add_theme_color_override(what, to)
+
+
 func _style(b: Button, on: bool, tone := AMBER) -> void:
+	var look := [on, tone]
+	if b.get_meta("look", []) == look:
+		return
+	b.set_meta("look", look)
 	for s in ["normal", "hover", "pressed"]:
 		var f := StyleBoxFlat.new()
 		f.bg_color = Color(tone, 0.95 if on else 0.0) if on else Color(1, 1, 1, 0.14 if s == "hover" else 0.07)
@@ -729,13 +740,13 @@ func tick(dt: float) -> void:
 	build_button.text = "B  Build and hire  $%dk" % game.sim.works.fund
 	var bad := st.way_back()
 	order_line.text = "Washington's order: %s  (%s)" % [st.order.text, st.progress()] if not bad else ("Today's order is broken: %s." % st.snag.what if st.snag.has("gone") else "Order in trouble: %s. For half the reward, %s  (%s)" % [st.snag.what, st.order.back, bad])
-	order_line.add_theme_color_override("font_color", RED if bad else PAPER)
+	tint(order_line, "font_color", RED if bad else PAPER)
 	warn_line.text = st.warning(sim)
 	dc_text.text = "%s: %s\n$%dk in hand" % [st.order.short, bad if bad else st.progress(), ceili(st.money)]
 	town_chip.text = "%s: %s" % [Border.TOWNS[game.here] if game.here else "", st.mood_of(game.here) if game.here else ""]
 	if game.here:
 		for s in ["font_color", "font_hover_color"]:
-			town_chip.add_theme_color_override(s, Capital.town_tone(st.mood_of(game.here)))
+			tint(town_chip, s, Capital.town_tone(st.mood_of(game.here)))
 	if capital.visible:
 		capital.refresh()
 	shop.refresh()
@@ -761,8 +772,8 @@ func tick(dt: float) -> void:
 		others[k].text = "%s: %s" % [Border.NAMES[k], _status(k).to_lower()]
 		var c: Color = TONE[sim.state(k)]
 		for s in ["font_color", "font_hover_color"]:
-			others[k].add_theme_color_override(s, c)
-		l.add_theme_color_override("font_color", PAPER)
+			tint(others[k], s, c)
+		tint(l, "font_color", PAPER)
 	if area:
 		_area(sim.areas[game.here])
 	var lines: Array[String] = []

@@ -233,8 +233,8 @@ func refresh() -> void:
 	for i in say.size():
 		sum_values[i].text = say[i]
 	(sums.get_child(6) as Label).text = "In and out every day" if not hired else "In and out, %s for hires" % cash(hired)
-	sum_values[0].add_theme_color_override("font_color", Desk.AMBER)
-	sum_values[4].add_theme_color_override("font_color", Desk.RED if over < 0 else Desk.TEAL)
+	Desk.tint(sum_values[0], "font_color", Desk.AMBER)
+	Desk.tint(sum_values[4], "font_color", Desk.RED if over < 0 else Desk.TEAL)
 	var list := []  # [name, price, does, [note, color], button, allowed, what it does]
 	hint.text = ""
 	if built:
@@ -267,7 +267,7 @@ func refresh() -> void:
 		q.does.text = l[2]
 		q.note.text = l[3][0]
 		q.note.visible = l[3][0] != ""
-		q.note.add_theme_color_override("font_color", l[3][1])
+		Desk.tint(q.note, "font_color", l[3][1])
 		q.button.text = l[4]
 		q.button.visible = l[4] != ""
 		q.button.disabled = not l[5]

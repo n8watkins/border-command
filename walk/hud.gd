@@ -435,7 +435,7 @@ func tick(dt: float) -> void:
 		_urgent_t = 0.25
 		var u: Array = game.desk.flags.urgent()
 		urgent_text.text = u[0]
-		urgent_text.add_theme_color_override("font_color", u[1])
+		Desk.tint(urgent_text, "font_color", u[1])
 		urgent.reset_size()
 	urgent.visible = not game.wheel and not game.sheet.visible
 	if talk_box.visible:

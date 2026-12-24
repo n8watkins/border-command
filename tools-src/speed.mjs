@@ -38,6 +38,7 @@ function watch({ split, calls }) {
     const c = get.call(this, kind, attrs);
     if (kind === "webgl2" && c && this.isConnected) { // not the one Godot makes to see whether it could
       gl = c;
+      this.addEventListener("webglcontextlost", (e) => console.log("LOST the graphics card: " + e.statusMessage));
       rec.asked = c.getContextAttributes().powerPreference;
       const info = c.getExtension("WEBGL_debug_renderer_info");
       rec.chip = c.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : c.RENDERER);
@@ -211,6 +212,7 @@ function watch({ split, calls }) {
     else if (s.startsWith("MEASURE end")) {
       rec.on = false;
       log("RESULT " + JSON.stringify(rec));
+      for (let e, i = 0; i < 8 && (e = gl.getError()); i++) log(`WebGL: getError says 0x${e.toString(16)} by the end of ${s.slice(12, 40)}`); // it waits for the card, so not while timing
     }
     return log.apply(console, a);
   };
@@ -231,6 +233,8 @@ function report(scene, raw, extra) {
   const n = raw.frames.length;
   const out = {
     scene, frames: n, fps: r(1000 / mean(gaps), 0), over: r((100 * gaps.filter((x) => x > 16.7).length) / gaps.length, 2), gap: four(gaps), quick: [0.1, 0.5].map((q) => r([...gaps].sort((a, b) => a - b)[Math.floor(gaps.length * q)], 1)), // the quickest tenth and the middle: what other work on the PC disturbs least
+    missed: r((100 * gaps.filter((x) => x > 25).length) / gaps.length, 2), // with --capped: frames that came a turn of the 60 Hz screen late, or more
+    heavy: r((100 * script.filter((s, i) => Math.max(s, cards[i + 1] ?? 0) > 16.7).length) / Math.max(1, script.length), 2), // frames whose work alone takes longer than a turn
     uneven: r(mean(gaps.slice(1).map((g, i) => Math.abs(g - gaps[i]))), 2), // how much one frame differs from the next, on average
     work: four(script.map((s, i) => Math.max(s, cards[i + 1] ?? 0))), script: four(script), card: [mean(card), at(card, 0.99)].map((x) => r(x, 2)), load: r(loadavg()[0], 0), ...extra,
   };
@@ -306,11 +310,14 @@ try {
     else if (s.startsWith("READY ")) console.log(`ready after ${r((Date.now() - t0) / 1000)} s`);
     else if (s.startsWith("MEASURE note")) console.log(s.slice(13));
     else if (s.startsWith("DONE")) done();
-    else if (/ERROR|rror/.test(s)) {
+    else if (/^ERROR: Pages in use exist at exit in PagedAllocator: N16WorkerThreadPool5GroupE\s*$/.test(s)) return; // Godot says this now and then while it quits; nothing is wrong
+    else if (/rror|INVALID_|WebGL: |context.?lost|^LOST/i.test(s)) {
       bad++;
       console.log("  console:", s.slice(0, 300));
     }
   });
+  page.on("dialog", (d) => (bad++, console.log("  page says:", d.message().slice(0, 200)), d.dismiss(), done())); // Godot tells of a lost graphics card this way
+  page.on("crash", () => (bad++, console.log("  the page crashed"), done()));
   page.on("pageerror", (e) => (bad++, console.log("  page error:", e.message.slice(0, 200))));
   if (opt.slow) await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(opt.slow) });
   await page.goto(`http://localhost:${port}/${opt.all ? "?calls=all" : ""}`);

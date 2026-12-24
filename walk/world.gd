@@ -100,9 +100,9 @@ func build(area_: String) -> void:
 	_ground()
 	await _breathe()
 	_mountains()
-	_scatter()
+	await _scatter()
 	await _breathe()
-	_fence()
+	await _fence()
 	_set_pieces()
 	_site()
 	await _breathe()
@@ -115,12 +115,12 @@ func build(area_: String) -> void:
 	_dust()
 	if simple():
 		await _breathe()
-		_one_site()
-		await _breathe()
+		await _one_site()
 		for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 			if n.material_override == null and not range(n.get_surface_override_material_count()).any(func(i: int) -> bool: return n.get_surface_override_material(i) != null):
 				n.mesh = _flat(n.mesh)
-		_one_shadow()
+				await _turn()
+		await _one_shadow()
 	visible = true
 
 
@@ -128,6 +128,16 @@ func build(area_: String) -> void:
 func _breathe() -> void:
 	if simple() and is_inside_tree():
 		await get_tree().process_frame
+
+
+## After making a model out of another one, which reads that one back from the graphics card: one in each frame, so that the card is never held up for long.
+func _turn() -> void:
+	if _made:
+		_made = false
+		await _breathe()
+
+
+var _made := false
 
 
 ## True in a browser, where Godot has only its simpler renderer: no lit air, no automatic exposure.
@@ -657,7 +667,7 @@ func _scatter() -> void:
 				solids[c] = []
 			solids[c].append(Vector3(p[1], p[3], SOLID[p[0]] * p[5]))
 	if simple():
-		_scatter_simple(cells)
+		await _scatter_simple(cells)
 		return
 	var over := {}
 	for pk in patches:
@@ -697,6 +707,18 @@ func _scatter_simple(cells: Dictionary) -> void:
 		for k: int in many if key[3] == CELL else [0]:
 			var t: Array = [name_, k, floori(key[1] / float(k)), floori(key[2] / float(k))] if k else [name_, 0, key[1], key[2]]
 			tiers.get_or_add(t, []).append_array(cells[key])
+	for t: Array in tiers:  # first every model, one in each frame, and then the many places they stand
+		var mesh := _joined(_pick(model(t[0]), "far_"), true)
+		await _turn()
+		for share: float in [THIN[t[1]]] if t[1] else [THIN[3], THIN[9]]:
+			_thin(mesh, share)
+			await _turn()
+	for key: Array in cells:
+		if key[3] == CELL:
+			_joined(_pick(model(key[0]), "far_"), true)
+			await _turn()
+			_joined(_pick(model(key[0]), "near_"), false)
+			await _turn()
 	var shown := {}
 	for t: Array in tiers:
 		var kind: String = t[0].get_slice("_", 0)
@@ -753,6 +775,7 @@ func _joined(mesh: Mesh, all: bool) -> Mesh:
 		return _flat(mesh, all)
 	if [mesh, all] in _join:
 		return _join[[mesh, all]]
+	_made = true
 	var out := ArrayMesh.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -786,6 +809,7 @@ func _flat(mesh: Mesh, rough := false) -> Mesh:
 		return m and not (m.albedo_texture or m.normal_enabled or m.emission_enabled or m.clearcoat_enabled or m.transparency or m.shading_mode != 1 or m.vertex_color_use_as_albedo or m.backlight_enabled and not rough) and mesh.surface_get_primitive_type(i) == Mesh.PRIMITIVE_TRIANGLES)
 	var out := mesh
 	if plain.size() > 1:
+		_made = true
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var tone := PackedColorArray()
@@ -837,6 +861,7 @@ func _thin(mesh: Mesh, share: float) -> Mesh:
 		return mesh
 	if [mesh, share] in _thinned:
 		return _thinned[[mesh, share]]
+	_made = true
 	var arrays := mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -857,6 +882,7 @@ func _thin(mesh: Mesh, share: float) -> Mesh:
 		var p: int = top.call(i)
 		boxes[p] = boxes[p].expand(v[i]) if p in boxes else AABB(v[i], Vector3.ZERO)
 	if boxes.size() < 40:  # a cactus with two arms is not a bush
+		_thinned[[mesh, share]] = mesh
 		return mesh
 	var big := mesh.get_aabb().size.length() * 0.45
 	var kept := {}  # piece -> how much bigger
@@ -890,6 +916,7 @@ func _thin(mesh: Mesh, share: float) -> Mesh:
 ## Puts everything that never moves around the crossing into one model for each stretch, with one draw for each color.
 func _one_site() -> void:
 	var still := {}  # stretch -> what stands there
+	var met := {}
 	for n: MeshInstance3D in find_children("*", "MeshInstance3D", false, false):
 		if n.has_meta("prop") and not n in lids and not n in leaves and n.get_surface_override_material_count() > 0 and (n.get_surface_override_material(0) == null or n.has_meta("painted")):
 			still.get_or_add(floori(n.position.z / 60.0), []).append(n)
@@ -904,7 +931,10 @@ func _one_site() -> void:
 					st.set_material(m)
 					by[m.resource_name] = st
 				by[m.resource_name].append_from(n.mesh, i, n.transform)
+			_made = not n.mesh in met
+			met[n.mesh] = true
 			n.free()
+			await _turn()
 		var out := ArrayMesh.new()
 		for name_: String in by:
 			by[name_].commit(out)
@@ -928,12 +958,14 @@ func _one_shadow() -> void:
 				st.append_from(n.mesh, i, Transform3D.IDENTITY)
 			st.set_material(plain)
 			done[n.mesh] = st.commit()
+			_made = true
 		var shade := MeshInstance3D.new()
 		shade.name = "Shade"
 		shade.mesh = done[n.mesh]
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		n.add_child(shade)
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		await _turn()
 
 
 func _fence() -> void:
@@ -952,6 +984,7 @@ func _fence() -> void:
 		_multi(m["near_mesh" if mesh else "near_fence"], xf, 0, 45 if mesh else 75, true, mid)
 		var far := m["far_mesh" if mesh else "far_fence"] as Mesh
 		_multi(_joined(far, true) if simple() else far, xf, 45 if mesh else 75, 1200, true, mid)
+		await _turn()
 
 
 func _place(file: String, name_: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:

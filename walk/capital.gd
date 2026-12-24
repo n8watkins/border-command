@@ -109,7 +109,7 @@ func refresh() -> void:
 	order_terms.text = "%s. Keep it: Washington +%d%s. Break it: Washington -%d%s. There is a way back for half." % [s.progress().capitalize() if s.order.id == "shelter" else s.progress(), s.order.trust, " and $%dk" % s.order.money if s.order.money else "", s.price(), ", more because you missed the last one" if s.row else ""]
 	if s.snag:
 		order_terms.text = "%s: %s. %s" % ["Broken" if s.snag.has("gone") else "In trouble", s.snag.what, "It is too late to make up for it: Washington -%d." % s.price() if s.snag.has("gone") else "The way back: %s (%s). That still brings Washington +%d%s." % [s.order.back, s.way_back(), s.order.trust / 2, " and $%dk" % (s.order.money / 2) if s.order.money else ""]]
-	order_terms.add_theme_color_override("font_color", Desk.RED if s.snag else Color(Desk.PAPER, 0.75))
+	Desk.tint(order_terms, "font_color", Desk.RED if s.snag else Color(Desk.PAPER, 0.75))
 	money.text = "In hand: $%dk.   You spend $%dk a day.   Washington pays each morning, more when it trusts you: at today's trust, $%dk." % [ceili(s.money), s.daily_cost(), s.income(sim)]
 	for i in 3:
 		game.desk._style(pay_buttons[i], s.pay == i)
@@ -120,7 +120,7 @@ func refresh() -> void:
 		var t: Dictionary = s.towns[k]
 		var l: Label = town_text[k]
 		l.text = "  %s %d:  hospitals %d, rent %d, news %d" % [s.mood_of(k).capitalize(), s.pressure(k), t.hospitals, t.costs, t.media]
-		l.add_theme_color_override("font_color", town_tone(s.mood_of(k)))
+		Desk.tint(l, "font_color", town_tone(s.mood_of(k)))
 
 
 static func town_tone(mood: String) -> Color:
