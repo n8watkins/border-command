@@ -89,7 +89,7 @@ For the README, in the list of files:
 
 ## Checked
 
-`sh tools-src/border_test.sh part minds minds_test.gd`, about 15 seconds, 41 checks, all pass.
+`sh tools-src/border_test.sh part minds minds_test.gd`, about 15 seconds, 40 checks, all pass.
 
 - A slow line in the heat gets restless by itself, tried with 12 different crowds.
 - A calm word and water settle it, tried with 8 crowds against the same crowds left alone.
@@ -98,7 +98,8 @@ For the README, in the list of files:
 - No force lands on a child from anybody: `tell()` refuses it, and nothing changes. Pointing a taser at one (`aim`) is allowed, and counts for more with everyone who sees it.
 - The same result at any frame rate, and nothing leaves its range in thousands of random deeds.
 
-The checks of the whole game were still running when this was written; the pull request says how they ended.
+The checks of the whole game pass with these files added: all 22 parts of the rules, and the self-test of every view and control.
+The pull request says how the browser build and the test with real keys ended.
 
 ## Not checked
 
