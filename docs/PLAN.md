@@ -1,131 +1,126 @@
 # Plan: several chats at once
 
-Written 2026-12-23.
-Goal: one day in Texas that is really fun, with choices that matter, a twist and an ending.
-That day is then the pattern for the other six and for every new city.
+Written 2026-12-23, after the change of direction in `docs/DESIGN.md`. Read that first.
+Goal: **the first shift in San Diego, played from getting hired to going to bed.**
+When that is fun it is the pattern for the other six shifts.
 
-Each lane below is one chat, one branch and one pull request.
-A cloud chat has its own machine; what the lanes share is the code, so the rules below are about files.
+Each lane is one chat, one branch and one pull request.
+What the lanes share is the code, so the rules below are about files.
 
 ## Rules for every lane
 
-1. Read `AGENTS.md`, `docs/HANDOFF.md`, this file, and then only what your lane names.
-2. Only one lane at a time changes the shared files.
-   They are `walk/main.gd`, `walk/border.gd`, `walk/world.gd`, `walk/stakes.gd`, `walk/waves.gd`, `walk/scenes.gd`, `walk/chat.gd`, `walk/stories.gd`, `walk/works.gd`, `walk/hud.gd` and `tools-src/border_test.sh`.
+1. Read `AGENTS.md`, `docs/DESIGN.md`, this file, and then only what your lane names.
+2. Only one lane at a time changes files that exist already.
    The table says which lane that is.
 3. Every other lane only adds new files.
    Build a part that works and is tested by itself, and do not connect it to the game yet.
    Run your test with `sh tools-src/border_test.sh part <name> <script>`.
-4. Do not edit `README.md`, `docs/HANDOFF.md` or this file.
-   Write `docs/lanes/<lane>.md` instead: what you built, what you checked, what you could not check, the assumptions you made, and the exact lines that connect it to the game.
+4. Do not edit `README.md`, `docs/HANDOFF.md`, `docs/DESIGN.md` or this file.
+   Write `docs/lanes/<lane>.md`: what you built, what you checked, what you could not check, your assumptions, and the exact lines that connect it to the game.
 5. Open a pull request and stop.
    The owner's PC session tests it with real keys on a graphics card and merges it.
 6. Never update the public site.
    Never report a frame rate or how something sounds from the cloud: neither can be judged there.
+7. Lanes talk to each other through plain data only: a part gets a dictionary and gives one back, with the names used below.
 
 ## The order
 
-| Step | Changes the shared files | Beside it, new files only | Owner's PC |
+| Step | Changes existing files | Beside it, new files only | Owner's PC |
 |---|---|---|---|
-| 1. Now | `cars` | `balance`, `tech-design`, `stories-draft`, `save`, `week` | `voices`, then `speed` |
-| 2. Cars are in | `speed`, then `connect` | `consequences`, `tech`, `first-minutes` | music to choose by ear |
-| 3. The test day | `texas-day` | nothing, so that everybody looks at one thing | the owner and friends play it |
-| 4. It is fun | `san-diego-cars`, then one city at a time | `feelings`, `presidents` | faces, if their license is settled |
+| 1. Now | `cars` | `shift`, `people`, `record`, `protest`, `night`, `situations` | `voices` |
+| 2. Cars are in | `one-place` | `home`, `report` | look at the parts, one by one |
+| 3. The first shift | `first-shift` | nothing | the owner and friends play it |
+| 4. It is fun | `san-diego-cars`, then shifts 2 to 7 | `save`, music, presidents on the news | speed |
 
-Step 3 is a gate: when the day is not fun, fix it before step 4.
+Step 3 is a gate: when the shift is not fun, fix it before step 4.
 
 ## Step 1: now
 
-### cars (changes the shared files)
+### cars (changes existing files)
 
 Pull request 25, branch `cars`.
-Merge main in, find out why public trust falls to about 69 with cars against 84 without, and fix the cause and not just the number.
-Add the car pack's maker to `walk/data/credits.json`, and finish the list in `docs/handoff/cars.md`.
-Done when every check passes and the self-test passes ten times in a row.
+Stop looking for the reason why public trust falls: that number belongs to the old game and goes away.
+Merge main in, make sure that people in cars, handcuffs for a driver and driving the patrol car work, add the car pack's maker to `walk/data/credits.json`, and get every check to pass.
+When a check only fails because of the balance of trust, write down which one and why instead of tuning numbers.
+Done when it can be merged; new pictures and frame times are made on the owner's PC.
 
-### balance
+### shift
 
-Play many full weeks on Normal and Hard without drawing them, in different styles, starting from `walk/balance.gd`.
-Write `docs/balance.md`: which styles win too easily, which cannot win, why, and the smallest changes that would fix it, with the numbers behind them.
-Scripts go in `tools-src/balance/`.
-Done when somebody else can run it again after the cars are in and compare.
+New files `walk/shift.gd`, `walk/data/shifts.json` and `walk/shift_test.gd`.
+The director of one shift: the clock, the briefing, radio calls that expire when nobody takes them, the big moment, and the end.
+It looks at how busy and how tense it is, both 0 to 1, brings in a situation when it is too quiet and holds back when it is too much.
+A situation is a dictionary: `id`, `where`, `when`, `who`, `see`, `truth`, `answers`, `later`.
+Write the first shift, "The new guy", as data.
+Done when a thousand shifts with random answers all come to an end, none is empty, and none is overloaded.
 
-### tech-design
+### people
 
-Write `docs/tech-tree.md`: three branches, Eyes, People and Care, of five steps each, with the costs and either-or choices from the handoff.
-Say for each step what it does, why to pick it, what it gives up and which files it touches.
-Done when no branch is always the best one.
+New files `walk/minds.gd` and `walk/minds_test.gd`.
+What goes on in everybody: thirst, rest, fear, hurry and patience, a reason to be here, who they care about, and what they remember about you.
+People affect the ones near them, and what one person saw can reach another.
+Each step gives back what they would like to do now: wait, complain, push in, film, help, ask you, walk off.
+Where somebody comes from and how they look never changes any of it.
+Done when a slow line in the heat gets restless by itself, a calm word and water settle it, and 80 people cost under one millisecond a step on one core.
 
-### stories-draft
+### record
 
-Write `docs/new-stories.md`: 15 new odd stories in the shape of `walk/truth.gd`, each honest and untrue with the same first words, and 40 radio lines.
-Nerves, looks and where someone comes from never hint at a lie.
+New files `walk/record.gd` and `walk/record_test.gd`.
+The five marks of trouble, money, rest, and how each group sees you, from the design.
+Something only counts when it was seen, filmed, reported or admitted; so every deed goes in with who saw it.
+It includes the taser rule for children word by word: a moment, held, the trigger that does nothing, again, and a third time.
+Done when every row of that table is a test, and no deed ever earns money for an arrest or for turning somebody back.
+
+### protest
+
+New files `walk/crowd.gd` and `walk/crowd_test.gd`.
+Two groups of protesters across a road, 10 to 40 people: they chant, tire, move closer, get angry and calm down, by what happens in front of them.
+Most never do anything wrong.
+Sometimes a bottle flies or two people start a fight, and somebody always knows who it was: give back who did it, who saw it, and who only stood there.
+Grabbing the wrong one makes it worse; talking to the right one can end it.
+Both sides are drawn with the same fairness and the same jokes.
+Done when it stays peaceful most of the time by itself, and every fight has one true answer that can be found out.
+
+### night
+
+New files `walk/night.gd`, `walk/night_scene.gd`, `walk/night.tscn` and `walk/night_test.gd`.
+The night game as a scene of its own that starts without the rest: a drone seen from above in night vision, warm shapes, battery, fog and wind, and Biscuit with Ortiz on the ground.
+The player looks, decides what a shape is, and sends help, the dog, an agent, or nobody.
+The dog tracks, finds, sits down and waits; he never attacks.
+Use simple shapes that can be replaced later.
+Done when a night can be played from start to end with the keys, and the test plays a hundred of them.
+
+### situations
+
+Write `docs/situations.md`: thirty situations for San Diego, in the shape that `shift` uses, from the list in the design and new ones.
+Use the fitting ones of the 15 stories in pull request 32.
+Each needs at least two answers that can be defended, a reason for doing nothing, and what comes back later.
+Also write the opening, "getting hired", in under two minutes, and the seven briefings by Chief Vega.
 Nothing is recorded until the owner has chosen the voices.
-
-### save
-
-New files `walk/save.gd` and `walk/save_test.gd`.
-Turn a whole running `Border` into plain data and back: areas, agents, groups, papers, stories, stakes, news, waves, works, weather and every random generator.
-Groups and agents point at each other, so keep who is who.
-Give it a version number, and refuse an old or broken save with a clear reason instead of crashing.
-In a browser it must survive closing the tab.
-Done when a career saved on any evening and loaded again plays out exactly like the one that never stopped, over many seeds in both modes, and a save made without cars still loads when fields are added.
-
-### week
-
-New files `walk/week.gd`, `walk/data/week.json` and `walk/week_test.gd`.
-Give each of the seven days one twist of its own, written as data: when it starts, what the player is told, what they can do, and what follows from each choice.
-Ideas: a storm that closes a road, a reporter who stays all day, an agent who takes money, an order you may not agree with, a bus of children, a day when the computers are down, and the last day when everything you did comes back.
-Each twist has at least two answers that a sensible person could defend, and none pays for arrests or for turning people back.
-Also write four different endings that depend on how the week was run.
-Texas on day one comes first and is the most finished.
-Done when a test plays every twist with every answer, and each ending is reached by some way of playing.
 
 ## Step 2: when the cars are in
 
-### speed (changes the shared files, owner's PC only)
+### one-place (changes existing files)
 
-Follow `docs/handoff/speed.md`, against main with the cars in it.
-Done when the measured times show a gain on foot and no loss from above.
+Run one place instead of three, start on the ground in San Diego as an agent, and take the map of the country, the funds, hiring and Washington's money out of the way.
+Take the old game out in its own commits, so that it can be found again; the last version of it is main at `c605a44`.
+Change `walk/force.gd` and `walk/kit.gd` so that the taser can be pointed at a child and never fires at one.
+Done when the checks that still make sense pass, and the others are gone with a line saying why.
 
-### connect (changes the shared files)
+### home
 
-Connect `save` and `week` to the game with the lines from their reports, add their tests to `tools-src/border_test.sh`, and make the number changes the balance study recommends.
-Run the study again with the cars in, and write down before and after.
-Done when no careless style does as well as a careful one, and a closed tab can go on where it was.
+New files for the apartment, the phone, the truck in front of it and the bills: a small place to walk around in.
 
-### consequences
+### report
 
-New files `walk/echoes.gd` and `walk/echoes_test.gd`.
-Remember who the player let in, turned back, held or helped, and bring some of them back later: in the news, in a letter, at the gate again.
-Good and bad both come back, a wrong call hurts somebody with a name, and it never says that a kind of person was the problem.
-`truth.gd` already reports how a story turned out; build on that and do not say the same thing twice.
+New files for the report at the end of a shift: choose the sentences, compare them with what the camera saw, and give the difference to `record`.
 
-### tech
+## Step 3: the first shift
 
-New files `walk/tech.gd` and `walk/tech_test.gd`, from `docs/tech-tree.md` once the owner has seen it.
-Points come from safe waves, nobody collapsing, right decisions, and orders kept or openly refused.
+### first-shift (changes existing files)
 
-### first-minutes
-
-New files `walk/first.gd` and `walk/first_test.gd`.
-Teach by doing, without a wall of text: one person, one paper, one decision, then the first story that does not add up.
-It can be skipped, and it never comes back for someone who has played before.
-
-## Step 3: the test day
-
-### texas-day (changes the shared files)
-
-Connect `consequences`, `tech` and `first-minutes`, and turn day one in Texas into a whole short game: a start, a wave, a twist, a hard choice, and an evening that shows what the choices did.
+Connect everything into "The new guy": hired, a vest that does not fit, the briefing, the mangoes, one situation from the director, the protest that turns into a fight, the report, and home.
 Done when the checks pass, the owner has played it, and three to five friends have played it without help.
 Write down where each of them stopped, got lost or got bored; that list is the next work.
-
-## Step 4: when that day is fun
-
-- `san-diego-cars`: the plan at the end of `docs/handoff/cars.md`.
-- `feelings`: for visitors and agents, in the style of The Sims.
-- `presidents`: seven days each, drawn caricatures only, with everybody teased equally.
-- Cities: New York, Canada, Alaska and Hawaii, one at a time.
 
 ## On the owner's PC beside all of this
 
@@ -133,6 +128,7 @@ Write down where each of them stopped, got lost or got bored; that list is the n
 
 The owner's verdict on 2026-12-23: the voices of the people you talk to are bad, and the ones before them were better.
 Both were made with Kokoro.
+Never use Piper; the owner has ruled it out.
 What changed in between, by reading the code and not by ear:
 
 | | Before | Now |
@@ -143,21 +139,17 @@ What changed in between, by reading the code and not by ear:
 | Pitch | as recorded | shifted a little per person, and a lot for children |
 | Accent | English voices | two Spanish voices that also read English |
 
-1. Put the same few lines on one page to listen to: the old recordings, Kokoro again without those five changes, and one or two more expressive free voice makers.
-   Chatterbox and Qwen3-TTS are the first to try; check each one's license at its source first.
-2. The owner picks by ear, for each kind of person.
-3. Only then record everything again, with the new stories in it, and keep the honest and the untrue version equally nervous.
-
-Until then no lane records anything.
-Voices are only in the main version and the PC copy, not on the public site.
+Put the same few lines on one page to listen to: the old recordings, Kokoro without those five changes, Chatterbox, and Qwen3-TTS.
+Check each license at its source first.
+The owner picks by ear, for each kind of person; only then is anything recorded again.
 
 ### Merging
 
-One pull request at a time: bring main in, run every check, play it with real keys, merge, and tell the other lanes that main has moved.
-Merge the lanes that only add files whenever they are ready; they wait for nobody.
+One pull request at a time: bring main in, run every check, play it with real keys where there is something to play, merge, and tell the other lanes that main has moved.
+Lanes that only add files wait for nobody.
 
 ## To start a lane
 
 Open a new cloud chat on this repository and paste one line:
 
-`Read AGENTS.md and docs/PLAN.md, then do the lane "save". Keep to the rules for every lane.`
+`Read AGENTS.md, docs/DESIGN.md and docs/PLAN.md, then do the lane "shift". Keep to the rules for every lane.`
